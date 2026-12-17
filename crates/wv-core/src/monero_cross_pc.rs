@@ -213,7 +213,7 @@ pub fn list(root: &Path, id: Uuid, r: &PublicRecord) -> Result<Value> {
     record(r)?;
     let present = watch_available(root, id);
     let initialized = view_initialized(root, id, r);
-    let (sessions, partial) = transport::list(root,id,r)
+    let (sessions, partial) = transport::list(root, id, r)
         .map_err(|_| Error::Invalid("Saved Monero exchange sessions could not be read"))?;
     Ok(
         json!({"view_initialized":initialized,"view_state":if initialized{"ready"}else if present{"repair_required"}else{"not_initialized"},"sessions":sessions,"session_registry_partial":partial,"max_packet_bytes":MAX_PACKET,"max_outputs":MAX_OUTPUTS}),

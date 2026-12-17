@@ -495,7 +495,9 @@ pub enum Intent {
     Rotate,
     Migrate,
     MoneroView,
-    MoneroExchangeImages { exchange: crate::monero_transfer::ExchangeApproval },
+    MoneroExchangeImages {
+        exchange: crate::monero_transfer::ExchangeApproval,
+    },
     PrepareRecovery,
     ChangeVaultPassword,
     ImportKey,
@@ -696,10 +698,15 @@ impl PhoneSession {
                         }
                         Value::Null
                     }
-                    Intent::MoneroExchangeImages {exchange}=>{exchange.validate(&file.header.metadata.records[0])?;Value::Null}
+                    Intent::MoneroExchangeImages { exchange } => {
+                        exchange.validate(&file.header.metadata.records[0])?;
+                        Value::Null
+                    }
                 };
-                let mut description=json!({"operation":match approval { Intent::Sign{..}=>"sign_transfer", Intent::Verify=>"verify", Intent::Rotate=>"rotate_pc", Intent::Migrate=>"migrate_pc", Intent::MoneroView=>"monero_view", Intent::MoneroExchangeImages{..}=>"monero_exchange_images", Intent::PrepareRecovery=>"prepare_recovery", Intent::ChangeVaultPassword=>"change_vault_password", Intent::ImportKey=>"import_key", Intent::ExportPrivateKey=>"export_private_key" },"metadata":file.header.metadata,"transfer":transfer,"financial_key_on_phone":false});
-                if let Intent::MoneroExchangeImages{exchange}=approval{description["exchange"]=exchange.summary(&file.header.metadata.records[0])?;}
+                let mut description = json!({"operation":match approval { Intent::Sign{..}=>"sign_transfer", Intent::Verify=>"verify", Intent::Rotate=>"rotate_pc", Intent::Migrate=>"migrate_pc", Intent::MoneroView=>"monero_view", Intent::MoneroExchangeImages{..}=>"monero_exchange_images", Intent::PrepareRecovery=>"prepare_recovery", Intent::ChangeVaultPassword=>"change_vault_password", Intent::ImportKey=>"import_key", Intent::ExportPrivateKey=>"export_private_key" },"metadata":file.header.metadata,"transfer":transfer,"financial_key_on_phone":false});
+                if let Intent::MoneroExchangeImages { exchange } = approval {
+                    description["exchange"] = exchange.summary(&file.header.metadata.records[0])?;
+                }
                 Ok(description)
             }
         }

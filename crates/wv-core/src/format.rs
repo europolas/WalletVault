@@ -156,7 +156,10 @@ pub struct OuterHeader {
 impl OuterHeader {
     pub fn validate(&self) -> Result<()> {
         #[cfg(feature = "tpm-short")]
-        let is_tpm = matches!(self.version, crate::tpm_short::FILE_VERSION | crate::pc_only::FILE_VERSION);
+        let is_tpm = matches!(
+            self.version,
+            crate::tpm_short::FILE_VERSION | crate::pc_only::FILE_VERSION
+        );
         #[cfg(not(feature = "tpm-short"))]
         let is_tpm = false;
         if self.magic != "WalletVault"

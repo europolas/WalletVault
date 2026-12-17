@@ -52,7 +52,7 @@ fn main() {
         });
     let mut rig = support::Rig::new(root.path(), &cli);
     let pwd = support::PASSWORD;
-    checked(rig.run(json!({"action":"set_pc_password","password":pwd}),pwd));
+    checked(rig.run(json!({"action":"set_pc_password","password":pwd}), pwd));
     checked(rig.run(json!({"action":"pair","host":""}), pwd));
     let mut ids = vec![];
     let mut secrets = vec![];
@@ -100,7 +100,10 @@ fn main() {
                 pwd,
             ));
             assert!(!rig.scan_events.is_empty());
-            assert_eq!(rig.scan_events.last().unwrap()["saved_height"],v["scan_height"]);
+            assert_eq!(
+                rig.scan_events.last().unwrap()["saved_height"],
+                v["scan_height"]
+            );
             if v["scan_complete"] == true {
                 break;
             }
@@ -109,7 +112,7 @@ fn main() {
         v
     };
     let found = scan(&mut rig, &ids[0]);
-    assert!(found["cache_chain_offset"].as_u64().unwrap()>0);
+    assert!(found["cache_chain_offset"].as_u64().unwrap() > 0);
     assert_eq!(found["missing_key_images"], 1);
     assert_eq!(found["balance_complete"], false);
     let keys = checked(rig.run(
@@ -137,21 +140,50 @@ fn main() {
     let fee = prepared["plan"]["transfer"]["fee_atomic"].as_u64().unwrap();
     // Local offline approval never accepts a public intent without its exact
     // protected prepared context. No network is required to reject these cases.
-    for field in ["fee_atomic","expires_unix","inputs_hash"] {
-        let mut changed=prepared["plan"].clone();
-        changed["transfer"][field]=match field {"fee_atomic"=>json!(fee+1),"expires_unix"=>json!(0),_=>json!("00".repeat(32))};
-        assert_eq!(rig.run(json!({"action":"sign_transfer","host":"","vault_id":ids[0],"plan":changed}),pwd)["ok"],false);
+    for field in ["fee_atomic", "expires_unix", "inputs_hash"] {
+        let mut changed = prepared["plan"].clone();
+        changed["transfer"][field] = match field {
+            "fee_atomic" => json!(fee + 1),
+            "expires_unix" => json!(0),
+            _ => json!("00".repeat(32)),
+        };
+        assert_eq!(
+            rig.run(
+                json!({"action":"sign_transfer","host":"","vault_id":ids[0],"plan":changed}),
+                pwd
+            )["ok"],
+            false
+        );
     }
-    assert_eq!(rig.run(json!({"action":"sign_transfer","host":"","vault_id":ids[1],"plan":prepared["plan"]}),pwd)["ok"],false);
+    assert_eq!(
+        rig.run(
+            json!({"action":"sign_transfer","host":"","vault_id":ids[1],"plan":prepared["plan"]}),
+            pwd
+        )["ok"],
+        false
+    );
     for path in [
-        root.path().join("monero/prepared").join(format!("{}.dpapi",prepared["plan"]["transfer"]["id"].as_str().unwrap())),
-        root.path().join("monero/watch").join(format!("{}.dpapi",ids[0].as_str().unwrap())),
-    ]{
-        let original=std::fs::read(&path).unwrap();let mut damaged=original.clone();*damaged.last_mut().unwrap()^=1;
-        std::fs::write(&path,damaged).unwrap();
-        let rejected=rig.run(json!({"action":"sign_transfer","host":"","vault_id":ids[0],"plan":prepared["plan"]}),pwd);
-        std::fs::write(&path,original).unwrap();
-        assert_eq!(rejected["ok"],false,"modified protected prepared/view state must fail closed");
+        root.path().join("monero/prepared").join(format!(
+            "{}.dpapi",
+            prepared["plan"]["transfer"]["id"].as_str().unwrap()
+        )),
+        root.path()
+            .join("monero/watch")
+            .join(format!("{}.dpapi", ids[0].as_str().unwrap())),
+    ] {
+        let original = std::fs::read(&path).unwrap();
+        let mut damaged = original.clone();
+        *damaged.last_mut().unwrap() ^= 1;
+        std::fs::write(&path, damaged).unwrap();
+        let rejected = rig.run(
+            json!({"action":"sign_transfer","host":"","vault_id":ids[0],"plan":prepared["plan"]}),
+            pwd,
+        );
+        std::fs::write(&path, original).unwrap();
+        assert_eq!(
+            rejected["ok"], false,
+            "modified protected prepared/view state must fail closed"
+        );
     }
     let mut changed = prepared["plan"].clone();
     changed["transfer"]["to"] = json!(addresses[0]);
@@ -165,19 +197,29 @@ fn main() {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        fn quote(path:&std::path::Path)->String{format!("'{}'",path.to_string_lossy().replace('\'',"'\"'\"'"))}
-        let guard=root.path().join("offline-sign-guard.sh");
+        fn quote(path: &std::path::Path) -> String {
+            format!("'{}'", path.to_string_lossy().replace('\'', "'\"'\"'"))
+        }
+        let guard = root.path().join("offline-sign-guard.sh");
         std::fs::write(&guard,format!("#!/bin/sh\nexec strace -f -qq -e trace=network -e raw=all -e inject=connect:error=ENETUNREACH -e inject=sendto:error=ENETUNREACH -e inject=sendmsg:error=ENETUNREACH -o {} {} \"$@\"\n",quote(&network_trace),quote(&cli))).unwrap();
-        std::fs::set_permissions(&guard,std::fs::Permissions::from_mode(0o700)).unwrap();
-        rig.executable=guard;
+        std::fs::set_permissions(&guard, std::fs::Permissions::from_mode(0o700)).unwrap();
+        rig.executable = guard;
     }
-    let signed=checked(rig.run(json!({"action":"sign_transfer","host":"","vault_id":ids[0],"plan":prepared["plan"]}),pwd));
-    rig.executable=cli.clone();
-    assert_eq!(signed["network_freshness_checked"],false);
+    let signed = checked(rig.run(
+        json!({"action":"sign_transfer","host":"","vault_id":ids[0],"plan":prepared["plan"]}),
+        pwd,
+    ));
+    rig.executable = cli.clone();
+    assert_eq!(signed["network_freshness_checked"], false);
     #[cfg(unix)]
     {
-        let trace=std::fs::read_to_string(&network_trace).unwrap();
-        for syscall in ["connect(","sendto(","sendmsg("] {assert!(!trace.contains(syscall),"Offline signing attempted a network operation");}
+        let trace = std::fs::read_to_string(&network_trace).unwrap();
+        for syscall in ["connect(", "sendto(", "sendmsg("] {
+            assert!(
+                !trace.contains(syscall),
+                "Offline signing attempted a network operation"
+            );
+        }
     }
     let txid = signed["signed"]["txid"].as_str().unwrap().to_string();
     // Keep recipient/outputs intact and recompute txid after corrupting a
@@ -253,12 +295,26 @@ fn main() {
     ));
     assert_eq!(recovered["raw"], remaining["raw"]);
     assert_eq!(recovered["balance_complete"], true);
-    let history=checked(rig.run(json!({"action":"address_history","vault_id":ids[1],"endpoint":ENDPOINT,"cursor":null}),pwd));
-    assert!(history["entries"].as_array().unwrap().iter().any(|entry|entry["direction"]=="Received"&&entry["state"]=="Confirmed"));
-    let outgoing=checked(rig.run(json!({"action":"address_history","vault_id":ids[0],"endpoint":ENDPOINT,"cursor":null}),pwd));
-    assert!(outgoing["entries"].as_array().unwrap().iter().any(|entry|entry["txid"]==txid&&entry["direction"]=="Sent"));
-    let check_wallet2=!std::env::args().any(|arg|arg=="--without-wallet2");
-    for i in (0..2).filter(|_|check_wallet2) {
+    let history = checked(rig.run(
+        json!({"action":"address_history","vault_id":ids[1],"endpoint":ENDPOINT,"cursor":null}),
+        pwd,
+    ));
+    assert!(history["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|entry| entry["direction"] == "Received" && entry["state"] == "Confirmed"));
+    let outgoing = checked(rig.run(
+        json!({"action":"address_history","vault_id":ids[0],"endpoint":ENDPOINT,"cursor":null}),
+        pwd,
+    ));
+    assert!(outgoing["entries"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|entry| entry["txid"] == txid && entry["direction"] == "Sent"));
+    let check_wallet2 = !std::env::args().any(|arg| arg == "--without-wallet2");
+    for i in (0..2).filter(|_| check_wallet2) {
         let k: Value = serde_json::from_str(&secrets[i]).unwrap();
         wallet_rpc(
             "generate_from_keys",

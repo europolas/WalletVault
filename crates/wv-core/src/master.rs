@@ -23,13 +23,17 @@ impl Master {
     /// Explicit onboarding step. Never replace an existing credential.
     pub fn create(root: &Path, password: &str) -> Result<Self> {
         if crate::profile_fs::exists(root.join("vault.credential")) {
-            return Err(Error::Invalid("WalletVault PC password is already set; use Change password"));
+            return Err(Error::Invalid(
+                "WalletVault PC password is already set; use Change password",
+            ));
         }
         Self::create_or_load(root, password)
     }
     pub fn require_configured(root: &Path) -> Result<()> {
         if !crate::profile_fs::exists(root.join("vault.credential")) {
-            return Err(Error::Invalid("Create the WalletVault PC password in Phone & security first"));
+            return Err(Error::Invalid(
+                "Create the WalletVault PC password in Phone & security first",
+            ));
         }
         Credential::read(root).map(|_| ())
     }
@@ -195,13 +199,26 @@ mod onboarding_tests {
     use super::*;
     #[test]
     fn explicit_password_precedes_phone_and_cannot_replace_existing_credential() {
-        let dir=tempfile::TempDir::new().unwrap();
+        let dir = tempfile::TempDir::new().unwrap();
         assert!(Master::require_configured(dir.path()).is_err());
-        assert!(crate::manual_service::execute(crate::service::Request::Pair{root:dir.path().into(),host:String::new()},&mut |_|panic!("unconfigured pairing emitted a challenge"),&mut |_|panic!("unconfigured pairing requested approval")).is_err());
-        assert!(Master::create(dir.path(),"short").is_err());
-        Master::create(dir.path(),"Synthetic explicit onboarding password").unwrap();let original=std::fs::read(dir.path().join("vault.credential")).unwrap();
-        assert!(Master::create(dir.path(),"Another synthetic onboarding password").is_err());
-        assert!(Master::load(dir.path(),"Incorrect common password").is_err());assert_eq!(original,std::fs::read(dir.path().join("vault.credential")).unwrap());
+        assert!(crate::manual_service::execute(
+            crate::service::Request::Pair {
+                root: dir.path().into(),
+                host: String::new()
+            },
+            &mut |_| panic!("unconfigured pairing emitted a challenge"),
+            &mut |_| panic!("unconfigured pairing requested approval")
+        )
+        .is_err());
+        assert!(Master::create(dir.path(), "short").is_err());
+        Master::create(dir.path(), "Synthetic explicit onboarding password").unwrap();
+        let original = std::fs::read(dir.path().join("vault.credential")).unwrap();
+        assert!(Master::create(dir.path(), "Another synthetic onboarding password").is_err());
+        assert!(Master::load(dir.path(), "Incorrect common password").is_err());
+        assert_eq!(
+            original,
+            std::fs::read(dir.path().join("vault.credential")).unwrap()
+        );
         Master::require_configured(dir.path()).unwrap();
     }
 }

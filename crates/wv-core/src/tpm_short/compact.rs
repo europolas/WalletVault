@@ -9,8 +9,14 @@ pub const PREFIX: &str = "WVQ4:";
 pub const MAX_QR: usize = 2953; // QR version 40, byte mode, ECC L. Never fragment.
 const MAGIC: &[u8; 4] = b"WVQ4";
 pub(crate) fn validate_response_code(response: &str) -> Result<()> {
-    if response.len() != 12 || !response.bytes().all(|b| b.is_ascii_uppercase() || (b'2'..=b'7').contains(&b)) {
-        return Err(Error::Invalid("Enter exactly 12 Base32 characters without a prefix"));
+    if response.len() != 12
+        || !response
+            .bytes()
+            .all(|b| b.is_ascii_uppercase() || (b'2'..=b'7').contains(&b))
+    {
+        return Err(Error::Invalid(
+            "Enter exactly 12 Base32 characters without a prefix",
+        ));
     }
     Ok(())
 }
@@ -39,27 +45,84 @@ const FIELDS: &[&str] = &[
     "encrypted_request_hash",
     "output_count",
 ];
-fn validate_exchange_summary(record:&PublicRecord,summary:&Value,purpose:u8,hash:&[u8;32])->Result<()> {
-    let fields=["exchange_session","encrypted_request_hash","output_count"];
-    if purpose!=7 {if fields.iter().any(|k|summary.get(*k).is_some()){return Err(Error::Authentication);}return Ok(());}
-    let exchange=crate::monero_transfer::ExchangeApproval{
-        session_id:Uuid::parse_str(summary["exchange_session"].as_str().ok_or(Error::Authentication)?).map_err(|_|Error::Authentication)?,
-        request_hash:summary["encrypted_request_hash"].as_str().ok_or(Error::Authentication)?.into(),
-        output_count:u32::try_from(summary["output_count"].as_u64().ok_or(Error::Authentication)?).map_err(|_|Error::Authentication)?,
+fn validate_exchange_summary(
+    record: &PublicRecord,
+    summary: &Value,
+    purpose: u8,
+    hash: &[u8; 32],
+) -> Result<()> {
+    let fields = ["exchange_session", "encrypted_request_hash", "output_count"];
+    if purpose != 7 {
+        if fields.iter().any(|k| summary.get(*k).is_some()) {
+            return Err(Error::Authentication);
+        }
+        return Ok(());
+    }
+    let exchange = crate::monero_transfer::ExchangeApproval {
+        session_id: Uuid::parse_str(
+            summary["exchange_session"]
+                .as_str()
+                .ok_or(Error::Authentication)?,
+        )
+        .map_err(|_| Error::Authentication)?,
+        request_hash: summary["encrypted_request_hash"]
+            .as_str()
+            .ok_or(Error::Authentication)?
+            .into(),
+        output_count: u32::try_from(
+            summary["output_count"]
+                .as_u64()
+                .ok_or(Error::Authentication)?,
+        )
+        .map_err(|_| Error::Authentication)?,
     };
     exchange.validate(record)?;
-    if summary.as_object().ok_or(Error::Authentication)?.len()!=7||hex::decode(digest(&serde_json::to_vec(&exchange)?)).map_err(|_|Error::Authentication)?.as_slice()!=hash{return Err(Error::Authentication);}Ok(())
-}
-fn validate_nonce_summary(record:&PublicRecord,summary:&Value,purpose:u8)->Result<()>{
-    let fields=["durable_nonce_account","durable_nonce_value","valid_until_nonce_changes","nonce_authority"];
-    let count=fields.iter().filter(|field|summary.get(**field).is_some()).count();
-    if count==0{return Ok(());}
-    if count!=fields.len()||record.asset.network!=Network::Solana||purpose!=4||summary["valid_until_nonce_changes"]!=true||summary["nonce_authority"]!=record.address{return Err(Error::Authentication);}
-    for field in ["durable_nonce_account","durable_nonce_value"]{
-        let text=summary[field].as_str().ok_or(Error::Authentication)?;
-        if bs58::decode(text).into_vec().map_err(|_|Error::Authentication)?.len()!=32{return Err(Error::Authentication);}
+    if summary.as_object().ok_or(Error::Authentication)?.len() != 7
+        || hex::decode(digest(&serde_json::to_vec(&exchange)?))
+            .map_err(|_| Error::Authentication)?
+            .as_slice()
+            != hash
+    {
+        return Err(Error::Authentication);
     }
-    if summary["durable_nonce_account"]==record.address{return Err(Error::Authentication);}
+    Ok(())
+}
+fn validate_nonce_summary(record: &PublicRecord, summary: &Value, purpose: u8) -> Result<()> {
+    let fields = [
+        "durable_nonce_account",
+        "durable_nonce_value",
+        "valid_until_nonce_changes",
+        "nonce_authority",
+    ];
+    let count = fields
+        .iter()
+        .filter(|field| summary.get(**field).is_some())
+        .count();
+    if count == 0 {
+        return Ok(());
+    }
+    if count != fields.len()
+        || record.asset.network != Network::Solana
+        || purpose != 4
+        || summary["valid_until_nonce_changes"] != true
+        || summary["nonce_authority"] != record.address
+    {
+        return Err(Error::Authentication);
+    }
+    for field in ["durable_nonce_account", "durable_nonce_value"] {
+        let text = summary[field].as_str().ok_or(Error::Authentication)?;
+        if bs58::decode(text)
+            .into_vec()
+            .map_err(|_| Error::Authentication)?
+            .len()
+            != 32
+        {
+            return Err(Error::Authentication);
+        }
+    }
+    if summary["durable_nonce_account"] == record.address {
+        return Err(Error::Authentication);
+    }
     Ok(())
 }
 
@@ -211,7 +274,11 @@ impl Request {
         display.address = crate::addresses::for_display(&display.asset.network, &display.address);
         let mut v = json!({"operation":operation(self.purpose)?,"metadata":{"name":self.wallet_name.as_deref().unwrap_or("WalletVault"),"records":[display]}});
         if let Some(summary) = &self.summary {
-            v[if self.purpose==7{"exchange"}else{"transfer"}] = summary.clone();
+            v[if self.purpose == 7 {
+                "exchange"
+            } else {
+                "transfer"
+            }] = summary.clone();
             v["allow_recent_blockhash_refresh"] = json!(self.purpose == 5);
             v["full_plan_hash"] = json!(hex::encode(self.plan_hash));
         }
@@ -257,8 +324,8 @@ impl Request {
         w.0.push(self.purpose);
         w.fixed(&self.plan_hash, 32)?;
         if let Some(value) = &self.summary {
-            validate_nonce_summary(&self.record,value,self.purpose)?;
-            validate_exchange_summary(&self.record,value,self.purpose,&self.plan_hash)?;
+            validate_nonce_summary(&self.record, value, self.purpose)?;
+            validate_exchange_summary(&self.record, value, self.purpose, &self.plan_hash)?;
             let object = value.as_object().ok_or(Error::Authentication)?;
             // Derive these fields from the capsule-bound source asset, never accept a second copy.
             for (k, expected) in [
@@ -300,13 +367,22 @@ impl Request {
             w.0.push(fields.len() as u8);
             for (id, v) in fields {
                 w.0.push(id);
-                if matches!(FIELDS[id as usize],"durable_nonce_account"|"durable_nonce_value")
-                    || FIELDS[id as usize]=="recipient"&&object.contains_key("durable_nonce_account") {
+                if matches!(
+                    FIELDS[id as usize],
+                    "durable_nonce_account" | "durable_nonce_value"
+                ) || FIELDS[id as usize] == "recipient"
+                    && object.contains_key("durable_nonce_account")
+                {
                     // Base58 expands 32 bytes to 43–44 characters. Encode these
                     // typed fields as fixed binary to keep the full hybrid
                     // authorization and SPL/rent details within one QR.
                     w.0.push(5);
-                    w.fixed(&bs58::decode(v.as_str().ok_or(Error::Authentication)?).into_vec().map_err(|_|Error::Authentication)?,32)?;
+                    w.fixed(
+                        &bs58::decode(v.as_str().ok_or(Error::Authentication)?)
+                            .into_vec()
+                            .map_err(|_| Error::Authentication)?,
+                        32,
+                    )?;
                     continue;
                 }
                 match v {
@@ -444,7 +520,11 @@ impl Request {
                 2 => json!(true),
                 3 => json!(r.u64()?),
                 4 => json!(r.text()?),
-                5 if matches!(FIELDS[id],"durable_nonce_account"|"durable_nonce_value") || FIELDS[id]=="recipient"&&record.asset.network==Network::Solana => json!(bs58::encode(r.take(32)?).into_string()),
+                5 if matches!(FIELDS[id], "durable_nonce_account" | "durable_nonce_value")
+                    || FIELDS[id] == "recipient" && record.asset.network == Network::Solana =>
+                {
+                    json!(bs58::encode(r.take(32)?).into_string())
+                }
                 _ => return Err(Error::Authentication),
             };
             values.insert(FIELDS[id].into(), v);
@@ -461,7 +541,7 @@ impl Request {
                 values.insert("change_address".into(), json!(record.address));
             }
             if values.contains_key("durable_nonce_account") {
-                values.insert("nonce_authority".into(),json!(record.address));
+                values.insert("nonce_authority".into(), json!(record.address));
             }
             Some(Value::Object(values))
         } else {
@@ -496,19 +576,19 @@ impl Request {
             return Err(Error::Authentication);
         }
         if let Some(v) = &summary {
-            validate_nonce_summary(&record,v,purpose)?;
-            validate_exchange_summary(&record,v,purpose,&plan_hash)?;
-            if purpose!=7 {
-            let to = v["recipient"].as_str().ok_or(Error::Authentication)?;
-            crate::addresses::validate_address(&record.asset.network, to)?;
-            let amount = v["amount"].as_str().ok_or(Error::Authentication)?;
-            if crate::transactions::parse_units(amount, record.asset.decimals)? == "0" {
-                return Err(Error::Authentication);
-            }
-            crate::transactions::parse_units(
-                v["fee"].as_str().ok_or(Error::Authentication)?,
-                native(&record.asset.network).1,
-            )?;
+            validate_nonce_summary(&record, v, purpose)?;
+            validate_exchange_summary(&record, v, purpose, &plan_hash)?;
+            if purpose != 7 {
+                let to = v["recipient"].as_str().ok_or(Error::Authentication)?;
+                crate::addresses::validate_address(&record.asset.network, to)?;
+                let amount = v["amount"].as_str().ok_or(Error::Authentication)?;
+                if crate::transactions::parse_units(amount, record.asset.decimals)? == "0" {
+                    return Err(Error::Authentication);
+                }
+                crate::transactions::parse_units(
+                    v["fee"].as_str().ok_or(Error::Authentication)?,
+                    native(&record.asset.network).1,
+                )?;
             }
             if plan_hash == [0; 32] {
                 return Err(Error::Authentication);
@@ -619,11 +699,21 @@ impl DesktopSession {
             Action::Verify => (0, None, [0; 32]),
             Action::Import => (1, None, [0; 32]),
             Action::MoneroView => (2, None, [0; 32]),
-            Action::MoneroExchangeImages {exchange}=>{
-                let mut summary=exchange.summary(&file.header.metadata.records[0])?;
-                let r=&file.header.metadata.records[0];
-                summary["network"]=serde_json::to_value(&r.asset.network)?;summary["symbol"]=json!(r.asset.symbol);summary["contract"]=json!(r.asset.contract);summary["fee_symbol"]=json!("XMR");
-                (7,Some(summary),hex::decode(digest(&serde_json::to_vec(exchange)?)).map_err(|_|Error::Authentication)?.try_into().map_err(|_|Error::Authentication)?)
+            Action::MoneroExchangeImages { exchange } => {
+                let mut summary = exchange.summary(&file.header.metadata.records[0])?;
+                let r = &file.header.metadata.records[0];
+                summary["network"] = serde_json::to_value(&r.asset.network)?;
+                summary["symbol"] = json!(r.asset.symbol);
+                summary["contract"] = json!(r.asset.contract);
+                summary["fee_symbol"] = json!("XMR");
+                (
+                    7,
+                    Some(summary),
+                    hex::decode(digest(&serde_json::to_vec(exchange)?))
+                        .map_err(|_| Error::Authentication)?
+                        .try_into()
+                        .map_err(|_| Error::Authentication)?,
+                )
             }
             Action::ChangePassword => (3, None, [0; 32]),
             Action::ExportPrivateKey => (6, None, [0; 32]),
@@ -803,12 +893,21 @@ mod tests {
     use super::*;
     #[test]
     fn one_usb_batch_reviews_and_verifies_two_independent_tpm_records() -> Result<()> {
-        use crate::{tpm_short::tests::{fixture, PC_PRIVATE, PIN}, usb_return, verify_batch};
+        use crate::{
+            tpm_short::tests::{fixture, PC_PRIVATE, PIN},
+            usb_return, verify_batch,
+        };
         let (mut gate, store, channel, first) = fixture()?;
         let mut header = first.header.clone();
         header.vault_id = Uuid::new_v4();
-        let second = LabRecord::create(&mut gate, header, b"second encrypted payload",
-            &first.issuer, &channel, first.recipient.clone())?;
+        let second = LabRecord::create(
+            &mut gate,
+            header,
+            b"second encrypted payload",
+            &first.issuer,
+            &channel,
+            first.recipient.clone(),
+        )?;
         let mut files = [first, second];
         files.sort_unstable_by_key(|file| file.header.vault_id);
         let renamed = crate::organization::Entry {
@@ -816,27 +915,44 @@ mod tests {
             wallet_name: "Wallet name".into(),
             label: "Renamed on Windows".into(),
         };
-        let a = DesktopSession::start_with_display(&files[0], Action::Verify, &channel, 1, &PC_PRIVATE, Some(&renamed))?;
+        let a = DesktopSession::start_with_display(
+            &files[0],
+            Action::Verify,
+            &channel,
+            1,
+            &PC_PRIVATE,
+            Some(&renamed),
+        )?;
         let b = DesktopSession::start(&files[1], Action::Verify, &channel, 2, &PC_PRIVATE)?;
         let mut batch = verify_batch::Batch {
             protocol: verify_batch::PROTOCOL.into(),
             desktop_public: a.request.desktop_public.clone(),
-            issued_ms: a.request.issued_ms, expires_ms: a.request.expires_ms,
+            issued_ms: a.request.issued_ms,
+            expires_ms: a.request.expires_ms,
             members: vec![a.request.text()?, b.request.text()?],
         };
-        let transport = usb_return::Session::new_authenticated(&serde_json::to_string(&batch)?, Some(&channel))?;
+        let transport = usb_return::Session::new_authenticated(
+            &serde_json::to_string(&batch)?,
+            Some(&channel),
+        )?;
         let packet = transport.request().text()?;
         let preview = verify_batch::describe(&packet, &store)?;
         assert_eq!(preview.len(), 2);
         assert_eq!(preview[0]["metadata"]["records"][0]["label"], renamed.label);
-        assert_eq!(preview[1]["metadata"]["records"][0]["label"], files[1].header.metadata.records[0].label);
+        assert_eq!(
+            preview[1]["metadata"]["records"][0]["label"],
+            files[1].header.metadata.records[0].label
+        );
         batch.members.swap(0, 1);
         let mut altered = transport.request().clone();
         altered.request = serde_json::to_string(&batch)?;
         assert!(verify_batch::describe(&altered.text()?, &store).is_err());
         let duplicate = [a.request.text()?, a.request.text()?];
         batch.members = duplicate.into();
-        let duplicate = usb_return::Session::new_authenticated(&serde_json::to_string(&batch)?, Some(&channel))?;
+        let duplicate = usb_return::Session::new_authenticated(
+            &serde_json::to_string(&batch)?,
+            Some(&channel),
+        )?;
         assert!(verify_batch::describe(&duplicate.request().text()?, &store).is_err());
         let (store, file) = verify_batch::approve(&packet, store, PIN)?;
         assert!(verify_batch::describe(&packet, &store).is_err());
@@ -855,7 +971,8 @@ mod tests {
         use crate::usb_return::{self, Session};
 
         let (mut gate, store, channel, file) = fixture()?;
-        let desktop = DesktopSession::start(&file, Action::ChangePassword, &channel, 1, &PC_PRIVATE)?;
+        let desktop =
+            DesktopSession::start(&file, Action::ChangePassword, &channel, 1, &PC_PRIVATE)?;
         let frame = desktop.request.frames()?.remove(0);
         let inner = Request::from_frame(&frame)?.text()?;
         assert!(Session::new(&inner).is_err());
@@ -864,7 +981,10 @@ mod tests {
         let transport = Session::new_authenticated(&inner, Some(&channel))?;
         let request = transport.request().text()?;
         transport.request().verify_channel(&store)?;
-        assert_eq!(describe_request(&inner, &store)?["operation"], "change_vault_password");
+        assert_eq!(
+            describe_request(&inner, &store)?["operation"],
+            "change_vault_password"
+        );
         assert!(usb_return::seal(&request, "wrong length").is_err());
         let (store, code) = PhoneApproval::open_from_store(&inner, &store, PIN)?.approve(store)?;
         assert!(PhoneApproval::open_from_store(&inner, &store, PIN).is_err());
@@ -879,64 +999,164 @@ mod tests {
         Ok(())
     }
     #[test]
-    fn cross_pc_images_use_real_phone_release_and_emit_private_native_fixture()->Result<()> {
-        use crate::tpm_short::tests::{fixture,PC_PRIVATE,PIN,PASSWORD};
-        let(mut gate,store,channel,old_file)=fixture()?;
-        let private_key=crate::monero_keys::generate()?.to_string();
-        let secret=SecretRecord{id:Uuid::new_v4().to_string(),label:"Synthetic Monero exchange".into(),address:crate::monero_keys::derive_address(&private_key)?,private_key,asset:Asset{network:Network::Monero,symbol:"XMR".into(),contract:None,decimals:12}};
-        let mut header=old_file.header.clone();header.metadata.records=vec![PublicRecord::from(&secret)];
-        let inner=make_inner_for_header(&header,&[secret],PASSWORD)?;
-        let file=LabRecord::create(&mut gate,header,&inner,&old_file.issuer,&channel,old_file.recipient.clone())?;
-        let exchange=crate::monero_transfer::ExchangeApproval{session_id:Uuid::new_v4(),request_hash:hex::encode([0x3c;32]),output_count:64};
-        let session=DesktopSession::start(&file,Action::MoneroExchangeImages{exchange:exchange.clone()},&channel,1,&PC_PRIVATE)?;
-        let text=session.request.text()?;assert_eq!(session.request.frames()?.len(),1);
-        let preview=describe_request(&text,&store)?;assert_eq!(preview["operation"],"monero_exchange_images");assert_eq!(preview["exchange"]["exchange_session"],exchange.session_id.to_string());assert!(preview.get("transfer").is_none());
-        let mut tampered=Vec::new();
-        for which in 0..2{
-            let mut bad=exchange.clone();if which==0{bad.output_count=63;}else{bad.request_hash=hex::encode([0x3d;32]);}
-            let mut request=session.request.clone();let summary=request.summary.as_mut().unwrap();
-            summary["output_count"]=json!(bad.output_count);summary["encrypted_request_hash"]=json!(bad.request_hash);
-            request.plan_hash=hex::decode(digest(&serde_json::to_vec(&bad)?)).unwrap().try_into().unwrap();
-            let changed=request.text()?;assert!(PhoneApproval::open_from_store(&changed,&store,PIN).is_err());tampered.push(changed);
+    fn cross_pc_images_use_real_phone_release_and_emit_private_native_fixture() -> Result<()> {
+        use crate::tpm_short::tests::{fixture, PASSWORD, PC_PRIVATE, PIN};
+        let (mut gate, store, channel, old_file) = fixture()?;
+        let private_key = crate::monero_keys::generate()?.to_string();
+        let secret = SecretRecord {
+            id: Uuid::new_v4().to_string(),
+            label: "Synthetic Monero exchange".into(),
+            address: crate::monero_keys::derive_address(&private_key)?,
+            private_key,
+            asset: Asset {
+                network: Network::Monero,
+                symbol: "XMR".into(),
+                contract: None,
+                decimals: 12,
+            },
+        };
+        let mut header = old_file.header.clone();
+        header.metadata.records = vec![PublicRecord::from(&secret)];
+        let inner = make_inner_for_header(&header, &[secret], PASSWORD)?;
+        let file = LabRecord::create(
+            &mut gate,
+            header,
+            &inner,
+            &old_file.issuer,
+            &channel,
+            old_file.recipient.clone(),
+        )?;
+        let exchange = crate::monero_transfer::ExchangeApproval {
+            session_id: Uuid::new_v4(),
+            request_hash: hex::encode([0x3c; 32]),
+            output_count: 64,
+        };
+        let session = DesktopSession::start(
+            &file,
+            Action::MoneroExchangeImages {
+                exchange: exchange.clone(),
+            },
+            &channel,
+            1,
+            &PC_PRIVATE,
+        )?;
+        let text = session.request.text()?;
+        assert_eq!(session.request.frames()?.len(), 1);
+        let preview = describe_request(&text, &store)?;
+        assert_eq!(preview["operation"], "monero_exchange_images");
+        assert_eq!(
+            preview["exchange"]["exchange_session"],
+            exchange.session_id.to_string()
+        );
+        assert!(preview.get("transfer").is_none());
+        let mut tampered = Vec::new();
+        for which in 0..2 {
+            let mut bad = exchange.clone();
+            if which == 0 {
+                bad.output_count = 63;
+            } else {
+                bad.request_hash = hex::encode([0x3d; 32]);
+            }
+            let mut request = session.request.clone();
+            let summary = request.summary.as_mut().unwrap();
+            summary["output_count"] = json!(bad.output_count);
+            summary["encrypted_request_hash"] = json!(bad.request_hash);
+            request.plan_hash = hex::decode(digest(&serde_json::to_vec(&bad)?))
+                .unwrap()
+                .try_into()
+                .unwrap();
+            let changed = request.text()?;
+            assert!(PhoneApproval::open_from_store(&changed, &store, PIN).is_err());
+            tampered.push(changed);
         }
-        if let Ok(path)=std::env::var("WALLETVAULT_SYNTHETIC_XMR_EXCHANGE_FIXTURE"){
-            let fixture=json!({"synthetic_only":true,"request":text,"store":serde_json::to_string(&store)?,"pin":PIN,"expected_exchange":exchange.summary(&file.header.metadata.records[0])?,"tampered_count_request":tampered[0],"tampered_hash_request":tampered[1]});
-            crate::storage::atomic_create(std::path::Path::new(&path),&serde_json::to_vec(&fixture)?)?;
-            #[cfg(unix)]{use std::os::unix::fs::PermissionsExt;assert_eq!(std::fs::metadata(&path)?.permissions().mode()&0o077,0);}
+        if let Ok(path) = std::env::var("WALLETVAULT_SYNTHETIC_XMR_EXCHANGE_FIXTURE") {
+            let fixture = json!({"synthetic_only":true,"request":text,"store":serde_json::to_string(&store)?,"pin":PIN,"expected_exchange":exchange.summary(&file.header.metadata.records[0])?,"tampered_count_request":tampered[0],"tampered_hash_request":tampered[1]});
+            crate::storage::atomic_create(
+                std::path::Path::new(&path),
+                &serde_json::to_vec(&fixture)?,
+            )?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                assert_eq!(std::fs::metadata(&path)?.permissions().mode() & 0o077, 0);
+            }
         }
-        let(_,code)=PhoneApproval::open_from_store(&text,&store,PIN)?.approve(store)?;
-        session.finish(&mut gate,&file,&code)?;assert_eq!(gate.calls,1);Ok(())
+        let (_, code) = PhoneApproval::open_from_store(&text, &store, PIN)?.approve(store)?;
+        session.finish(&mut gate, &file, &code)?;
+        assert_eq!(gate.calls, 1);
+        Ok(())
     }
     #[test]
-    fn cross_pc_images_are_a_distinct_bounded_digest_bound_privacy_approval()->Result<()> {
-        let mut r=request(Network::Monero,false)?;
-        let exchange=crate::monero_transfer::ExchangeApproval{session_id:Uuid::new_v4(),request_hash:hex::encode([27;32]),output_count:64};
-        r.purpose=7;r.plan_hash=hex::decode(digest(&serde_json::to_vec(&exchange)?)).unwrap().try_into().unwrap();
-        let mut summary=exchange.summary(&r.record)?;
-        summary["network"]=json!("monero");summary["symbol"]=json!("XMR");summary["contract"]=Value::Null;summary["fee_symbol"]=json!("XMR");r.summary=Some(summary);
-        let bytes=r.bytes()?;assert!(bytes.len()<=MAX_QR);let parsed=Request::from_bytes(&bytes)?;
-        let preview=parsed.preview()?;assert_eq!(preview["operation"],"monero_exchange_images");assert_eq!(preview["exchange"]["output_count"],64);assert_eq!(preview["exchange"]["encrypted_request_hash"],exchange.request_hash);assert!(preview.get("transfer").is_none());
-        for field in ["exchange_session","encrypted_request_hash","output_count"]{
-            let mut wrong=r.clone();wrong.summary.as_mut().unwrap()[field]=match field{"output_count"=>json!(63),"exchange_session"=>json!(Uuid::new_v4()),_=>json!(hex::encode([28;32]))};assert!(wrong.bytes().is_err());
+    fn cross_pc_images_are_a_distinct_bounded_digest_bound_privacy_approval() -> Result<()> {
+        let mut r = request(Network::Monero, false)?;
+        let exchange = crate::monero_transfer::ExchangeApproval {
+            session_id: Uuid::new_v4(),
+            request_hash: hex::encode([27; 32]),
+            output_count: 64,
+        };
+        r.purpose = 7;
+        r.plan_hash = hex::decode(digest(&serde_json::to_vec(&exchange)?))
+            .unwrap()
+            .try_into()
+            .unwrap();
+        let mut summary = exchange.summary(&r.record)?;
+        summary["network"] = json!("monero");
+        summary["symbol"] = json!("XMR");
+        summary["contract"] = Value::Null;
+        summary["fee_symbol"] = json!("XMR");
+        r.summary = Some(summary);
+        let bytes = r.bytes()?;
+        assert!(bytes.len() <= MAX_QR);
+        let parsed = Request::from_bytes(&bytes)?;
+        let preview = parsed.preview()?;
+        assert_eq!(preview["operation"], "monero_exchange_images");
+        assert_eq!(preview["exchange"]["output_count"], 64);
+        assert_eq!(
+            preview["exchange"]["encrypted_request_hash"],
+            exchange.request_hash
+        );
+        assert!(preview.get("transfer").is_none());
+        for field in ["exchange_session", "encrypted_request_hash", "output_count"] {
+            let mut wrong = r.clone();
+            wrong.summary.as_mut().unwrap()[field] = match field {
+                "output_count" => json!(63),
+                "exchange_session" => json!(Uuid::new_v4()),
+                _ => json!(hex::encode([28; 32])),
+            };
+            assert!(wrong.bytes().is_err());
         }
-        let mut wrong=r.clone();wrong.purpose=4;assert!(wrong.bytes().is_err());
-        let mut wrong=r.clone();wrong.record.asset.network=Network::Solana;assert!(wrong.bytes().is_err());
+        let mut wrong = r.clone();
+        wrong.purpose = 4;
+        assert!(wrong.bytes().is_err());
+        let mut wrong = r.clone();
+        wrong.record.asset.network = Network::Solana;
+        assert!(wrong.bytes().is_err());
         Ok(())
     }
     #[test]
     fn private_key_export_has_distinct_authenticated_purpose_and_one_qr() -> Result<()> {
         use crate::tpm_short::tests::{fixture, PC_PRIVATE, PIN};
         let (mut gate, store, channel, file) = fixture()?;
-        let session = DesktopSession::start(&file, Action::ExportPrivateKey, &channel, 1, &PC_PRIVATE)?;
+        let session =
+            DesktopSession::start(&file, Action::ExportPrivateKey, &channel, 1, &PC_PRIVATE)?;
         let text = session.request.text()?;
         assert_eq!(session.request.frames()?.len(), 1);
-        assert_eq!(describe_request(&text, &store)?["operation"], "export_private_key");
+        assert_eq!(
+            describe_request(&text, &store)?["operation"],
+            "export_private_key"
+        );
         if let Ok(path) = std::env::var("WALLETVAULT_SYNTHETIC_EXPORT_FIXTURE") {
-            let usb=crate::usb_return::Session::new_authenticated(&text,Some(&channel))?;
-            crate::storage::atomic_create(std::path::Path::new(&path),&serde_json::to_vec(&json!({"synthetic_only":true,"request":text,"usb_request":usb.request().text()?,"store":serde_json::to_string(&store)?,"pin":PIN}))?)?;
+            let usb = crate::usb_return::Session::new_authenticated(&text, Some(&channel))?;
+            crate::storage::atomic_create(
+                std::path::Path::new(&path),
+                &serde_json::to_vec(
+                    &json!({"synthetic_only":true,"request":text,"usb_request":usb.request().text()?,"store":serde_json::to_string(&store)?,"pin":PIN}),
+                )?,
+            )?;
         }
         assert!(PhoneApproval::open_from_store(&text, &store, "00000000").is_err());
-        let mut changed = session.request.clone(); changed.purpose = 0;
+        let mut changed = session.request.clone();
+        changed.purpose = 0;
         assert!(PhoneApproval::open_from_store(&changed.text()?, &store, PIN).is_err());
         let (updated, code) = PhoneApproval::open_from_store(&text, &store, PIN)?.approve(store)?;
         assert_eq!(code.len(), 12);
@@ -1067,79 +1287,141 @@ mod tests {
         })
     }
     #[test]
-    fn durable_nonce_summary_is_authenticated_bounded_and_has_no_refresh_permission()->Result<()>{
-        for token in [false,true]{
-            let mut r=request(Network::Solana,token)?;
-            let authority=r.record.address.clone();
-            let summary=r.summary.as_mut().unwrap();
-            summary["durable_nonce_account"]=json!(bs58::encode([71;32]).into_string());
-            summary["durable_nonce_value"]=json!(bs58::encode([72;32]).into_string());
-            summary["nonce_authority"]=json!(authority);
-            summary["valid_until_nonce_changes"]=json!(true);
-            let bytes=r.bytes()?;eprintln!("nonce compact token={token} binary={}",bytes.len());assert!(bytes.len()<=MAX_QR);assert_eq!(r.frames()?.len(),1);
-            let decoded=Request::from_bytes(&bytes)?;assert_eq!(decoded.preview()?,r.preview()?);
+    fn durable_nonce_summary_is_authenticated_bounded_and_has_no_refresh_permission() -> Result<()>
+    {
+        for token in [false, true] {
+            let mut r = request(Network::Solana, token)?;
+            let authority = r.record.address.clone();
+            let summary = r.summary.as_mut().unwrap();
+            summary["durable_nonce_account"] = json!(bs58::encode([71; 32]).into_string());
+            summary["durable_nonce_value"] = json!(bs58::encode([72; 32]).into_string());
+            summary["nonce_authority"] = json!(authority);
+            summary["valid_until_nonce_changes"] = json!(true);
+            let bytes = r.bytes()?;
+            eprintln!("nonce compact token={token} binary={}", bytes.len());
+            assert!(bytes.len() <= MAX_QR);
+            assert_eq!(r.frames()?.len(), 1);
+            let decoded = Request::from_bytes(&bytes)?;
+            assert_eq!(decoded.preview()?, r.preview()?);
             assert!(!decoded.allows_recent_blockhash_refresh());
-            let mut wrong=r.clone();wrong.summary.as_mut().unwrap()["nonce_authority"]=json!(bs58::encode([73;32]).into_string());assert!(wrong.bytes().is_err());
-            let mut wrong=r.clone();wrong.purpose=5;assert!(wrong.bytes().is_err());
-            let mut wrong=r.clone();wrong.summary.as_mut().unwrap().as_object_mut().unwrap().remove("durable_nonce_value");assert!(wrong.bytes().is_err());
-        }Ok(())
-    }
-    #[test]
-    fn durable_nonce_payment_uses_real_phone_approval_and_exact_plan_digest()->Result<()>{
-        use crate::tpm_short::tests::{fixture,PC_PRIVATE,PIN};
-        let(mut gate,store,channel,file)=fixture()?;
-        let record=&file.header.metadata.records[0];
-        let plan=crate::transactions::TransferPlan::SolanaDurable{transfer:Box::new(crate::solana_nonce::Plan{
-            nonce_account:bs58::encode([25;32]).into_string(),
-            payment:Box::new(crate::transactions::TransferPlan::Solana{from:record.address.clone(),to:crate::addresses::derive_address(&Network::Solana,&bs58::encode([24;32]).into_string())?,lamports:10_000,blockhash:bs58::encode([27;32]).into_string(),fee_lamports:5000}),
-        })};
-        let session=DesktopSession::start(&file,Action::Sign{plan:plan.clone()},&channel,1,&PC_PRIVATE)?;
-        let preview=session.request.preview()?;
-        assert_eq!(preview["full_plan_hash"],digest(&serde_json::to_vec(&plan)?));
-        assert_eq!(preview["transfer"]["nonce_authority"],record.address);
-        assert_eq!(preview["allow_recent_blockhash_refresh"],false);
-        let approval=PhoneApproval::open_from_store(&session.request.text()?,&store,PIN)?;
-        let(_,code)=approval.approve(store)?;assert_eq!(code.len(),12);
-        session.finish(&mut gate,&file,&code)?;
-        assert_eq!(gate.calls,1);Ok(())
-    }
-    #[test]
-    fn durable_nonce_maximum_economic_strings_and_source_labels_fit_one_qr()->Result<()>{
-        let mut r=request(Network::Solana,true)?;
-        r.record.address=bs58::encode([255;32]).into_string();
-        r.record.label="L".repeat(128);
-        // Require maximum-length canonical Base58 source, contract and ATA.
-        let mut selected=None;
-        for index in 0..=255u8{
-            let mut bytes=[254;32];bytes[31]=index;
-            let mint=bs58::encode(bytes).into_string();
-            let ata=crate::solana_token::associated(&r.record.address,&mint)?;
-            if mint.len()==44&&ata.len()==44{selected=Some((mint,ata));break;}
+            let mut wrong = r.clone();
+            wrong.summary.as_mut().unwrap()["nonce_authority"] =
+                json!(bs58::encode([73; 32]).into_string());
+            assert!(wrong.bytes().is_err());
+            let mut wrong = r.clone();
+            wrong.purpose = 5;
+            assert!(wrong.bytes().is_err());
+            let mut wrong = r.clone();
+            wrong
+                .summary
+                .as_mut()
+                .unwrap()
+                .as_object_mut()
+                .unwrap()
+                .remove("durable_nonce_value");
+            assert!(wrong.bytes().is_err());
         }
-        let(mint,ata)=selected.ok_or(Error::Authentication)?;
-        r.record.asset.contract=Some(mint.clone());
-        r.record.asset.symbol="S".repeat(20);r.record.asset.decimals=30;
-        Metadata{name:"W".repeat(128),records:vec![r.record.clone()]}.validate()?;
-        assert_eq!(r.record.address.len(),44);
-        let summary=r.summary.as_mut().unwrap();
-        summary["symbol"]=json!(r.record.asset.symbol);summary["contract"]=json!(mint);
-        summary["recipient"]=json!(bs58::encode([253;32]).into_string());
-        summary["destination_token_account"]=json!(ata);
-        summary["amount"]=json!(crate::balances::format_units(&u64::MAX.to_string(),30)?);
-        summary["fee"]=json!(crate::balances::format_units("99999",9)?);
-        summary["rent"]=json!(crate::balances::format_units("9999999",9)?);
-        summary["durable_nonce_account"]=json!(bs58::encode([71;32]).into_string());
-        summary["durable_nonce_value"]=json!(bs58::encode([72;32]).into_string());
-        summary["nonce_authority"]=json!(r.record.address);summary["valid_until_nonce_changes"]=json!(true);
-        let bytes=r.bytes()?;eprintln!("nonce compact maximum bytes={}",bytes.len());assert!(bytes.len()<=MAX_QR);assert_eq!(r.frames()?.len(),1);
-        let decoded=Request::from_bytes(&bytes)?;assert_eq!(decoded.preview()?["transfer"],r.preview()?["transfer"]);
+        Ok(())
+    }
+    #[test]
+    fn durable_nonce_payment_uses_real_phone_approval_and_exact_plan_digest() -> Result<()> {
+        use crate::tpm_short::tests::{fixture, PC_PRIVATE, PIN};
+        let (mut gate, store, channel, file) = fixture()?;
+        let record = &file.header.metadata.records[0];
+        let plan = crate::transactions::TransferPlan::SolanaDurable {
+            transfer: Box::new(crate::solana_nonce::Plan {
+                nonce_account: bs58::encode([25; 32]).into_string(),
+                payment: Box::new(crate::transactions::TransferPlan::Solana {
+                    from: record.address.clone(),
+                    to: crate::addresses::derive_address(
+                        &Network::Solana,
+                        &bs58::encode([24; 32]).into_string(),
+                    )?,
+                    lamports: 10_000,
+                    blockhash: bs58::encode([27; 32]).into_string(),
+                    fee_lamports: 5000,
+                }),
+            }),
+        };
+        let session = DesktopSession::start(
+            &file,
+            Action::Sign { plan: plan.clone() },
+            &channel,
+            1,
+            &PC_PRIVATE,
+        )?;
+        let preview = session.request.preview()?;
+        assert_eq!(
+            preview["full_plan_hash"],
+            digest(&serde_json::to_vec(&plan)?)
+        );
+        assert_eq!(preview["transfer"]["nonce_authority"], record.address);
+        assert_eq!(preview["allow_recent_blockhash_refresh"], false);
+        let approval = PhoneApproval::open_from_store(&session.request.text()?, &store, PIN)?;
+        let (_, code) = approval.approve(store)?;
+        assert_eq!(code.len(), 12);
+        session.finish(&mut gate, &file, &code)?;
+        assert_eq!(gate.calls, 1);
+        Ok(())
+    }
+    #[test]
+    fn durable_nonce_maximum_economic_strings_and_source_labels_fit_one_qr() -> Result<()> {
+        let mut r = request(Network::Solana, true)?;
+        r.record.address = bs58::encode([255; 32]).into_string();
+        r.record.label = "L".repeat(128);
+        // Require maximum-length canonical Base58 source, contract and ATA.
+        let mut selected = None;
+        for index in 0..=255u8 {
+            let mut bytes = [254; 32];
+            bytes[31] = index;
+            let mint = bs58::encode(bytes).into_string();
+            let ata = crate::solana_token::associated(&r.record.address, &mint)?;
+            if mint.len() == 44 && ata.len() == 44 {
+                selected = Some((mint, ata));
+                break;
+            }
+        }
+        let (mint, ata) = selected.ok_or(Error::Authentication)?;
+        r.record.asset.contract = Some(mint.clone());
+        r.record.asset.symbol = "S".repeat(20);
+        r.record.asset.decimals = 30;
+        Metadata {
+            name: "W".repeat(128),
+            records: vec![r.record.clone()],
+        }
+        .validate()?;
+        assert_eq!(r.record.address.len(), 44);
+        let summary = r.summary.as_mut().unwrap();
+        summary["symbol"] = json!(r.record.asset.symbol);
+        summary["contract"] = json!(mint);
+        summary["recipient"] = json!(bs58::encode([253; 32]).into_string());
+        summary["destination_token_account"] = json!(ata);
+        summary["amount"] = json!(crate::balances::format_units(&u64::MAX.to_string(), 30)?);
+        summary["fee"] = json!(crate::balances::format_units("99999", 9)?);
+        summary["rent"] = json!(crate::balances::format_units("9999999", 9)?);
+        summary["durable_nonce_account"] = json!(bs58::encode([71; 32]).into_string());
+        summary["durable_nonce_value"] = json!(bs58::encode([72; 32]).into_string());
+        summary["nonce_authority"] = json!(r.record.address);
+        summary["valid_until_nonce_changes"] = json!(true);
+        let bytes = r.bytes()?;
+        eprintln!("nonce compact maximum bytes={}", bytes.len());
+        assert!(bytes.len() <= MAX_QR);
+        assert_eq!(r.frames()?.len(), 1);
+        let decoded = Request::from_bytes(&bytes)?;
+        assert_eq!(decoded.preview()?["transfer"], r.preview()?["transfer"]);
         // Source names/labels are bound by the fixed header digest, not copied
         // into the compact packet; their allowed length cannot expand this QR.
-        r.record.label.clear();assert_eq!(r.bytes()?,bytes);
+        r.record.label.clear();
+        assert_eq!(r.bytes()?, bytes);
         // Even an out-of-schema economic string must fail at the capacity gate,
         // not silently drop fields or fragment an approval.
-        r.summary.as_mut().unwrap()["rent"]=json!("9".repeat(128));
-        assert!(matches!(r.bytes(),Err(Error::Invalid("Daily request cannot fit one QR; no multi-part fallback"))));
+        r.summary.as_mut().unwrap()["rent"] = json!("9".repeat(128));
+        assert!(matches!(
+            r.bytes(),
+            Err(Error::Invalid(
+                "Daily request cannot fit one QR; no multi-part fallback"
+            ))
+        ));
         Ok(())
     }
     #[test]

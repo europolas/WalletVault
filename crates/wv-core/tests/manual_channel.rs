@@ -170,11 +170,14 @@ fn full_double_encryption_approval_sign_cleanup_and_factor_recovery() {
 #[test]
 fn explicit_private_key_export_requires_phone_and_late_common_password() {
     use std::cell::RefCell;
-    use wv_core::{master::Master, manual_service, service::Request, storage::Store};
+    use wv_core::{manual_service, master::Master, service::Request, storage::Store};
     let (dir, store) = enrolled();
     let master = Master::create(dir.path(), PASSWORD).unwrap();
     let (mut header, previous_inner, private) = pending();
-    let previous = VaultFile { header: header.clone(), ciphertext: String::new() };
+    let previous = VaultFile {
+        header: header.clone(),
+        ciphertext: String::new(),
+    };
     let records = open_inner(&previous, &previous_inner, PASSWORD).unwrap();
     header.credential_id = Some(master.id);
     header.version = wv_core::offline_keys::VERSION;
@@ -182,38 +185,96 @@ fn explicit_private_key_export_requires_phone_and_late_common_password() {
     let file = wv_core::offline_keys::seal(dir.path(), header, &inner, &random_key()).unwrap();
     Store::new(dir.path()).unwrap().insert(&file).unwrap();
     let before = serde_json::to_vec(&file).unwrap();
-    for (correct_password, correct_reply, expected_success) in [(false,true,false),(true,false,false),(true,true,true)] {
+    for (correct_password, correct_reply, expected_success) in [
+        (false, true, false),
+        (true, false, false),
+        (true, true, true),
+    ] {
         let inputs = RefCell::new(std::collections::VecDeque::new());
         let mut events = Vec::new();
-        let result = manual_service::execute(Request::Export { root: dir.path().into(), host: String::new(), vault_id: file.header.vault_id, password: PASSWORD.into() }, &mut |event| {
-            assert!(!event.to_string().contains(&private));
-            assert!(!event.to_string().contains(PASSWORD));
-            if event["event"] == "manual_required" {
-                assert_eq!(event["purpose"], "export_private_key");
-                let mut collector = wv_core::airgap::Collector::default(); let mut packet = None;
-                for frame in event["frames"].as_array().unwrap() { if let Some(text) = collector.push(frame.as_str().unwrap()).unwrap() { packet = Some(text); } }
-                let session = PhoneSession::open(&packet.unwrap(), copy_phone(&store)).unwrap();
-                assert_eq!(session.describe().unwrap()["operation"], "export_private_key");
-                let (_, _, response) = session.prepare(PIN).unwrap();
-                inputs.borrow_mut().push_back(Zeroizing::new(json!({"response":if correct_reply {response} else {"AAAA".into()}}).to_string()));
-            } else if event["event"] == "secret_required" {
-                inputs.borrow_mut().push_back(Zeroizing::new(json!({"password":if correct_password {PASSWORD} else {"Incorrect PC password"}}).to_string()));
-            } else { panic!("Unexpected event"); }
-            events.push(event);
-        }, &mut |_| inputs.borrow_mut().pop_front().ok_or(wv_core::Error::Authentication));
+        let result = manual_service::execute(
+            Request::Export {
+                root: dir.path().into(),
+                host: String::new(),
+                vault_id: file.header.vault_id,
+                password: PASSWORD.into(),
+            },
+            &mut |event| {
+                assert!(!event.to_string().contains(&private));
+                assert!(!event.to_string().contains(PASSWORD));
+                if event["event"] == "manual_required" {
+                    assert_eq!(event["purpose"], "export_private_key");
+                    let mut collector = wv_core::airgap::Collector::default();
+                    let mut packet = None;
+                    for frame in event["frames"].as_array().unwrap() {
+                        if let Some(text) = collector.push(frame.as_str().unwrap()).unwrap() {
+                            packet = Some(text);
+                        }
+                    }
+                    let session = PhoneSession::open(&packet.unwrap(), copy_phone(&store)).unwrap();
+                    assert_eq!(
+                        session.describe().unwrap()["operation"],
+                        "export_private_key"
+                    );
+                    let (_, _, response) = session.prepare(PIN).unwrap();
+                    inputs.borrow_mut().push_back(Zeroizing::new(
+                        json!({"response":if correct_reply {response} else {"AAAA".into()}})
+                            .to_string(),
+                    ));
+                } else if event["event"] == "secret_required" {
+                    inputs.borrow_mut().push_back(Zeroizing::new(json!({"password":if correct_password {PASSWORD} else {"Incorrect PC password"}}).to_string()));
+                } else {
+                    panic!("Unexpected event");
+                }
+                events.push(event);
+            },
+            &mut |_| {
+                inputs
+                    .borrow_mut()
+                    .pop_front()
+                    .ok_or(wv_core::Error::Authentication)
+            },
+        );
         assert_eq!(result.is_ok(), expected_success);
         if let Ok(result) = result {
             assert_eq!(result["protocol"], "WalletVault/PrivateKeyExport/1");
             assert_eq!(result["key_format"], "solana_base58_keypair_64");
             let exported = result["record"]["private_key"].as_str().unwrap();
-            assert_eq!(bs58::decode(exported).into_vec().unwrap().len(),64);
-            assert_eq!(wv_core::addresses::derive_address(&Network::Solana, exported).unwrap(), records[0].address);
+            assert_eq!(bs58::decode(exported).into_vec().unwrap().len(), 64);
+            assert_eq!(
+                wv_core::addresses::derive_address(&Network::Solana, exported).unwrap(),
+                records[0].address
+            );
         }
-        assert_eq!(serde_json::to_vec(&Store::new(dir.path()).unwrap().get(file.header.vault_id).unwrap()).unwrap(),before);
+        assert_eq!(
+            serde_json::to_vec(
+                &Store::new(dir.path())
+                    .unwrap()
+                    .get(file.header.vault_id)
+                    .unwrap()
+            )
+            .unwrap(),
+            before
+        );
         assert_eq!(events.len(), if correct_reply { 2 } else { 1 });
-        assert_eq!(events.iter().any(|event| event["event"] == "secret_required"), correct_reply);
+        assert_eq!(
+            events
+                .iter()
+                .any(|event| event["event"] == "secret_required"),
+            correct_reply
+        );
     }
-    assert!(manual_service::execute(Request::Export {root:dir.path().into(),host:String::new(),vault_id:file.header.vault_id,password:PASSWORD.into()},&mut |_|{},&mut |_|Err(wv_core::Error::Authentication)).is_err());
+    assert!(manual_service::execute(
+        Request::Export {
+            root: dir.path().into(),
+            host: String::new(),
+            vault_id: file.header.vault_id,
+            password: PASSWORD.into()
+        },
+        &mut |_| {},
+        &mut |_| Err(wv_core::Error::Authentication)
+    )
+    .is_err());
 }
 #[test]
 fn wrong_pin_modified_context_wrong_session_and_expiry_are_rejected() {
@@ -421,30 +482,144 @@ fn ten_minute_default_and_lower_density_second_pairing_qr_keep_legacy_compatibil
 
 #[test]
 fn btc_and_evm_offline_signing_keeps_phone_approval_and_never_needs_an_endpoint() {
-    use std::{cell::RefCell, collections::VecDeque, str::FromStr};
-    use wv_core::{master::Master, manual_service, service::Request, storage::Store};
     use bitcoin::{absolute, consensus::serialize, Address, Amount, Transaction, TxOut};
-    for (network, token) in [(Network::Bitcoin,false),(Network::Ethereum,false),(Network::Base,false),(Network::Arbitrum,false),(Network::Ethereum,true)] {
-        let (dir, phone) = enrolled();let master=Master::create(dir.path(),PASSWORD).unwrap();
-        let private=format!("{:064x}",1);let from=wv_core::addresses::derive_address(&network,&private).unwrap();let to=wv_core::addresses::derive_address(&network,&format!("{:064x}",2)).unwrap();
-        let btc=network==Network::Bitcoin;
-        let asset=Asset{network:network.clone(),symbol:if btc{"BTC"}else if token{"USDC"}else{"ETH"}.into(),decimals:if btc{8}else if token{6}else{18},contract:token.then(||"0x1111111111111111111111111111111111111111".into())};
-        let secret=SecretRecord{id:Uuid::new_v4().to_string(),label:"Valueless offline signing fixture".into(),private_key:private.clone(),address:from.clone(),asset:asset.clone()};
-        let (mut header,_,_)=pending();header.credential_id=Some(master.id);header.version=wv_core::offline_keys::VERSION;header.metadata.records=vec![PublicRecord::from(&secret)];
-        let inner=make_inner_for_header(&header,&[secret],master.token()).unwrap();let file=wv_core::offline_keys::seal(dir.path(),header,&inner,&random_key()).unwrap();Store::new(dir.path()).unwrap().insert(&file).unwrap();
-        let plan=if btc {
-            let previous=Transaction{version:bitcoin::transaction::Version::TWO,lock_time:absolute::LockTime::ZERO,input:vec![bitcoin::TxIn::default()],output:vec![TxOut{value:Amount::from_sat(100_000),script_pubkey:Address::from_str(&from).unwrap().assume_checked().script_pubkey()}]};
-            transactions::TransferPlan::Bitcoin{transfer:wv_core::bitcoin_transfer::Plan{from:from.clone(),to,satoshis:40_000,fee_satoshis:1000,change_satoshis:59_000,inputs:vec![wv_core::bitcoin_transfer::Input{txid:previous.compute_txid().to_string(),vout:0,previous_transaction:hex::encode(serialize(&previous))}]}}
-        } else {transactions::TransferPlan::Evm{network,from:from.clone(),to,amount:if token{"1000000"}else{"1000000000000000"}.into(),contract:asset.contract,nonce:7,gas_limit:if token{65000}else{21000},gas_price:"1000000000".into()}};
-        let inputs=RefCell::new(VecDeque::new());let mut approvals=0;
-        let result=manual_service::execute(Request::SignTransfer{root:dir.path().into(),host:String::new(),vault_id:file.header.vault_id,plan:plan.clone(),endpoint:None,tron_api_key:None},&mut|event|{
-            assert!(!event.to_string().contains(&private));
-            if event["event"]=="manual_required" {
-                approvals+=1;let mut collector=wv_core::airgap::Collector::default();let mut packet=None;for frame in event["frames"].as_array().unwrap(){if let Some(value)=collector.push(frame.as_str().unwrap()).unwrap(){packet=Some(value);}}
-                let session=PhoneSession::open(&packet.unwrap(),copy_phone(&phone)).unwrap();assert_eq!(session.describe().unwrap()["operation"],"sign_transfer");let(_,_,reply)=session.prepare(PIN).unwrap();inputs.borrow_mut().push_back(Zeroizing::new(json!({"response":reply}).to_string()));
-            }else if event["event"]=="secret_required"{inputs.borrow_mut().push_back(Zeroizing::new(json!({"password":PASSWORD}).to_string()));}
-        },&mut|_|inputs.borrow_mut().pop_front().ok_or(wv_core::Error::Authentication)).unwrap();
-        assert_eq!(approvals,1);assert_eq!(result["network_freshness_checked"],false);assert_eq!(result["recent_blockhash_refreshed"],false);
-        let signed:transactions::SignedTransfer=serde_json::from_value(result["signed"].clone()).unwrap();assert_eq!(signed.plan,plan);transactions::verify(&signed,&file.header.metadata.records[0]).unwrap();assert!(!result.to_string().contains(&private));assert!(!dir.path().join("transfers").exists());
+    use std::{cell::RefCell, collections::VecDeque, str::FromStr};
+    use wv_core::{manual_service, master::Master, service::Request, storage::Store};
+    for (network, token) in [
+        (Network::Bitcoin, false),
+        (Network::Ethereum, false),
+        (Network::Base, false),
+        (Network::Arbitrum, false),
+        (Network::Ethereum, true),
+    ] {
+        let (dir, phone) = enrolled();
+        let master = Master::create(dir.path(), PASSWORD).unwrap();
+        let private = format!("{:064x}", 1);
+        let from = wv_core::addresses::derive_address(&network, &private).unwrap();
+        let to = wv_core::addresses::derive_address(&network, &format!("{:064x}", 2)).unwrap();
+        let btc = network == Network::Bitcoin;
+        let asset = Asset {
+            network: network.clone(),
+            symbol: if btc {
+                "BTC"
+            } else if token {
+                "USDC"
+            } else {
+                "ETH"
+            }
+            .into(),
+            decimals: if btc {
+                8
+            } else if token {
+                6
+            } else {
+                18
+            },
+            contract: token.then(|| "0x1111111111111111111111111111111111111111".into()),
+        };
+        let secret = SecretRecord {
+            id: Uuid::new_v4().to_string(),
+            label: "Valueless offline signing fixture".into(),
+            private_key: private.clone(),
+            address: from.clone(),
+            asset: asset.clone(),
+        };
+        let (mut header, _, _) = pending();
+        header.credential_id = Some(master.id);
+        header.version = wv_core::offline_keys::VERSION;
+        header.metadata.records = vec![PublicRecord::from(&secret)];
+        let inner = make_inner_for_header(&header, &[secret], master.token()).unwrap();
+        let file = wv_core::offline_keys::seal(dir.path(), header, &inner, &random_key()).unwrap();
+        Store::new(dir.path()).unwrap().insert(&file).unwrap();
+        let plan = if btc {
+            let previous = Transaction {
+                version: bitcoin::transaction::Version::TWO,
+                lock_time: absolute::LockTime::ZERO,
+                input: vec![bitcoin::TxIn::default()],
+                output: vec![TxOut {
+                    value: Amount::from_sat(100_000),
+                    script_pubkey: Address::from_str(&from)
+                        .unwrap()
+                        .assume_checked()
+                        .script_pubkey(),
+                }],
+            };
+            transactions::TransferPlan::Bitcoin {
+                transfer: wv_core::bitcoin_transfer::Plan {
+                    from: from.clone(),
+                    to,
+                    satoshis: 40_000,
+                    fee_satoshis: 1000,
+                    change_satoshis: 59_000,
+                    inputs: vec![wv_core::bitcoin_transfer::Input {
+                        txid: previous.compute_txid().to_string(),
+                        vout: 0,
+                        previous_transaction: hex::encode(serialize(&previous)),
+                    }],
+                },
+            }
+        } else {
+            transactions::TransferPlan::Evm {
+                network,
+                from: from.clone(),
+                to,
+                amount: if token { "1000000" } else { "1000000000000000" }.into(),
+                contract: asset.contract,
+                nonce: 7,
+                gas_limit: if token { 65000 } else { 21000 },
+                gas_price: "1000000000".into(),
+            }
+        };
+        let inputs = RefCell::new(VecDeque::new());
+        let mut approvals = 0;
+        let result = manual_service::execute(
+            Request::SignTransfer {
+                root: dir.path().into(),
+                host: String::new(),
+                vault_id: file.header.vault_id,
+                plan: plan.clone(),
+                endpoint: None,
+                tron_api_key: None,
+            },
+            &mut |event| {
+                assert!(!event.to_string().contains(&private));
+                if event["event"] == "manual_required" {
+                    approvals += 1;
+                    let mut collector = wv_core::airgap::Collector::default();
+                    let mut packet = None;
+                    for frame in event["frames"].as_array().unwrap() {
+                        if let Some(value) = collector.push(frame.as_str().unwrap()).unwrap() {
+                            packet = Some(value);
+                        }
+                    }
+                    let session = PhoneSession::open(&packet.unwrap(), copy_phone(&phone)).unwrap();
+                    assert_eq!(session.describe().unwrap()["operation"], "sign_transfer");
+                    let (_, _, reply) = session.prepare(PIN).unwrap();
+                    inputs
+                        .borrow_mut()
+                        .push_back(Zeroizing::new(json!({"response":reply}).to_string()));
+                } else if event["event"] == "secret_required" {
+                    inputs
+                        .borrow_mut()
+                        .push_back(Zeroizing::new(json!({"password":PASSWORD}).to_string()));
+                }
+            },
+            &mut |_| {
+                inputs
+                    .borrow_mut()
+                    .pop_front()
+                    .ok_or(wv_core::Error::Authentication)
+            },
+        )
+        .unwrap();
+        assert_eq!(approvals, 1);
+        assert_eq!(result["network_freshness_checked"], false);
+        assert_eq!(result["recent_blockhash_refreshed"], false);
+        let signed: transactions::SignedTransfer =
+            serde_json::from_value(result["signed"].clone()).unwrap();
+        assert_eq!(signed.plan, plan);
+        transactions::verify(&signed, &file.header.metadata.records[0]).unwrap();
+        assert!(!result.to_string().contains(&private));
+        assert!(!dir.path().join("transfers").exists());
     }
 }

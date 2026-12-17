@@ -427,7 +427,9 @@ fn provider_probe_checks_network_without_sending_wallet_addresses() {
         let body: Value =
             serde_json::from_str(requests[0].split_once("\r\n\r\n").unwrap().1).unwrap();
         if network == Network::Tron {
-            assert!(requests.iter().all(|request| request.starts_with("POST /wallet/getblock HTTP/1.1")));
+            assert!(requests
+                .iter()
+                .all(|request| request.starts_with("POST /wallet/getblock HTTP/1.1")));
             assert_eq!(body, json!({"id_or_num":"0","detail":false}));
             assert_eq!(
                 serde_json::from_str::<Value>(requests[1].split_once("\r\n\r\n").unwrap().1)
@@ -485,11 +487,14 @@ fn provider_auth_errors_rate_limits_and_redirects_keep_credentials_private() {
         })
         .unwrap_err();
         assert!(!error.to_string().contains("secret-api-token"));
-        assert_eq!(error.code(), match status {
-            429 => "RPC_RATE_LIMITED",
-            401 | 403 => "RPC_ACCESS_DENIED",
-            _ => "RPC_UNAVAILABLE",
-        });
+        assert_eq!(
+            error.code(),
+            match status {
+                429 => "RPC_RATE_LIMITED",
+                401 | 403 => "RPC_ACCESS_DENIED",
+                _ => "RPC_UNAVAILABLE",
+            }
+        );
         job.join().unwrap();
     }
     let target = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -515,30 +520,88 @@ fn provider_auth_errors_rate_limits_and_redirects_keep_credentials_private() {
 
 #[test]
 fn explicit_rate_limit_in_a_forbidden_response_is_distinct_from_auth_failure() {
-    let (endpoint,_,job)=capture_http(vec![(403,String::new(),json!({"success":false,"error":"The key exceeds the frequency limit","statusCode":429}).to_string())]);
-    let error=wv_core::balances::fetch(&record(Network::Ethereum,"ETH",18,None),&Provider{network:Network::Ethereum,endpoint,enabled:true,tron_api_key:None}).unwrap_err().to_string();
-    job.join().unwrap();assert!(error.contains("429"),"Unexpected sanitized error: {error}");assert!(!error.contains("The key"));
+    let (endpoint, _, job) = capture_http(vec![(
+        403,
+        String::new(),
+        json!({"success":false,"error":"The key exceeds the frequency limit","statusCode":429})
+            .to_string(),
+    )]);
+    let error = wv_core::balances::fetch(
+        &record(Network::Ethereum, "ETH", 18, None),
+        &Provider {
+            network: Network::Ethereum,
+            endpoint,
+            enabled: true,
+            tron_api_key: None,
+        },
+    )
+    .unwrap_err()
+    .to_string();
+    job.join().unwrap();
+    assert!(error.contains("429"), "Unexpected sanitized error: {error}");
+    assert!(!error.contains("The key"));
 }
 
 #[test]
 fn local_address_validation_is_read_only_and_checks_all_networks() {
     let temporary = tempfile::tempdir().unwrap();
     let root = temporary.path().join("absent-profile");
-    for network in [Network::Bitcoin, Network::Ethereum, Network::Base, Network::Arbitrum, Network::Solana, Network::Monero, Network::Tron] {
-        let address = if network == Network::Monero { wv_core::monero_keys::derive_address(&wv_core::monero_keys::generate().unwrap()).unwrap() } else { record(network.clone(), "NATIVE", 0, None).address };
-        for (address, expected) in [(address, true), ("invalid address".to_string(), false), ("x".repeat(201), false)] {
-            let result = wv_core::service::execute(wv_core::service::Request::ValidateAddress { root: root.clone(), network: network.clone(), address, recipient: false }, &mut |_| panic!("Public validation must not request authentication")).unwrap();
+    for network in [
+        Network::Bitcoin,
+        Network::Ethereum,
+        Network::Base,
+        Network::Arbitrum,
+        Network::Solana,
+        Network::Monero,
+        Network::Tron,
+    ] {
+        let address = if network == Network::Monero {
+            wv_core::monero_keys::derive_address(&wv_core::monero_keys::generate().unwrap())
+                .unwrap()
+        } else {
+            record(network.clone(), "NATIVE", 0, None).address
+        };
+        for (address, expected) in [
+            (address, true),
+            ("invalid address".to_string(), false),
+            ("x".repeat(201), false),
+        ] {
+            let result = wv_core::service::execute(
+                wv_core::service::Request::ValidateAddress {
+                    root: root.clone(),
+                    network: network.clone(),
+                    address,
+                    recipient: false,
+                },
+                &mut |_| panic!("Public validation must not request authentication"),
+            )
+            .unwrap();
             assert_eq!(result["valid"], expected);
-            assert!(!root.exists(), "Public validation must not create or lock a profile");
+            assert!(
+                !root.exists(),
+                "Public validation must not create or lock a profile"
+            );
         }
     }
-    for (network,address) in [(Network::Ethereum,"0x0000000000000000000000000000000000000000"),
-        (Network::Tron,"T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb")] {
-        let result=wv_core::service::execute(wv_core::service::Request::ValidateAddress {
-            root:root.clone(),network,address:address.into(),recipient:true,
-        },&mut |_|panic!("Recipient validation must not request authentication")).unwrap();
-        assert_eq!(result["valid"],false);
-        assert_eq!(result["code"],"RECIPIENT_BURN_ADDRESS");
+    for (network, address) in [
+        (
+            Network::Ethereum,
+            "0x0000000000000000000000000000000000000000",
+        ),
+        (Network::Tron, "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb"),
+    ] {
+        let result = wv_core::service::execute(
+            wv_core::service::Request::ValidateAddress {
+                root: root.clone(),
+                network,
+                address: address.into(),
+                recipient: true,
+            },
+            &mut |_| panic!("Recipient validation must not request authentication"),
+        )
+        .unwrap();
+        assert_eq!(result["valid"], false);
+        assert_eq!(result["code"], "RECIPIENT_BURN_ADDRESS");
         assert!(!root.exists());
     }
 }

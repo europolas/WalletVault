@@ -247,10 +247,13 @@ pub(crate) fn has_verified_native_seal(blob: &[u8]) -> bool {
     struct SealVersion<'a> {
         protocol: &'a str,
     }
-    crate::tpm_native::is_wrapped(blob) || matches!(
-        serde_json::from_slice::<SealVersion>(blob),
-        Ok(SealVersion { protocol: "WalletVault/TPMSealed/2" })
-    )
+    crate::tpm_native::is_wrapped(blob)
+        || matches!(
+            serde_json::from_slice::<SealVersion>(blob),
+            Ok(SealVersion {
+                protocol: "WalletVault/TPMSealed/2"
+            })
+        )
 }
 impl LabRecord {
     pub(crate) fn check_phone_binding(&self, root: &std::path::Path) -> Result<()> {
@@ -382,12 +385,24 @@ impl LabRecord {
         channel: &[u8],
         recipient: Recipient,
     ) -> Result<Self> {
-        Self::create_with_readback(gate, header, inner, issuer, channel, recipient, |_,_,_| Ok(()))
+        Self::create_with_readback(
+            gate,
+            header,
+            inner,
+            issuer,
+            channel,
+            recipient,
+            |_, _, _| Ok(()),
+        )
     }
 
     fn create_with_readback(
-        gate: &mut impl SealedKeyGate, mut header: OuterHeader, inner: &[u8],
-        issuer: &str, channel: &[u8], recipient: Recipient,
+        gate: &mut impl SealedKeyGate,
+        mut header: OuterHeader,
+        inner: &[u8],
+        issuer: &str,
+        channel: &[u8],
+        recipient: Recipient,
         readback: impl FnOnce(&Self, &[u8; 8], &mut dyn SealedKeyGate) -> Result<()>,
     ) -> Result<Self> {
         if channel.len() != 32 || inner.len() > 65_536 {
@@ -443,25 +458,44 @@ impl LabRecord {
         Ok(file)
     }
     pub(crate) fn reseal_native(
-        &self, gate: &mut impl SealedKeyGate, inner: &[u8], channel: &[u8],
+        &self,
+        gate: &mut impl SealedKeyGate,
+        inner: &[u8],
+        channel: &[u8],
         readback: impl FnOnce(&Self, &[u8; 8], &mut dyn SealedKeyGate) -> Result<()>,
     ) -> Result<Self> {
-        Self::create_with_readback(gate, self.header.clone(), inner, &self.issuer, channel, self.recipient.clone(), readback)
+        Self::create_with_readback(
+            gate,
+            self.header.clone(),
+            inner,
+            &self.issuer,
+            channel,
+            self.recipient.clone(),
+            readback,
+        )
     }
     pub(crate) fn verify_native_readback(
-        &self, gate: &mut dyn SealedKeyGate, auth: &[u8; 8], master: &crate::master::Master, original: &[u8],
+        &self,
+        gate: &mut dyn SealedKeyGate,
+        auth: &[u8; 8],
+        master: &crate::master::Master,
+        original: &[u8],
     ) -> Result<()> {
         let seed = gate.unseal(&decode(&self.tpm_blob)?, auth)?;
         let read = self.open_after_native_approval(&seed, master)?;
-        if !bool::from(read.as_slice().ct_eq(original)) { return Err(Error::Authentication); }
+        if !bool::from(read.as_slice().ct_eq(original)) {
+            return Err(Error::Authentication);
+        }
         Ok(())
     }
     pub(crate) fn legacy_native_seal(&self) -> Result<bool> {
         Ok(crate::tpm_native::is_legacy(&decode(&self.tpm_blob)?))
     }
-    pub(crate) fn open_after_native_approval(&self, factor: &[u8; 32], master: &crate::master::Master)
-        -> Result<Zeroizing<Vec<u8>>>
-    {
+    pub(crate) fn open_after_native_approval(
+        &self,
+        factor: &[u8; 32],
+        master: &crate::master::Master,
+    ) -> Result<Zeroizing<Vec<u8>>> {
         let key = crate::tpm_native::open_record_key(&decode(&self.tpm_blob)?, factor, master)?;
         self.open_with(&key)
     }
@@ -653,7 +687,9 @@ pub enum Action {
     Verify,
     Import,
     MoneroView,
-    MoneroExchangeImages { exchange: crate::monero_transfer::ExchangeApproval },
+    MoneroExchangeImages {
+        exchange: crate::monero_transfer::ExchangeApproval,
+    },
     ChangePassword,
     ExportPrivateKey,
     Sign {
@@ -667,7 +703,9 @@ pub enum Action {
 impl Action {
     fn describe(&self, header: &OuterHeader) -> Result<serde_json::Value> {
         let mut value = serde_json::json!({"operation":match self{Self::Verify=>"verify",Self::Import=>"import_key",Self::MoneroView=>"monero_view",Self::MoneroExchangeImages{..}=>"monero_exchange_images",Self::ChangePassword=>"change_vault_password",Self::ExportPrivateKey=>"export_private_key",Self::Sign{..}|Self::SignSolanaFreshBlockhash{..}=>"sign_transfer"},"metadata":header.metadata});
-        if let Self::MoneroExchangeImages{exchange}=self{value["exchange"]=exchange.summary(&header.metadata.records[0])?;}
+        if let Self::MoneroExchangeImages { exchange } = self {
+            value["exchange"] = exchange.summary(&header.metadata.records[0])?;
+        }
         if let Self::Sign { plan } | Self::SignSolanaFreshBlockhash { plan } = self {
             value["transfer"] = plan.summary(&header.metadata.records[0])?;
             value["allow_recent_blockhash_refresh"] =
@@ -679,7 +717,9 @@ impl Action {
         self.validate_record(&file.header.metadata.records[0])
     }
     fn validate_record(&self, record: &PublicRecord) -> Result<()> {
-        if let Self::MoneroExchangeImages{exchange}=self{exchange.validate(record)?;}
+        if let Self::MoneroExchangeImages { exchange } = self {
+            exchange.validate(record)?;
+        }
         if let Self::Sign { plan } | Self::SignSolanaFreshBlockhash { plan } = self {
             plan.validate(record)?;
             if matches!(self, Self::SignSolanaFreshBlockhash { .. })

@@ -101,7 +101,10 @@ fn usb_pin_change_delivers_an_authenticated_request_and_verifies_the_full_receip
     let password_requested = std::cell::Cell::new(false);
     let outgoing = std::cell::RefCell::new(None);
     let result = wv_core::manual_service::execute_usb(
-        serde_json::from_value(json!({"action":"phone_maintenance","root":root.path(),"require_pc_confirmation":true})).unwrap(),
+        serde_json::from_value(
+            json!({"action":"phone_maintenance","root":root.path(),"require_pc_confirmation":true}),
+        )
+        .unwrap(),
         &mut |message| {
             if message["event"] == "secret_required" {
                 assert_eq!(message["field"], "password");
@@ -135,7 +138,9 @@ fn usb_pin_change_delivers_an_authenticated_request_and_verifies_the_full_receip
         },
         &mut |_| {
             if password_requested.get() {
-                return Ok(zeroize::Zeroizing::new(json!({"password":"Synthetic phone maintenance password"}).to_string()));
+                return Ok(zeroize::Zeroizing::new(
+                    json!({"password":"Synthetic phone maintenance password"}).to_string(),
+                ));
             }
             Ok(outgoing.borrow_mut().take().unwrap())
         },

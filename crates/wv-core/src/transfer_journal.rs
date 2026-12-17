@@ -75,8 +75,11 @@ pub struct SolanaReceipt {
 impl Entry {
     pub(crate) fn valid_solana_receipt(&self) -> bool {
         self.solana_receipt.as_ref().is_none_or(|receipt| {
-            self.network == Network::Solana && self.state == "finalized" && self.symbol == "SOL"
-                && receipt.lamports != 0 && receipt.block_time <= 253_402_300_799
+            self.network == Network::Solana
+                && self.state == "finalized"
+                && self.symbol == "SOL"
+                && receipt.lamports != 0
+                && receipt.block_time <= 253_402_300_799
                 && crate::addresses::validate_address(&Network::Solana, &receipt.recipient).is_ok()
         })
     }
@@ -141,7 +144,9 @@ pub fn list(root: &Path) -> Result<Vec<Entry>> {
             }
             let value: Entry =
                 serde_json::from_slice(&bounded_read(&entry.path(), MAX_DOCUMENT.min(8192))?)?;
-            if entry.file_name().to_string_lossy() != format!("{}.json", value.id) || !value.valid_solana_receipt() {
+            if entry.file_name().to_string_lossy() != format!("{}.json", value.id)
+                || !value.valid_solana_receipt()
+            {
                 return Err(Error::Invalid("history filename mismatch"));
             }
             entries.push(value);
@@ -155,13 +160,23 @@ pub fn list(root: &Path) -> Result<Vec<Entry>> {
 }
 const SOLANA_HISTORY_AFTER_SECS: u64 = 2 * 60;
 
-fn solana_state(txid: &str, age_secs: u64, mut query: impl FnMut(&str, Value) -> Result<Value>) -> Result<&'static str> {
-    let result = query("getSignatureStatuses", json!([[txid], {"searchTransactionHistory": true}]))?;
+fn solana_state(
+    txid: &str,
+    age_secs: u64,
+    mut query: impl FnMut(&str, Value) -> Result<Value>,
+) -> Result<&'static str> {
+    let result = query(
+        "getSignatureStatuses",
+        json!([[txid], {"searchTransactionHistory": true}]),
+    )?;
     let status = result["value"].get(0).ok_or(Error::Network)?;
     if status.is_null() {
-        let transaction = query("getTransaction", json!([txid, {
-            "commitment": "finalized", "encoding": "jsonParsed", "maxSupportedTransactionVersion": 0
-        }]))?;
+        let transaction = query(
+            "getTransaction",
+            json!([txid, {
+                "commitment": "finalized", "encoding": "jsonParsed", "maxSupportedTransactionVersion": 0
+            }]),
+        )?;
         if transaction.is_null() {
             return Ok(if age_secs >= SOLANA_HISTORY_AFTER_SECS {
                 "provider_history_unavailable"
@@ -170,7 +185,10 @@ fn solana_state(txid: &str, age_secs: u64, mut query: impl FnMut(&str, Value) ->
             });
         }
         if transaction["slot"].as_u64().is_none()
-            || transaction.pointer("/transaction/signatures/0").and_then(Value::as_str) != Some(txid)
+            || transaction
+                .pointer("/transaction/signatures/0")
+                .and_then(Value::as_str)
+                != Some(txid)
         {
             return Err(Error::Network);
         }
@@ -195,7 +213,10 @@ pub fn refresh(root: &Path, id: Uuid, provider: &Provider) -> Result<Value> {
 
 fn solana_receipt(tx: &Value, entry: &Entry) -> Option<SolanaReceipt> {
     if tx["slot"].as_u64().is_none()
-        || tx.pointer("/transaction/signatures/0").and_then(Value::as_str) != Some(&entry.txid)
+        || tx
+            .pointer("/transaction/signatures/0")
+            .and_then(Value::as_str)
+            != Some(&entry.txid)
         || tx.pointer("/meta/err") != Some(&Value::Null)
     {
         return None;
@@ -204,8 +225,12 @@ fn solana_receipt(tx: &Value, entry: &Entry) -> Option<SolanaReceipt> {
     let keys = message["accountKeys"].as_array()?;
     let sender = keys.first()?["pubkey"].as_str()?;
     let outer = message["instructions"].as_array()?;
-    let inner = tx["meta"]["innerInstructions"].as_array().into_iter()
-        .flatten().filter_map(|group| group["instructions"].as_array()).flatten();
+    let inner = tx["meta"]["innerInstructions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|group| group["instructions"].as_array())
+        .flatten();
     let mut recipient = None;
     let mut lamports = 0u64;
     for instruction in outer.iter().chain(inner) {
@@ -227,8 +252,12 @@ fn solana_receipt(tx: &Value, entry: &Entry) -> Option<SolanaReceipt> {
     }
     let recipient = recipient?;
     let index = keys.iter().position(|key| key["pubkey"] == recipient)?;
-    if index == 0 || lamports == 0
-        || tx["meta"]["postBalances"][index].as_u64()?.checked_sub(tx["meta"]["preBalances"][index].as_u64()?)? != lamports
+    if index == 0
+        || lamports == 0
+        || tx["meta"]["postBalances"][index]
+            .as_u64()?
+            .checked_sub(tx["meta"]["preBalances"][index].as_u64()?)?
+            != lamports
     {
         return None;
     }
@@ -236,11 +265,19 @@ fn solana_receipt(tx: &Value, entry: &Entry) -> Option<SolanaReceipt> {
     Some(SolanaReceipt {
         recipient: recipient.to_owned(),
         lamports,
-        block_time: tx["blockTime"].as_u64().filter(|time| *time <= 253_402_300_799).unwrap_or(entry.created_unix),
+        block_time: tx["blockTime"]
+            .as_u64()
+            .filter(|time| *time <= 253_402_300_799)
+            .unwrap_or(entry.created_unix),
     })
 }
 
-pub fn refresh_with_receipt(root: &Path, id: Uuid, provider: &Provider, include_receipt: bool) -> Result<Value> {
+pub fn refresh_with_receipt(
+    root: &Path,
+    id: Uuid,
+    provider: &Provider,
+    include_receipt: bool,
+) -> Result<Value> {
     let original = bounded_read(&path(root, id), 8192)?;
     let mut entry: Entry = serde_json::from_slice(&original)?;
     if entry.id != id || entry.network != provider.network {
@@ -260,7 +297,10 @@ pub fn refresh_with_receipt(root: &Path, id: Uuid, provider: &Provider, include_
                 json!({"value":entry.txid}),
             )?;
             if receipt.as_object().is_some_and(|o| o.is_empty()) {
-                if matches!(entry.state.as_str(), "solidified_success" | "solidified_failed") {
+                if matches!(
+                    entry.state.as_str(),
+                    "solidified_success" | "solidified_failed"
+                ) {
                     entry.state.as_str()
                 } else {
                     "not_found_or_pending"
@@ -314,7 +354,8 @@ pub fn refresh_with_receipt(root: &Path, id: Uuid, provider: &Provider, include_
             if include_receipt && entry.symbol.is_empty() {
                 if let Ok(wallet) = crate::storage::Store::read_only(root).get(entry.vault_id) {
                     if let Some(record) = wallet.header.metadata.records.first() {
-                        if record.asset.network == Network::Solana && record.asset.symbol == "SOL"
+                        if record.asset.network == Network::Solana
+                            && record.asset.symbol == "SOL"
                             && record.asset.contract.is_none()
                         {
                             entry.symbol = "SOL".into();
@@ -322,51 +363,96 @@ pub fn refresh_with_receipt(root: &Path, id: Uuid, provider: &Provider, include_
                     }
                 }
             }
-            let needs_receipt = include_receipt && entry.symbol == "SOL" && entry.solana_receipt.is_none();
+            let needs_receipt =
+                include_receipt && entry.symbol == "SOL" && entry.solana_receipt.is_none();
             if state == "finalized" && needs_receipt && transaction.is_none() {
                 transaction = get_solana_transaction(&http, &url, &entry.txid, "finalized").ok();
             }
-            if matches!(state, "provider_history_unavailable" | "not_found_or_pending" | "confirmed") {
-                if let Ok(confirmed) = get_solana_transaction(&http, &url, &entry.txid, "confirmed") {
-                    if valid_solana_transaction(&confirmed, &entry.txid) && confirmed.pointer("/meta/err") == Some(&Value::Null) {
+            if matches!(
+                state,
+                "provider_history_unavailable" | "not_found_or_pending" | "confirmed"
+            ) {
+                if let Ok(confirmed) = get_solana_transaction(&http, &url, &entry.txid, "confirmed")
+                {
+                    if valid_solana_transaction(&confirmed, &entry.txid)
+                        && confirmed.pointer("/meta/err") == Some(&Value::Null)
+                    {
                         state = "confirmed";
                     }
                 }
             }
             // Only the built-in public endpoint has a paired archive route.
             // Never send an address, credential, or custom provider URL to it.
-            if provider.endpoint.trim_end_matches('/') == DEFAULT_SOLANA && age >= SOLANA_HISTORY_AFTER_SECS
-                && (matches!(state, "provider_history_unavailable" | "not_found_or_pending" | "confirmed" | "processed")
-                    || state == "finalized" && needs_receipt && transaction.as_ref().and_then(|tx| solana_receipt(tx, &entry)).is_none())
+            if provider.endpoint.trim_end_matches('/') == DEFAULT_SOLANA
+                && age >= SOLANA_HISTORY_AFTER_SECS
+                && (matches!(
+                    state,
+                    "provider_history_unavailable"
+                        | "not_found_or_pending"
+                        | "confirmed"
+                        | "processed"
+                ) || state == "finalized"
+                    && needs_receipt
+                    && transaction
+                        .as_ref()
+                        .and_then(|tx| solana_receipt(tx, &entry))
+                        .is_none())
             {
                 let archive = Provider {
-                    network: Network::Solana, endpoint: SOLANA_MAINNET_RPC.into(), enabled: true, tron_api_key: None,
+                    network: Network::Solana,
+                    endpoint: SOLANA_MAINNET_RPC.into(),
+                    enabled: true,
+                    tron_api_key: None,
                 };
                 if let Ok((archive_http, archive_url)) = client(&archive) {
-                    if rpc(&archive_http, &archive_url, "getGenesisHash", json!([])).is_ok_and(|hash| hash == "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d") {
+                    if rpc(&archive_http, &archive_url, "getGenesisHash", json!([]))
+                        .is_ok_and(|hash| hash == "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d")
+                    {
                         if state != "finalized" {
                             let archived = solana_state(&entry.txid, age, |method, params| {
                                 let result = rpc(&archive_http, &archive_url, method, params)?;
-                                if method == "getTransaction" && valid_solana_transaction(&result, &entry.txid) {
+                                if method == "getTransaction"
+                                    && valid_solana_transaction(&result, &entry.txid)
+                                {
                                     transaction = Some(result.clone());
                                 }
                                 Ok(result)
                             });
-                            if let Ok(archived @ ("finalized" | "failed")) = archived { state = archived; }
+                            if let Ok(archived @ ("finalized" | "failed")) = archived {
+                                state = archived;
+                            }
                         }
                         // A saved finalized status needs the archived transaction
                         // itself. A separate status lookup can be missing or rate limited.
-                        if state == "finalized" && needs_receipt && transaction.as_ref().and_then(|tx| solana_receipt(tx, &entry)).is_none() {
-                            transaction = get_solana_transaction(&archive_http, &archive_url, &entry.txid, "finalized").ok();
+                        if state == "finalized"
+                            && needs_receipt
+                            && transaction
+                                .as_ref()
+                                .and_then(|tx| solana_receipt(tx, &entry))
+                                .is_none()
+                        {
+                            transaction = get_solana_transaction(
+                                &archive_http,
+                                &archive_url,
+                                &entry.txid,
+                                "finalized",
+                            )
+                            .ok();
                         }
                     }
                 }
             }
             if state == "finalized" && needs_receipt {
-                entry.solana_receipt = transaction.as_ref().and_then(|tx| solana_receipt(tx, &entry));
+                entry.solana_receipt = transaction
+                    .as_ref()
+                    .and_then(|tx| solana_receipt(tx, &entry));
             }
             if entry.state == "failed"
-                || entry.state == "confirmed" && matches!(state, "processed" | "not_found_or_pending" | "provider_history_unavailable")
+                || entry.state == "confirmed"
+                    && matches!(
+                        state,
+                        "processed" | "not_found_or_pending" | "provider_history_unavailable"
+                    )
             {
                 entry.state.as_str()
             } else {
@@ -422,14 +508,27 @@ pub fn refresh_with_receipt(root: &Path, id: Uuid, provider: &Provider, include_
 
 fn valid_solana_transaction(transaction: &Value, signature: &str) -> bool {
     transaction["slot"].as_u64().is_some()
-        && transaction.pointer("/transaction/signatures/0").and_then(Value::as_str) == Some(signature)
+        && transaction
+            .pointer("/transaction/signatures/0")
+            .and_then(Value::as_str)
+            == Some(signature)
         && transaction.pointer("/meta/err").is_some()
 }
 
-fn get_solana_transaction(http: &reqwest::blocking::Client, url: &reqwest::Url, signature: &str, commitment: &str) -> Result<Value> {
-    rpc(http, url, "getTransaction", json!([signature, {
-        "commitment":commitment,"encoding":"jsonParsed","maxSupportedTransactionVersion":0
-    }]))
+fn get_solana_transaction(
+    http: &reqwest::blocking::Client,
+    url: &reqwest::Url,
+    signature: &str,
+    commitment: &str,
+) -> Result<Value> {
+    rpc(
+        http,
+        url,
+        "getTransaction",
+        json!([signature, {
+            "commitment":commitment,"encoding":"jsonParsed","maxSupportedTransactionVersion":0
+        }]),
+    )
 }
 
 #[cfg(test)]
@@ -445,17 +544,29 @@ mod tests {
         let finalized = |sig: &str, err: Value| json!({"slot": 42, "transaction":{"signatures":[sig]}, "meta":{"err":err}});
         for (transaction, expected) in [
             (finalized(&signature, Value::Null), Ok("finalized")),
-            (finalized(&signature, json!({"InstructionError":[0,"InvalidArgument"]})), Ok("failed")),
+            (
+                finalized(
+                    &signature,
+                    json!({"InstructionError":[0,"InvalidArgument"]}),
+                ),
+                Ok("failed"),
+            ),
             (Value::Null, Ok("provider_history_unavailable")),
             (finalized("other-signature", Value::Null), Err(())),
-            (json!({"slot":42,"transaction":{"signatures":[signature]}}),Err(())),
+            (
+                json!({"slot":42,"transaction":{"signatures":[signature]}}),
+                Err(()),
+            ),
         ] {
             let mut calls = 0;
             let state = solana_state(&signature, SOLANA_HISTORY_AFTER_SECS, |method, params| {
                 calls += 1;
                 if calls == 1 {
                     assert_eq!(method, "getSignatureStatuses");
-                    assert_eq!(params, json!([[signature],{"searchTransactionHistory":true}]));
+                    assert_eq!(
+                        params,
+                        json!([[signature],{"searchTransactionHistory":true}])
+                    );
                     return Ok(json!({"value":[null]}));
                 }
                 assert_eq!(method, "getTransaction");
@@ -466,14 +577,23 @@ mod tests {
             assert_eq!(calls, 2);
             assert_eq!(state.map_err(|_| ()), expected);
         }
-        assert_eq!(solana_state(&signature, 0, |method, _| {
-            assert_eq!(method, "getSignatureStatuses");
-            Ok(json!({"value":[{"err":null,"confirmationStatus":"finalized"}]}))
-        }).unwrap(), "finalized");
+        assert_eq!(
+            solana_state(&signature, 0, |method, _| {
+                assert_eq!(method, "getSignatureStatuses");
+                Ok(json!({"value":[{"err":null,"confirmationStatus":"finalized"}]}))
+            })
+            .unwrap(),
+            "finalized"
+        );
         assert_eq!(
             solana_state(&signature, SOLANA_HISTORY_AFTER_SECS - 1, |method, _| {
-                Ok(if method == "getSignatureStatuses" { json!({"value":[null]}) } else { Value::Null })
-            }).unwrap(),
+                Ok(if method == "getSignatureStatuses" {
+                    json!({"value":[null]})
+                } else {
+                    Value::Null
+                })
+            })
+            .unwrap(),
             "not_found_or_pending"
         );
     }
@@ -505,13 +625,28 @@ mod tests {
             "meta":{"err":null,"preBalances":[1005000,100],"postBalances":[0,1000100]}
         });
         let receipt = solana_receipt(&tx, &entry).unwrap();
-        assert_eq!((receipt.recipient.as_str(), receipt.lamports, receipt.block_time), (recipient.as_str(), 1_000_000, 110));
-        let entry = Entry { solana_receipt: Some(receipt), ..entry };
-        assert!(serde_json::from_slice::<Entry>(&serde_json::to_vec(&entry).unwrap()).unwrap().valid_solana_receipt());
+        assert_eq!(
+            (
+                receipt.recipient.as_str(),
+                receipt.lamports,
+                receipt.block_time
+            ),
+            (recipient.as_str(), 1_000_000, 110)
+        );
+        let entry = Entry {
+            solana_receipt: Some(receipt),
+            ..entry
+        };
+        assert!(
+            serde_json::from_slice::<Entry>(&serde_json::to_vec(&entry).unwrap())
+                .unwrap()
+                .valid_solana_receipt()
+        );
         let original = tx.clone();
         let mut inner = tx["transaction"]["message"]["instructions"][0].clone();
         inner["parsed"]["info"]["lamports"] = json!(400000);
-        tx["transaction"]["message"]["instructions"][0]["parsed"]["info"]["lamports"] = json!(600000);
+        tx["transaction"]["message"]["instructions"][0]["parsed"]["info"]["lamports"] =
+            json!(600000);
         tx["meta"]["innerInstructions"] = json!([{"index":0,"instructions":[inner.clone()]}]);
         assert_eq!(solana_receipt(&tx, &entry).unwrap().lamports, 1_000_000);
         inner["parsed"]["info"]["lamports"] = json!(1000000);
@@ -520,7 +655,10 @@ mod tests {
         assert_eq!(solana_receipt(&tx, &entry).unwrap().lamports, 1_000_000);
         let mut other = tx["meta"]["innerInstructions"][0]["instructions"][0].clone();
         other["parsed"]["info"]["destination"] = json!(bs58::encode([3u8; 32]).into_string());
-        tx["meta"]["innerInstructions"][0]["instructions"].as_array_mut().unwrap().push(other);
+        tx["meta"]["innerInstructions"][0]["instructions"]
+            .as_array_mut()
+            .unwrap()
+            .push(other);
         assert!(solana_receipt(&tx, &entry).is_none());
         tx = original;
         tx["meta"]["postBalances"][1] = json!(101);

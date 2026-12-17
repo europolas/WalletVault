@@ -138,9 +138,11 @@ pub(crate) fn create_backup(
     let factor = authorize(
         root,
         master,
-        "backup",
-        json!({}),
-        &[],
+        ApprovalRequest {
+            operation: "backup",
+            summary: json!({}),
+            bound: &[],
+        },
         event,
         read,
         deadline,

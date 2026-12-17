@@ -148,6 +148,47 @@ pub fn harden_signer() -> io::Result<()> {
     Ok(())
 }
 
+/// Elapsed seconds within the current Windows boot, independent of civil time.
+#[cfg(windows)]
+pub fn boot_clock() -> io::Result<([u8; 16], u64)> {
+    use std::ffi::c_void;
+    #[link(name = "ntdll")]
+    extern "system" {
+        fn NtQuerySystemInformation(
+            class: u32,
+            data: *mut c_void,
+            len: u32,
+            written: *mut u32,
+        ) -> i32;
+    }
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetTickCount64() -> u64;
+    }
+    // SystemBootEnvironmentInformation starts with the boot GUID.
+    let mut buffer = [0u64; 4];
+    // SAFETY: The aligned 32-byte buffer is writable for the supplied length.
+    let status = unsafe {
+        NtQuerySystemInformation(90, buffer.as_mut_ptr().cast(), 32, std::ptr::null_mut())
+    };
+    if status < 0 || buffer[..2] == [0, 0] {
+        return Err(io::Error::other("Windows boot clock unavailable"));
+    }
+    let mut id = [0; 16];
+    id[..8].copy_from_slice(&buffer[0].to_ne_bytes());
+    id[8..].copy_from_slice(&buffer[1].to_ne_bytes());
+    // SAFETY: GetTickCount64 has no arguments.
+    Ok((id, unsafe { GetTickCount64() } / 1000))
+}
+
+#[cfg(not(windows))]
+pub fn boot_clock() -> io::Result<([u8; 16], u64)> {
+    Err(io::Error::new(
+        io::ErrorKind::Unsupported,
+        "Standard protection requires a Windows boot clock",
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -167,35 +208,4 @@ mod tests {
             assert!(super::unprotect_local(&modified).is_err());
         }
     }
-}
-
-/// Elapsed seconds within the current Windows boot, independent of civil time.
-#[cfg(windows)]
-pub fn boot_clock() -> io::Result<([u8; 16], u64)> {
-    use std::ffi::c_void;
-    #[link(name = "ntdll")]
-    extern "system" {
-        fn NtQuerySystemInformation(class: u32, data: *mut c_void, len: u32, written: *mut u32) -> i32;
-    }
-    #[link(name = "kernel32")]
-    extern "system" {
-        fn GetTickCount64() -> u64;
-    }
-    // SystemBootEnvironmentInformation starts with the boot GUID.
-    let mut buffer = [0u64; 4];
-    // SAFETY: The aligned 32-byte buffer is writable for the supplied length.
-    let status = unsafe { NtQuerySystemInformation(90, buffer.as_mut_ptr().cast(), 32, std::ptr::null_mut()) };
-    if status < 0 || buffer[..2] == [0, 0] {
-        return Err(io::Error::other("Windows boot clock unavailable"));
-    }
-    let mut id = [0; 16];
-    id[..8].copy_from_slice(&buffer[0].to_ne_bytes());
-    id[8..].copy_from_slice(&buffer[1].to_ne_bytes());
-    // SAFETY: GetTickCount64 has no arguments.
-    Ok((id, unsafe { GetTickCount64() } / 1000))
-}
-
-#[cfg(not(windows))]
-pub fn boot_clock() -> io::Result<([u8; 16], u64)> {
-    Err(io::Error::new(io::ErrorKind::Unsupported, "Standard protection requires a Windows boot clock"))
 }

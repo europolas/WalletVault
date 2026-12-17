@@ -99,7 +99,7 @@ fn typed_compact_pairing_keeps_full_secret_and_mac_and_the_confirmation_round() 
 fn first_pairing_file_still_requires_the_independent_comparison() {
     use std::cell::RefCell;
     let root = tempfile::TempDir::new().unwrap();
-    wv_core::master::Master::create(root.path(),"Synthetic USB setup password").unwrap();
+    wv_core::master::Master::create(root.path(), "Synthetic USB setup password").unwrap();
     let input = RefCell::new(None);
     let result = wv_core::manual_service::execute_usb(
         wv_core::service::Request::Pair {
@@ -138,7 +138,9 @@ fn qr_enrollment_uses_hybrid_response_and_requires_file_code_comparison() {
         wv_core::master::Master::create(root.path(), "Synthetic QR setup password").unwrap();
         let reply = RefCell::new(None);
         let result = wv_core::manual_service::execute(
-            wv_core::service::Request::PairQrHybrid { root: root.path().into() },
+            wv_core::service::Request::PairQrHybrid {
+                root: root.path().into(),
+            },
             &mut |event| {
                 assert_eq!(event["purpose"], "pair");
                 assert_eq!(event["qr_enrollment"], true);
@@ -153,10 +155,13 @@ fn qr_enrollment_uses_hybrid_response_and_requires_file_code_comparison() {
                 assert_eq!(wire, event["request_file"].as_str().unwrap());
                 let (store, words, _) = pair(&wire, PIN, phone::initialize(PIN).unwrap()).unwrap();
                 assert!(store.manual_desktops.values().all(|confirmed| *confirmed));
-                *reply.borrow_mut() = Some(zeroize::Zeroizing::new(json!({
-                    "response": seal(&wire, &words).unwrap(),
-                    "file_compared": compare,
-                }).to_string()));
+                *reply.borrow_mut() = Some(zeroize::Zeroizing::new(
+                    json!({
+                        "response": seal(&wire, &words).unwrap(),
+                        "file_compared": compare,
+                    })
+                    .to_string(),
+                ));
             },
             &mut |_| Ok(reply.borrow_mut().take().unwrap()),
         );
@@ -165,7 +170,10 @@ fn qr_enrollment_uses_hybrid_response_and_requires_file_code_comparison() {
         if compare {
             assert_eq!(result.unwrap()["transport"], "x_wing_encrypted_response");
         } else {
-            assert!(result.unwrap_err().to_string().contains("Compare the USB file code"));
+            assert!(result
+                .unwrap_err()
+                .to_string()
+                .contains("Compare the USB file code"));
         }
     }
 }

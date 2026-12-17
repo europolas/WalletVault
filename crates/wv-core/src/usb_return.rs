@@ -45,12 +45,14 @@ impl Request {
             "WalletVault/ManualPair/6",
             "WalletVault/Manual/3",
             "WalletVault/RecoverFull/1",
-            crate::replace_phone::PROTOCOL,crate::app_reset::PROTOCOL,
+            crate::replace_phone::PROTOCOL,
+            crate::app_reset::PROTOCOL,
             crate::phone_maintenance::PROTOCOL,
         ]
         .contains(&inner["protocol"].as_str().unwrap_or(""));
         #[cfg(feature = "tpm-short")]
-        let supported = supported || inner["protocol"] == crate::tpm_profile::REQUEST
+        let supported = supported
+            || inner["protocol"] == crate::tpm_profile::REQUEST
             || inner["protocol"] == crate::tpm_short::compact::PROTOCOL
             || inner["protocol"] == crate::verify_batch::PROTOCOL;
         if !supported || request_times(&r.request, &inner)? != (r.issued_ms, r.expires_ms) {
@@ -68,7 +70,11 @@ impl Request {
         if is_paired_protocol(inner["protocol"].as_str().unwrap_or("")) {
             let pc = desktop_identity(&self.request, &inner)?;
             let channel = Zeroizing::new(decode(
-                &store.manual_channels.get(&pc).ok_or(Error::PhoneRequired)?.0,
+                &store
+                    .manual_channels
+                    .get(&pc)
+                    .ok_or(Error::PhoneRequired)?
+                    .0,
             )?);
             let tag = manual_channel::mac(
                 &channel,
@@ -100,8 +106,10 @@ fn request_times(_text: &str, inner: &serde_json::Value) -> Result<(u64, u64)> {
         let request = crate::tpm_short::compact::Request::parse(_text)?;
         return Ok((request.issued_ms, request.expires_ms));
     }
-    Ok((inner["issued_ms"].as_u64().ok_or(Error::Authentication)?,
-        inner["expires_ms"].as_u64().ok_or(Error::Authentication)?))
+    Ok((
+        inner["issued_ms"].as_u64().ok_or(Error::Authentication)?,
+        inner["expires_ms"].as_u64().ok_or(Error::Authentication)?,
+    ))
 }
 
 fn desktop_identity(_text: &str, inner: &serde_json::Value) -> Result<String> {
@@ -109,7 +117,10 @@ fn desktop_identity(_text: &str, inner: &serde_json::Value) -> Result<String> {
     if inner["protocol"] == crate::tpm_short::compact::PROTOCOL {
         return Ok(crate::tpm_short::compact::Request::parse(_text)?.desktop_public);
     }
-    Ok(inner["desktop_public"].as_str().ok_or(Error::Authentication)?.to_owned())
+    Ok(inner["desktop_public"]
+        .as_str()
+        .ok_or(Error::Authentication)?
+        .to_owned())
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -144,7 +155,10 @@ impl Session {
         let value: serde_json::Value = serde_json::from_str(inner)?;
         let (issued_ms, expires_ms) = request_times(inner, &value)?;
         #[cfg(feature = "tpm-short")]
-        if (value["protocol"] == crate::tpm_short::compact::PROTOCOL || value["protocol"] == crate::verify_batch::PROTOCOL) && channel.is_none() {
+        if (value["protocol"] == crate::tpm_short::compact::PROTOCOL
+            || value["protocol"] == crate::verify_batch::PROTOCOL)
+            && channel.is_none()
+        {
             return Err(Error::Authentication);
         }
         let (private, public) = x_wing::XWingKem::generate_keypair();
@@ -220,11 +234,18 @@ impl Session {
     }
 }
 pub(crate) fn is_paired_protocol(protocol: &str) -> bool {
-    if protocol == "WalletVault/Manual/3" || protocol == crate::replace_phone::PROTOCOL || protocol == crate::app_reset::PROTOCOL || protocol == crate::phone_maintenance::PROTOCOL {
+    if protocol == "WalletVault/Manual/3"
+        || protocol == crate::replace_phone::PROTOCOL
+        || protocol == crate::app_reset::PROTOCOL
+        || protocol == crate::phone_maintenance::PROTOCOL
+    {
         return true;
     }
     #[cfg(feature = "tpm-short")]
-    if protocol == crate::tpm_profile::REQUEST || protocol == crate::tpm_short::compact::PROTOCOL || protocol == crate::verify_batch::PROTOCOL {
+    if protocol == crate::tpm_profile::REQUEST
+        || protocol == crate::tpm_short::compact::PROTOCOL
+        || protocol == crate::verify_batch::PROTOCOL
+    {
         return true;
     }
     false
@@ -233,7 +254,9 @@ fn validate_response(request: &Request, text: &str) -> Result<()> {
     let inner: serde_json::Value = serde_json::from_str(&request.request)?;
     if inner["protocol"] == crate::phone_maintenance::PROTOCOL {
         if crate::manual_words::decode(text)?.len() != 32 {
-            return Err(Error::Invalid("PIN change requires the full completion receipt"));
+            return Err(Error::Invalid(
+                "PIN change requires the full completion receipt",
+            ));
         }
         return Ok(());
     }

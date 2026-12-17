@@ -74,7 +74,7 @@ pub(super) fn history(
                     if low == high {
                         break 'page;
                     }
-                    width = (high - low + 1) / 2;
+                    width = (high - low).div_ceil(2);
                     continue 'page;
                 }
                 Err(error) => return Err(error),
@@ -84,7 +84,7 @@ pub(super) fn history(
             if low == high || log_count > 0 {
                 break;
             }
-            width = (high - low + 1) / 2;
+            width = (high - low).div_ceil(2);
             continue;
         }
         log_count += result_count;

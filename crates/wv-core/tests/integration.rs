@@ -46,7 +46,7 @@ fn two_process_roles_pair_import_multiple_keys_unlock_and_recover() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().join("desktop");
     std::fs::create_dir_all(&root).unwrap();
-    wv_core::master::Master::create(&root,"Synthetic password 123!").unwrap();
+    wv_core::master::Master::create(&root, "Synthetic password 123!").unwrap();
     let phone: Phone = Arc::new(Mutex::new(wv_core::phone::initialize("00123456").unwrap()));
     let result = run(
         Request::Pair {

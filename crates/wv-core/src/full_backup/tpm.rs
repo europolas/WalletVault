@@ -2,8 +2,8 @@
 //! The encrypted header manifest lets the phone open recovery capsules without
 //! knowing the PC password or receiving financial plaintext or its own root back.
 use super::*;
-use std::path::PathBuf;
 use crate::tpm_short::{LabRecord, Recipient, RecoveryEntry, SealedKeyGate, FILE_VERSION};
+use std::path::PathBuf;
 
 #[derive(Serialize, Deserialize, zeroize::Zeroize, zeroize::ZeroizeOnDrop)]
 #[serde(deny_unknown_fields)]
@@ -201,7 +201,11 @@ pub(super) fn phone_recover(
         archive_key: encode(unmask(nonce, b"archive", &archive_key)?.as_ref()),
         recipient: crate::tpm_short::provision(&store, pin)?,
         factors,
-        approved_at: if packet.switch_to_standard { Some(channel::now_ms()? / 1000) } else { None },
+        approved_at: if packet.switch_to_standard {
+            Some(channel::now_ms()? / 1000)
+        } else {
+            None
+        },
         proof: String::new(),
     };
     let context = serde_json::to_vec(&(packet.context()?, reply.context()?))?;
@@ -283,7 +287,9 @@ fn verify_recovery(session: &RecoverySession, root: &Path, text: &str) -> Result
     let rebinding = session.packet.rebind_records;
     if rebinding {
         let (active, active_psk) = channel::pairing_data(root, false)?;
-        if (expected_ids.is_empty() && !session.packet.switch_to_standard && !session.packet.maximum_delay)
+        if (expected_ids.is_empty()
+            && !session.packet.switch_to_standard
+            && !session.packet.maximum_delay)
             || crate::master::Credential::read(root)?.id != snapshot.credential.id
             || active["desktop_public"] != session.packet.desktop_public
             || active["offline_strict_public"] != reply.strict_public
@@ -293,23 +299,46 @@ fn verify_recovery(session: &RecoverySession, root: &Path, text: &str) -> Result
             return Err(Error::Authentication);
         }
     }
-    Ok(VerifiedRecovery { reply, psk, expected, snapshot, master })
+    Ok(VerifiedRecovery {
+        reply,
+        psk,
+        expected,
+        snapshot,
+        master,
+    })
 }
-pub(super) fn validate_for_pc_mode(session: &RecoverySession, root: &Path, text: &str) -> Result<Option<u64>> {
-    if !session.packet.rebind_records || (!session.packet.switch_to_standard && !session.packet.maximum_delay) { return Err(Error::Authentication); }
+pub(super) fn validate_for_pc_mode(
+    session: &RecoverySession,
+    root: &Path,
+    text: &str,
+) -> Result<Option<u64>> {
+    if !session.packet.rebind_records
+        || (!session.packet.switch_to_standard && !session.packet.maximum_delay)
+    {
+        return Err(Error::Authentication);
+    }
     Ok(verify_recovery(session, root, text)?.reply.approved_at)
 }
 pub(super) fn map_for_pc_mode<T>(
-    session: RecoverySession, root: &Path, text: &str,
+    session: RecoverySession,
+    root: &Path,
+    text: &str,
     mut map: impl FnMut(&VaultFile, &[u8]) -> Result<T>,
 ) -> Result<Vec<T>> {
-    if !session.packet.switch_to_standard { return Err(Error::Authentication); }
+    if !session.packet.switch_to_standard {
+        return Err(Error::Authentication);
+    }
     let proof = verify_recovery(&session, root, text)?;
     let mut output = Vec::new();
     for file in &proof.snapshot.files {
         session.remaining()?;
         let label = format!("record/{}", file.header.vault_id);
-        let factor = proof.reply.factors.iter().find(|f| f.vault_id == file.header.vault_id).ok_or(Error::Authentication)?;
+        let factor = proof
+            .reply
+            .factors
+            .iter()
+            .find(|f| f.vault_id == file.header.vault_id)
+            .ok_or(Error::Authentication)?;
         let key = unmask(&session.nonce, label.as_bytes(), &decode(&factor.key)?)?;
         let inner = LabRecord::from_vault(file)?.open_with(&key)?;
         output.push(map(file, &inner)?);
@@ -323,7 +352,13 @@ pub(super) fn finish<G: SealedKeyGate>(
     text: &str,
     make_gate: impl FnOnce(&crate::master::Master) -> Result<G>,
 ) -> Result<Value> {
-    let VerifiedRecovery { reply, psk, expected, mut snapshot, master } = verify_recovery(&session, root, text)?;
+    let VerifiedRecovery {
+        reply,
+        psk,
+        expected,
+        mut snapshot,
+        master,
+    } = verify_recovery(&session, root, text)?;
     let rebinding = session.packet.rebind_records;
     session.remaining()?;
     let mut gate = make_gate(&master)?;
@@ -340,7 +375,11 @@ pub(super) fn finish<G: SealedKeyGate>(
             .ok_or(Error::Authentication)?;
         let label = format!("record/{}", file.header.vault_id);
         let key = unmask(&session.nonce, label.as_bytes(), &decode(&factor.key)?)?;
-        let old_hash = if rebinding { Some(file_hash(file)?) } else { None };
+        let old_hash = if rebinding {
+            Some(file_hash(file)?)
+        } else {
+            None
+        };
         *file = LabRecord::from_vault(file)?
             .reprotect_after_recovery(
                 &key,
@@ -351,7 +390,10 @@ pub(super) fn finish<G: SealedKeyGate>(
             )?
             .as_vault()?;
         if let Some(old_hash) = old_hash {
-            updates.push(RebindRecord { old_hash, file: file.clone() });
+            updates.push(RebindRecord {
+                old_hash,
+                file: file.clone(),
+            });
         }
         session.remaining()?;
     }
@@ -359,7 +401,9 @@ pub(super) fn finish<G: SealedKeyGate>(
     if rebinding {
         session.remaining()?;
         commit_rebind(root, &updates)?;
-        return Ok(json!({"records_rebound":updates.len(),"financial_keys_opened":false,"existing_keys_unchanged":true}));
+        return Ok(
+            json!({"records_rebound":updates.len(),"financial_keys_opened":false,"existing_keys_unchanged":true}),
+        );
     }
     if !Store::new(root)?.list()?.is_empty()
         || crate::profile_fs::exists(root.join("phone.pairing"))
@@ -409,7 +453,10 @@ fn rebind_changes(root: &Path, updates: &[RebindRecord]) -> Result<Vec<(PathBuf,
         }
         let mut expected = old.header.clone();
         expected.nonce = update.file.header.nonce.clone();
-        expected.factor_epoch = expected.factor_epoch.checked_add(1).ok_or(Error::Authentication)?;
+        expected.factor_epoch = expected
+            .factor_epoch
+            .checked_add(1)
+            .ok_or(Error::Authentication)?;
         if current_hash != update.old_hash
             || serde_json::to_vec(&expected)? != serde_json::to_vec(&update.file.header)?
         {
@@ -575,23 +622,86 @@ mod tests {
             },
         )
         .unwrap();
-        let files=Store::new(&root).unwrap().list().unwrap();
-        crate::organization::update(&root,files[0].header.vault_id,files[0].header.revision,0,PASSWORD,"Recovered display name".into(),files[1].header.wallet_id).unwrap();
+        let files = Store::new(&root).unwrap().list().unwrap();
+        crate::organization::update(
+            &root,
+            files[0].header.vault_id,
+            files[0].header.revision,
+            0,
+            PASSWORD,
+            "Recovered display name".into(),
+            files[1].header.wallet_id,
+        )
+        .unwrap();
         let preference = json!({"credential": master.id, "enabled": true, "minutes": 30});
-        atomic_create(&root.join("app-lock.dpapi"), &wv_platform::protect_local(&serde_json::to_vec(&preference).unwrap()).unwrap()).unwrap();
+        atomic_create(
+            &root.join("app-lock.dpapi"),
+            &wv_platform::protect_local(&serde_json::to_vec(&preference).unwrap()).unwrap(),
+        )
+        .unwrap();
         let backup = dir.path().join("full.wvbackup");
         create(&root, &backup, PASSWORD).unwrap();
         (dir, store, words, backup)
     }
     #[test]
     fn tpm_full_archive_larger_than_encoded_field_limit_restores() {
-        let (dir, _store, words, _backup)=fixture();let source=dir.path().join("source");let desktop=source.join("desktop/logs");std::fs::create_dir_all(&desktop).unwrap();
-        std::fs::write(desktop.join("operations.jsonl"),serde_json::to_vec(&json!({"message":"x".repeat(900000)})).unwrap()).unwrap();
-        let files=Store::new(&source).unwrap().list().unwrap();std::fs::create_dir_all(source.join("transactions")).unwrap();
-        for _ in 0..1000 {let entry=crate::transfer_journal::Entry{id:Uuid::new_v4(),vault_id:files[0].header.vault_id,network:Network::Solana,txid:"a".repeat(512),state:"submitted".into(),created_unix:1,amount:"0.01".into(),symbol:"SOL".into(),fiat:None,solana_receipt:None};std::fs::write(source.join("transactions").join(format!("{}.json",entry.id)),serde_json::to_vec(&entry).unwrap()).unwrap();}
-        let backup=dir.path().join("large-full.wvbackup");create(&source,&backup,PASSWORD).unwrap();let archive=read(&backup).unwrap();assert!(archive.ciphertext.len()>MAX_DOCUMENT);assert!(inspect(&backup).is_ok());
-        let target=dir.path().join("large-target");let session=RecoverySession::start(&target,&backup,PASSWORD).unwrap();let(_,answer)=phone_recover(&serde_json::to_string(&session.packet).unwrap(),&words,PIN,None).unwrap();
-        let result=finish(session,&target,&answer,|_|Ok(TestGate::new())).unwrap();assert_eq!(result["restored"],3);assert_eq!(crate::transfer_journal::list(&target).unwrap().len(),1000);assert!(target.join("desktop/logs/operations.jsonl").metadata().unwrap().len()>900000);
+        let (dir, _store, words, _backup) = fixture();
+        let source = dir.path().join("source");
+        let desktop = source.join("desktop/logs");
+        std::fs::create_dir_all(&desktop).unwrap();
+        std::fs::write(
+            desktop.join("operations.jsonl"),
+            serde_json::to_vec(&json!({"message":"x".repeat(900000)})).unwrap(),
+        )
+        .unwrap();
+        let files = Store::new(&source).unwrap().list().unwrap();
+        std::fs::create_dir_all(source.join("transactions")).unwrap();
+        for _ in 0..1000 {
+            let entry = crate::transfer_journal::Entry {
+                id: Uuid::new_v4(),
+                vault_id: files[0].header.vault_id,
+                network: Network::Solana,
+                txid: "a".repeat(512),
+                state: "submitted".into(),
+                created_unix: 1,
+                amount: "0.01".into(),
+                symbol: "SOL".into(),
+                fiat: None,
+                solana_receipt: None,
+            };
+            std::fs::write(
+                source
+                    .join("transactions")
+                    .join(format!("{}.json", entry.id)),
+                serde_json::to_vec(&entry).unwrap(),
+            )
+            .unwrap();
+        }
+        let backup = dir.path().join("large-full.wvbackup");
+        create(&source, &backup, PASSWORD).unwrap();
+        let archive = read(&backup).unwrap();
+        assert!(archive.ciphertext.len() > MAX_DOCUMENT);
+        assert!(inspect(&backup).is_ok());
+        let target = dir.path().join("large-target");
+        let session = RecoverySession::start(&target, &backup, PASSWORD).unwrap();
+        let (_, answer) = phone_recover(
+            &serde_json::to_string(&session.packet).unwrap(),
+            &words,
+            PIN,
+            None,
+        )
+        .unwrap();
+        let result = finish(session, &target, &answer, |_| Ok(TestGate::new())).unwrap();
+        assert_eq!(result["restored"], 3);
+        assert_eq!(crate::transfer_journal::list(&target).unwrap().len(), 1000);
+        assert!(
+            target
+                .join("desktop/logs/operations.jsonl")
+                .metadata()
+                .unwrap()
+                .len()
+                > 900000
+        );
     }
     #[test]
     fn one_usb_reply_restores_every_key_common_password_and_new_phone_pairing() {
@@ -622,9 +732,19 @@ mod tests {
         assert_eq!(book.entries.len(), 1);
         assert_eq!(book.entries[0].recipient.name, "TPM recovery contact");
         assert_eq!(restored["restored"], 3);
-        let org=crate::organization::load(&target).unwrap();assert_eq!(org.entries.len(),1);assert_eq!(org.entries.values().next().unwrap().label,"Recovered display name");
-        let lock = wv_platform::unprotect_local(&std::fs::read(target.join("app-lock.dpapi")).unwrap()).unwrap();
-        assert_eq!(serde_json::from_slice::<Value>(&lock).unwrap()["minutes"], 30);
+        let org = crate::organization::load(&target).unwrap();
+        assert_eq!(org.entries.len(), 1);
+        assert_eq!(
+            org.entries.values().next().unwrap().label,
+            "Recovered display name"
+        );
+        let lock =
+            wv_platform::unprotect_local(&std::fs::read(target.join("app-lock.dpapi")).unwrap())
+                .unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Value>(&lock).unwrap()["minutes"],
+            30
+        );
         assert!(crate::tpm_profile::enabled(&target));
         assert!(!crate::profile_fs::exists(
             target.join("full-restore.pending")
@@ -644,7 +764,10 @@ mod tests {
             assert_eq!(f.header.factor_epoch, old.header.factor_epoch + 1);
             assert_ne!(f.ciphertext, old.ciphertext);
             let record = LabRecord::from_vault(&f).unwrap();
-            assert_eq!(record.check_phone_binding(&target).unwrap_err().code(), "TPM_REBIND_REQUIRED");
+            assert_eq!(
+                record.check_phone_binding(&target).unwrap_err().code(),
+                "TPM_REBIND_REQUIRED"
+            );
             let approval = crate::tpm_short::compact::DesktopSession::start(
                 &record,
                 crate::tpm_short::Action::Verify,
@@ -681,32 +804,70 @@ mod tests {
         assert!(session.packet.rebind_records);
         let mut substituted = session.packet.clone();
         substituted.rebind_records = false;
-        assert!(phone_recover(&serde_json::to_string(&substituted).unwrap(), &words, PIN, None).is_err());
-        let (mut phone, reply) = phone_recover(&serde_json::to_string(&session.packet).unwrap(), &words, PIN, None).unwrap();
+        assert!(phone_recover(
+            &serde_json::to_string(&substituted).unwrap(),
+            &words,
+            PIN,
+            None
+        )
+        .is_err());
+        let (mut phone, reply) = phone_recover(
+            &serde_json::to_string(&session.packet).unwrap(),
+            &words,
+            PIN,
+            None,
+        )
+        .unwrap();
         let mut gate = TestGate::new();
         struct TestGateRef<'a>(&'a mut TestGate);
         impl SealedKeyGate for TestGateRef<'_> {
-            fn seal(&mut self, key: &[u8;32], auth: &[u8;8]) -> Result<Vec<u8>> { self.0.seal(key,auth) }
-            fn unseal(&mut self, blob: &[u8], auth: &[u8;8]) -> Result<Zeroizing<[u8;32]>> { self.0.unseal(blob,auth) }
+            fn seal(&mut self, key: &[u8; 32], auth: &[u8; 8]) -> Result<Vec<u8>> {
+                self.0.seal(key, auth)
+            }
+            fn unseal(&mut self, blob: &[u8], auth: &[u8; 8]) -> Result<Zeroizing<[u8; 32]>> {
+                self.0.unseal(blob, auth)
+            }
         }
-        assert_eq!(finish(session, &root, &reply, |_| Ok(TestGateRef(&mut gate))).unwrap()["records_rebound"], original.len());
+        assert_eq!(
+            finish(session, &root, &reply, |_| Ok(TestGateRef(&mut gate))).unwrap()
+                ["records_rebound"],
+            original.len()
+        );
         assert_eq!(pairing, std::fs::read(root.join("phone.pairing")).unwrap());
         assert!(!root.join(REBIND_JOURNAL).exists());
-        assert_eq!(original_phone.manual_desktops.len(),phone.manual_desktops.len());
-        let master = crate::master::Master::load(&root,PASSWORD).unwrap();
-        let (_,psk)=channel::pairing_data(&root,false).unwrap();
-        let identity=channel::identity(&root).unwrap();
+        assert_eq!(
+            original_phone.manual_desktops.len(),
+            phone.manual_desktops.len()
+        );
+        let master = crate::master::Master::load(&root, PASSWORD).unwrap();
+        let (_, psk) = channel::pairing_data(&root, false).unwrap();
+        let identity = channel::identity(&root).unwrap();
         for before in original {
-            let after=store.get(before.header.vault_id).unwrap();
-            assert_eq!(after.header.vault_id,before.header.vault_id);
-            assert_eq!(after.header.factor_epoch,before.header.factor_epoch+1);
-            let record=LabRecord::from_vault(&after).unwrap();
-            let session=crate::tpm_short::compact::DesktopSession::start(&record,crate::tpm_short::Action::Verify,&psk,channel::next_counter(&root).unwrap(),&identity).unwrap();
-            let approved=crate::tpm_short::compact::PhoneApproval::open_from_store(&session.request.text().unwrap(),&phone,PIN).unwrap();
-            let (updated,code)=approved.approve(phone).unwrap();
-            phone=updated;
-            let inner=session.finish(&mut gate,&record,&code).unwrap();
-            assert_eq!(open_inner(&after,&inner,master.token()).unwrap()[0].address,before.header.metadata.records[0].address);
+            let after = store.get(before.header.vault_id).unwrap();
+            assert_eq!(after.header.vault_id, before.header.vault_id);
+            assert_eq!(after.header.factor_epoch, before.header.factor_epoch + 1);
+            let record = LabRecord::from_vault(&after).unwrap();
+            let session = crate::tpm_short::compact::DesktopSession::start(
+                &record,
+                crate::tpm_short::Action::Verify,
+                &psk,
+                channel::next_counter(&root).unwrap(),
+                &identity,
+            )
+            .unwrap();
+            let approved = crate::tpm_short::compact::PhoneApproval::open_from_store(
+                &session.request.text().unwrap(),
+                &phone,
+                PIN,
+            )
+            .unwrap();
+            let (updated, code) = approved.approve(phone).unwrap();
+            phone = updated;
+            let inner = session.finish(&mut gate, &record, &code).unwrap();
+            assert_eq!(
+                open_inner(&after, &inner, master.token()).unwrap()[0].address,
+                before.header.metadata.records[0].address
+            );
         }
     }
     #[test]

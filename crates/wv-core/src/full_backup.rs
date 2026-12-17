@@ -55,8 +55,10 @@ pub fn phrase(store: &PhoneStore, pin: &str) -> Result<Zeroizing<String>> {
         bip39::Mnemonic::from_entropy(entropy.as_ref()).map_err(|_| Error::Authentication)?;
     Ok(Zeroizing::new(words.to_string()))
 }
-const INVALID_PHRASE: Error = Error::Invalid("Recovery phrase must contain 24 valid English words with a valid checksum");
-const RECOVERY_CREDENTIALS_MISMATCH: Error = Error::Invalid("The recovery phrase and original WalletVault PIN do not match this profile");
+const INVALID_PHRASE: Error =
+    Error::Invalid("Recovery phrase must contain 24 valid English words with a valid checksum");
+const RECOVERY_CREDENTIALS_MISMATCH: Error =
+    Error::Invalid("The recovery phrase and original WalletVault PIN do not match this profile");
 
 fn recovery_entropy(words: &str) -> Result<Zeroizing<Vec<u8>>> {
     if words.len() > 512 {
@@ -155,7 +157,9 @@ impl Header {
             &decode(&self.password_check)?,
             &self.context()?,
         )
-        .map_err(|_| Error::Invalid("The WalletVault PC password was not accepted for this backup"))?;
+        .map_err(|_| {
+            Error::Invalid("The WalletVault PC password was not accepted for this backup")
+        })?;
         let authenticated = match check.as_slice() {
             AUTHENTICATED_PASSWORD_CHECK => true,
             LEGACY_PASSWORD_CHECK => false,
@@ -178,12 +182,19 @@ impl Archive {
         let mut content = Sha256::new();
         content.update(self.header.id.as_bytes());
         content.update(self.ciphertext.as_bytes());
-        channel::mac(key, b"WalletVault/full-backup/content-tag/v1\0", &content.finalize())
+        channel::mac(
+            key,
+            b"WalletVault/full-backup/content-tag/v1\0",
+            &content.finalize(),
+        )
     }
     fn checked_password(&self, password: &str) -> Result<Zeroizing<[u8; 32]>> {
         let (key, authenticated) = self.header.password_key(password)?;
         if authenticated || self.content_tag.is_some() {
-            let recorded = self.content_tag.as_deref().and_then(|tag| fixed::<32>(tag).ok());
+            let recorded = self
+                .content_tag
+                .as_deref()
+                .and_then(|tag| fixed::<32>(tag).ok());
             let tag_key = archive_password_key(&key)?;
             let expected = self.content_tag(&tag_key)?;
             if !authenticated || !recorded.is_some_and(|tag| bool::from(tag.ct_eq(&*expected))) {
@@ -195,9 +206,15 @@ impl Archive {
     fn encrypted(&self) -> Result<Vec<u8>> {
         // Full archives have their own 32 MiB bound. The ordinary encoded-field
         // decoder is limited to 2 MiB and must not reject valid large backups.
-        if self.ciphertext.len()>MAX_BACKUP{return Err(Error::Invalid("Full backup size limit exceeded"));}
-        let bytes=STANDARD.decode(&self.ciphertext).map_err(|_|Error::Invalid("Invalid full backup ciphertext"))?;
-        if bytes.len()<32{return Err(Error::Invalid("Full backup ciphertext is truncated"));}
+        if self.ciphertext.len() > MAX_BACKUP {
+            return Err(Error::Invalid("Full backup size limit exceeded"));
+        }
+        let bytes = STANDARD
+            .decode(&self.ciphertext)
+            .map_err(|_| Error::Invalid("Invalid full backup ciphertext"))?;
+        if bytes.len() < 32 {
+            return Err(Error::Invalid("Full backup ciphertext is truncated"));
+        }
         Ok(bytes)
     }
 }
@@ -219,10 +236,7 @@ impl Drop for Snapshot {
 }
 pub(super) fn snapshot(root: &Path, public: &str) -> Result<(Snapshot, Option<usize>)> {
     let files = Store::new(root)?.list()?;
-    if files
-        .iter()
-        .any(|f| !recoverable(f, public))
-    {
+    if files.iter().any(|f| !recoverable(f, public)) {
         return Err(Error::Invalid(
             "This fresh-start version accepts only current common-credential WalletVault records",
         ));
@@ -249,9 +263,13 @@ pub(super) fn snapshot(root: &Path, public: &str) -> Result<(Snapshot, Option<us
         );
     }
     if crate::profile_fs::exists(root.join(crate::organization::FILE)) {
-        let mut org=crate::organization::load(root)?;
-        org.entries.retain(|id,_|files.iter().any(|f|f.header.vault_id==*id));
-        state.insert(crate::organization::FILE.into(),encode(&serde_json::to_vec(&org)?));
+        let mut org = crate::organization::load(root)?;
+        org.entries
+            .retain(|id, _| files.iter().any(|f| f.header.vault_id == *id));
+        state.insert(
+            crate::organization::FILE.into(),
+            encode(&serde_json::to_vec(&org)?),
+        );
     }
     for setting in ["maximum-delay.dpapi", "maximum-delay-change.dpapi"] {
         let path = root.join(setting);
@@ -264,8 +282,16 @@ pub(super) fn snapshot(root: &Path, public: &str) -> Result<(Snapshot, Option<us
     // Current local/removable and SFTP profiles keep settings inside desktop/.
     // Retain legacy parent lookup only for pre-location default profiles.
     {
-        let parent = if crate::profile_fs::exists(root.join("desktop")) || crate::profile_fs::is_memory(root) {Some(root.join("desktop"))} else if root.file_name().is_some_and(|n|n=="data"){root.parent().map(Path::to_owned)}else{None};
-        if let Some(parent)=parent {
+        let parent = if crate::profile_fs::exists(root.join("desktop"))
+            || crate::profile_fs::is_memory(root)
+        {
+            Some(root.join("desktop"))
+        } else if root.file_name().is_some_and(|n| n == "data") {
+            root.parent().map(Path::to_owned)
+        } else {
+            None
+        };
+        if let Some(parent) = parent {
             for (name, relative) in [
                 ("providers.dpapi", "providers.dpapi"),
                 ("appearance.json", "appearance.json"),
@@ -304,28 +330,47 @@ pub(super) fn snapshot(root: &Path, public: &str) -> Result<(Snapshot, Option<us
     };
     if crate::profile_fs::exists(&lock_path) {
         let plain = Zeroizing::new(bounded_read(&lock_path, 64 * 1024)?);
-        let plain = if protected { wv_platform::unprotect_local(&plain)? } else { plain };
+        let plain = if protected {
+            wv_platform::unprotect_local(&plain)?
+        } else {
+            plain
+        };
         let settings: Value = serde_json::from_slice(&plain)?;
         let credential = crate::master::Credential::read(root)?;
-        if !protected || settings["credential"].as_str().and_then(|id| Uuid::parse_str(id).ok()) == Some(credential.id) {
+        if !protected
+            || settings["credential"]
+                .as_str()
+                .and_then(|id| Uuid::parse_str(id).ok())
+                == Some(credential.id)
+        {
             let policy = json!({"enabled": settings["enabled"], "minutes": settings["minutes"].as_u64().unwrap_or(3)});
             let plain = serde_json::to_vec(&policy)?;
             validate_state("ui/app-lock.json", &plain)?;
             state.insert("ui/app-lock.json".into(), encode(&plain));
         }
     }
-    Ok((Snapshot {
-        credential: crate::master::Credential::read(root)?,
-        files,
-        history: crate::transfer_journal::list(root)?,
-        protected_state: state,
-    }, skipped_audit_line))
+    Ok((
+        Snapshot {
+            credential: crate::master::Credential::read(root)?,
+            files,
+            history: crate::transfer_journal::list(root)?,
+            protected_state: state,
+        },
+        skipped_audit_line,
+    ))
 }
 fn normalize_audit_log(bytes: &[u8]) -> (Zeroizing<Vec<u8>>, Option<usize>) {
     let mut clean = Zeroizing::new(Vec::new());
     let mut skipped = None;
-    for (index, line) in bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes).split(|&b| b == b'\n').enumerate() {
-        if line.iter().all(u8::is_ascii_whitespace) { continue; }
+    for (index, line) in bytes
+        .strip_prefix(b"\xef\xbb\xbf")
+        .unwrap_or(bytes)
+        .split(|&b| b == b'\n')
+        .enumerate()
+    {
+        if line.iter().all(u8::is_ascii_whitespace) {
+            continue;
+        }
         if serde_json::from_slice::<Value>(line).is_ok_and(|value| value.is_object()) {
             clean.extend_from_slice(line.strip_suffix(b"\r").unwrap_or(line));
             clean.push(b'\n');
@@ -337,12 +382,18 @@ fn normalize_audit_log(bytes: &[u8]) -> (Zeroizing<Vec<u8>>, Option<usize>) {
 }
 #[test]
 fn audit_log_bom_crlf_and_truncated_tail_preserve_the_valid_lines() {
-    let (clean, first_skipped) = normalize_audit_log(b"\xef\xbb\xbf{\"success\":true}\r\n\r\n{\"truncated\":\n{\"success\":false}");
+    let (clean, first_skipped) = normalize_audit_log(
+        b"\xef\xbb\xbf{\"success\":true}\r\n\r\n{\"truncated\":\n{\"success\":false}",
+    );
     assert_eq!(first_skipped, Some(3));
-    assert_eq!(clean.as_slice(), b"{\"success\":true}\n{\"success\":false}\n");
+    assert_eq!(
+        clean.as_slice(),
+        b"{\"success\":true}\n{\"success\":false}\n"
+    );
 }
 fn validate_state(path: &str, plain: &[u8]) -> Result<()> {
-    if path == crate::organization::FILE { crate::organization::decode(plain)?;
+    if path == crate::organization::FILE {
+        crate::organization::decode(plain)?;
     } else if path == crate::address_book::FILE {
         crate::address_book::decode(plain)?;
     } else if path.ends_with("operations.jsonl") {
@@ -353,7 +404,9 @@ fn validate_state(path: &str, plain: &[u8]) -> Result<()> {
     } else if path == "ui/app-lock.json" {
         let policy: Value = serde_json::from_slice(plain)?;
         if policy["enabled"].as_bool().is_none()
-            || !policy["minutes"].as_u64().is_some_and(|minutes| (1..=60).contains(&minutes))
+            || !policy["minutes"]
+                .as_u64()
+                .is_some_and(|minutes| (1..=60).contains(&minutes))
         {
             return Err(Error::Invalid("Invalid archived application lock policy"));
         }
@@ -390,17 +443,25 @@ impl Snapshot {
         }
         let mut history = HashSet::new();
         for entry in &self.history {
-            if !history.insert(entry.id) || entry.txid.len() > 512 || entry.state.len() > 64 || !entry.valid_solana_receipt() {
+            if !history.insert(entry.id)
+                || entry.txid.len() > 512
+                || entry.state.len() > 64
+                || !entry.valid_solana_receipt()
+            {
                 return Err(Error::Authentication);
             }
         }
         for (path, bytes) in &self.protected_state {
-            let valid = path == crate::organization::FILE || path == crate::address_book::FILE
+            let valid = path == crate::organization::FILE
+                || path == crate::address_book::FILE
                 || path == "ui/providers.dpapi"
                 || path == "ui/appearance.json"
                 || path == "ui/operations.jsonl"
                 || path == "ui/app-lock.json"
-                || matches!(path.as_str(), "maximum-delay.dpapi" | "maximum-delay-change.dpapi")
+                || matches!(
+                    path.as_str(),
+                    "maximum-delay.dpapi" | "maximum-delay-change.dpapi"
+                )
                 || self
                     .files
                     .iter()
@@ -420,7 +481,9 @@ impl Snapshot {
 pub fn readiness(root: &Path) -> Result<Value> {
     #[cfg(feature = "tpm-short")]
     if crate::pc_only::enabled(root) {
-        return Ok(json!({"records":Store::new(root)?.list()?.len(),"full_backup_ready":true,"standard":true}));
+        return Ok(
+            json!({"records":Store::new(root)?.list()?.len(),"full_backup_ready":true,"standard":true}),
+        );
     }
     let (pair, _) = channel::pairing_data(root, false)?;
     let public = pair["offline_strict_public"]
@@ -450,7 +513,9 @@ pub fn create(root: &Path, output: &Path, password: &str) -> Result<Value> {
     if bounded_read(output, MAX_BACKUP)? != bytes {
         return Err(Error::Authentication);
     }
-    Ok(json!({"backed_up":records,"full_walletvault":true,"double_encrypted":true,"skipped_audit_line":skipped_audit_line,"requires":"WalletVault PC password + recovery phrase + original WalletVault PIN + phone response"}))
+    Ok(
+        json!({"backed_up":records,"full_walletvault":true,"double_encrypted":true,"skipped_audit_line":skipped_audit_line,"requires":"WalletVault PC password + recovery phrase + original WalletVault PIN + phone response"}),
+    )
 }
 
 fn build_archive(root: &Path, password: &str) -> Result<(Archive, usize, Option<usize>)> {
@@ -545,7 +610,9 @@ fn build_archive(root: &Path, password: &str) -> Result<(Archive, usize, Option<
 }
 pub fn inspect(input: &Path) -> Result<Value> {
     #[cfg(feature = "tpm-short")]
-    if crate::pc_only::is_backup(input)? { return crate::pc_only::check_backup(input); }
+    if crate::pc_only::is_backup(input)? {
+        return crate::pc_only::check_backup(input);
+    }
     let archive = read(input)?;
     Ok(
         json!({"structurally_valid":true,"full_walletvault":true,"decryption_verified":false,"backup_id":archive.header.id,"tpm_required":archive.header.version==2,"usb_restore_required":archive.header.version==2}),
@@ -554,7 +621,11 @@ pub fn inspect(input: &Path) -> Result<Value> {
 fn read(path: &Path) -> Result<Archive> {
     let bytes = bounded_read(path, MAX_BACKUP)?;
     let document: Value = serde_json::from_slice(&bytes).map_err(|error| {
-        Error::Invalid(if error.is_eof() {"Full backup JSON document is incomplete"} else {"Full backup JSON document is invalid"})
+        Error::Invalid(if error.is_eof() {
+            "Full backup JSON document is incomplete"
+        } else {
+            "Full backup JSON document is invalid"
+        })
     })?;
     if !document.is_object() || !document["header"].is_object() {
         return Err(Error::Invalid("Document is not a full WalletVault backup"));
@@ -563,16 +634,22 @@ fn read(path: &Path) -> Result<Archive> {
         return Err(Error::Invalid("Full backup magic does not match"));
     }
     if let Some(version) = document["header"]["version"].as_u64() {
-        if version != 1 && !(cfg!(feature="tpm-short") && version == 2) {
+        if version != 1 && !(cfg!(feature = "tpm-short") && version == 2) {
             return Err(Error::Invalid("Full backup format version is unsupported"));
         }
     }
     // Deserialize the original bytes, preserving duplicate-field rejection.
     // No declared archive byte length exists in this JSON format; an EOF is
     // an incomplete JSON document, not proof of a claimed expected byte count.
-    let archive: Archive = serde_json::from_slice(&bytes).map_err(|_| Error::Invalid("Full backup structure is invalid"))?;
-    archive.header.validate().map_err(|_| Error::Invalid("Full backup structure is invalid"))?;
-    archive.encrypted().map_err(|_| Error::Invalid("Full backup content encoding is invalid"))?;
+    let archive: Archive = serde_json::from_slice(&bytes)
+        .map_err(|_| Error::Invalid("Full backup structure is invalid"))?;
+    archive
+        .header
+        .validate()
+        .map_err(|_| Error::Invalid("Full backup structure is invalid"))?;
+    archive
+        .encrypted()
+        .map_err(|_| Error::Invalid("Full backup content encoding is invalid"))?;
     Ok(archive)
 }
 #[derive(Clone, Serialize, Deserialize)]
@@ -594,7 +671,15 @@ pub struct RecoveryPacket {
 }
 impl RecoveryPacket {
     fn context(&self) -> Result<Vec<u8>> {
-        let purpose = if self.maximum_delay { "WalletVault/MaximumDelay/1" } else if self.switch_to_standard { "WalletVault/SwitchToStandard/1" } else if self.rebind_records { "WalletVault/RebindRecords/1" } else { RECOVERY };
+        let purpose = if self.maximum_delay {
+            "WalletVault/MaximumDelay/1"
+        } else if self.switch_to_standard {
+            "WalletVault/SwitchToStandard/1"
+        } else if self.rebind_records {
+            "WalletVault/RebindRecords/1"
+        } else {
+            RECOVERY
+        };
         Ok(serde_json::to_vec(&(
             purpose,
             self.session_id,
@@ -650,7 +735,12 @@ impl RecoverySession {
         tpm::validate_for_pc_mode(self, root, text)
     }
     #[cfg(feature = "tpm-short")]
-    pub(crate) fn map_pc_mode<T>(self, root: &Path, text: &str, map: impl FnMut(&VaultFile, &[u8]) -> Result<T>) -> Result<Vec<T>> {
+    pub(crate) fn map_pc_mode<T>(
+        self,
+        root: &Path,
+        text: &str,
+        map: impl FnMut(&VaultFile, &[u8]) -> Result<T>,
+    ) -> Result<Vec<T>> {
         tpm::map_for_pc_mode(self, root, text, map)
     }
     #[cfg(feature = "tpm-short")]
@@ -660,8 +750,15 @@ impl RecoverySession {
     #[cfg(feature = "tpm-short")]
     pub(crate) fn start_rebind_for(root: &Path, password: &str, purpose: &str) -> Result<Self> {
         drop(crate::master::Master::load(root, password)?);
-        if purpose.is_empty() && !Store::new(root)?.list()?.iter().any(|file| file.header.version == crate::tpm_short::FILE_VERSION) {
-            return Err(Error::Invalid("This profile has no native TPM records to re-bind"));
+        if purpose.is_empty()
+            && !Store::new(root)?
+                .list()?
+                .iter()
+                .any(|file| file.header.version == crate::tpm_short::FILE_VERSION)
+        {
+            return Err(Error::Invalid(
+                "This profile has no native TPM records to re-bind",
+            ));
         }
         let (archive, _, _) = build_archive(root, password)?;
         if archive.header.version != 2 {
@@ -669,7 +766,13 @@ impl RecoverySession {
         }
         Self::start_archive(root, archive, password, true, purpose)
     }
-    fn start_archive(root: &Path, archive: Archive, password: &str, rebind_records: bool, purpose: &str) -> Result<Self> {
+    fn start_archive(
+        root: &Path,
+        archive: Archive,
+        password: &str,
+        rebind_records: bool,
+        purpose: &str,
+    ) -> Result<Self> {
         let key = archive.checked_password(password)?;
         let private = channel::identity(root)?;
         let issued = channel::now_ms()?;
@@ -716,10 +819,14 @@ impl RecoverySession {
             .ok_or(Error::Invalid("Recovery session expired"))
     }
     pub fn finish(self, root: &Path, response: &str) -> Result<Value> {
-        if self.packet.switch_to_standard || self.packet.maximum_delay { return Err(Error::Authentication); }
+        if self.packet.switch_to_standard || self.packet.maximum_delay {
+            return Err(Error::Authentication);
+        }
         #[cfg(feature = "tpm-short")]
         if self.archive.header.version == 2 {
-            return tpm::finish(self, root, response, |master| crate::tpm_native::NativeGate::bundled(master.id)?.with_master(master));
+            return tpm::finish(self, root, response, |master| {
+                crate::tpm_native::NativeGate::bundled(master.id)?.with_master(master)
+            });
         }
         self.remaining()?;
         let bytes = crate::manual_words::decode(response)?;
@@ -921,7 +1028,9 @@ pub fn reconcile(root: &Path) -> Result<()> {
     let public = if pair["protection_mode"] == "standard" && cfg!(feature = "tpm-short") {
         "standard"
     } else {
-        pair["offline_strict_public"].as_str().ok_or(Error::Authentication)?
+        pair["offline_strict_public"]
+            .as_str()
+            .ok_or(Error::Authentication)?
     };
     snapshot.validate(public)?;
     let apply = || {
@@ -971,7 +1080,9 @@ fn apply_snapshot(root: &Path, snapshot: &Snapshot, pair: &Value) -> Result<()> 
             "ui/operations.jsonl" => root.join("desktop/logs/operations.jsonl"),
             "ui/providers.dpapi" => root.join("desktop/providers.dpapi"),
             "ui/appearance.json" => root.join("desktop/appearance.json"),
-            "ui/app-lock.json" if crate::profile_fs::is_memory(root) => root.join("desktop/app-lock.json"),
+            "ui/app-lock.json" if crate::profile_fs::is_memory(root) => {
+                root.join("desktop/app-lock.json")
+            }
             "ui/app-lock.json" => {
                 let mut policy: Value = serde_json::from_slice(&plain)?;
                 policy["credential"] = json!(snapshot.credential.id);
@@ -1031,30 +1142,65 @@ mod tests {
         };
         let key = crate::crypto::derive(password.as_bytes(), &salt).unwrap();
         let archive_key = archive_password_key(&key).unwrap();
-        header.password_check = encode(&encrypt(
-            &archive_key,
-            &check_nonce,
-            AUTHENTICATED_PASSWORD_CHECK,
-            &header.context().unwrap(),
-        ).unwrap());
+        header.password_check = encode(
+            &encrypt(
+                &archive_key,
+                &check_nonce,
+                AUTHENTICATED_PASSWORD_CHECK,
+                &header.context().unwrap(),
+            )
+            .unwrap(),
+        );
         let mut archive = Archive {
             header,
             ciphertext: encode(&[0; 32]),
             content_tag: None,
         };
         archive.content_tag = Some(encode(&*archive.content_tag(&archive_key).unwrap()));
-        assert_eq!(archive.checked_password("wrong password").unwrap_err().code(), "BACKUP_PASSWORD_NOT_ACCEPTED");
+        assert_eq!(
+            archive
+                .checked_password("wrong password")
+                .unwrap_err()
+                .code(),
+            "BACKUP_PASSWORD_NOT_ACCEPTED"
+        );
         assert!(archive.checked_password(password).is_ok());
         archive.ciphertext = encode(&[1; 32]);
-        assert_eq!(archive.checked_password(password).unwrap_err().code(), "BACKUP_CONTENT_DAMAGED");
+        assert_eq!(
+            archive.checked_password(password).unwrap_err().code(),
+            "BACKUP_CONTENT_DAMAGED"
+        );
     }
 
     #[test]
     fn archive_ciphertext_uses_archive_bound_and_rejects_bad_structure() {
-        let header=Header{magic:MAGIC.into(),version:1,id:Uuid::new_v4(),kdf:KDF_PROFILE.into(),issuer:hex::encode([1;32]),strict_public:hex::encode([2;32]),salt:encode(&[3;16]),inner_nonce:encode(&[4;24]),outer_nonce:encode(&[5;24]),check_nonce:encode(&[6;24]),password_check:encode(&[0;36]),key_capsule:encode(&[0;80])};
-        let bytes=vec![7u8;MAX_DOCUMENT];let mut archive=Archive{header,ciphertext:STANDARD.encode(&bytes),content_tag:None};
-        assert!(archive.ciphertext.len()>MAX_DOCUMENT);assert!(decode(&archive.ciphertext).is_err());assert_eq!(archive.encrypted().unwrap(),bytes);
-        archive.ciphertext="not base64!".into();assert!(archive.encrypted().is_err());archive.ciphertext=encode(&[0;31]);assert!(archive.encrypted().is_err());
+        let header = Header {
+            magic: MAGIC.into(),
+            version: 1,
+            id: Uuid::new_v4(),
+            kdf: KDF_PROFILE.into(),
+            issuer: hex::encode([1; 32]),
+            strict_public: hex::encode([2; 32]),
+            salt: encode(&[3; 16]),
+            inner_nonce: encode(&[4; 24]),
+            outer_nonce: encode(&[5; 24]),
+            check_nonce: encode(&[6; 24]),
+            password_check: encode(&[0; 36]),
+            key_capsule: encode(&[0; 80]),
+        };
+        let bytes = vec![7u8; MAX_DOCUMENT];
+        let mut archive = Archive {
+            header,
+            ciphertext: STANDARD.encode(&bytes),
+            content_tag: None,
+        };
+        assert!(archive.ciphertext.len() > MAX_DOCUMENT);
+        assert!(decode(&archive.ciphertext).is_err());
+        assert_eq!(archive.encrypted().unwrap(), bytes);
+        archive.ciphertext = "not base64!".into();
+        assert!(archive.encrypted().is_err());
+        archive.ciphertext = encode(&[0; 31]);
+        assert!(archive.encrypted().is_err());
     }
     #[test]
     fn expired_recovery_cannot_write_even_with_a_well_formed_response() {
@@ -1119,7 +1265,11 @@ mod tests {
             }),
             amount: "0.01".into(),
             symbol: "SOL".into(),
-            fiat: Some(crate::transfer_journal::FiatSnapshot {values: [("USD".into(), "123".into())].into(), quoted_unix: 1, source: "Synthetic test".into()}),
+            fiat: Some(crate::transfer_journal::FiatSnapshot {
+                values: [("USD".into(), "123".into())].into(),
+                quoted_unix: 1,
+                source: "Synthetic test".into(),
+            }),
         };
         let path = dir
             .path()
@@ -1154,7 +1304,10 @@ mod tests {
         let expected = bounded_read(&path, 1024).unwrap();
         let restored = crate::transfer_journal::list(dir.path()).unwrap();
         assert_eq!(restored[0].state, "finalized");
-        assert_eq!(restored[0].solana_receipt.as_ref().unwrap().lamports, 10_000_000);
+        assert_eq!(
+            restored[0].solana_receipt.as_ref().unwrap().lamports,
+            10_000_000
+        );
         reconcile(dir.path()).unwrap();
         assert_eq!(expected, bounded_read(&path, 1024).unwrap());
     }

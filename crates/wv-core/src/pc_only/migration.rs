@@ -9,10 +9,14 @@ const DELAY_CHANGE: &str = "maximum-delay-change.dpapi";
 
 fn read_delay(root: &Path) -> Result<u8> {
     let path = root.join(DELAY);
-    if !crate::profile_fs::exists(&path) { return Ok(0); }
+    if !crate::profile_fs::exists(&path) {
+        return Ok(0);
+    }
     let bytes = wv_platform::unprotect_local(&bounded_read(&path, 8192)?)?;
     let (credential, days): (Uuid, u8) = serde_json::from_slice(&bytes)?;
-    if credential != crate::master::Credential::read(root)?.id || days > 7 { return Err(Error::Authentication); }
+    if credential != crate::master::Credential::read(root)?.id || days > 7 {
+        return Err(Error::Authentication);
+    }
     Ok(days)
 }
 
@@ -27,7 +31,9 @@ struct DelayChange {
 
 fn stored_delay_change(root: &Path, days: u8) -> Result<Option<DelayChange>> {
     let path = root.join(DELAY_CHANGE);
-    if !crate::profile_fs::exists(&path) { return Ok(None); }
+    if !crate::profile_fs::exists(&path) {
+        return Ok(None);
+    }
     let bytes = wv_platform::unprotect_local(&bounded_read(&path, 8192)?)?;
     let change: DelayChange = serde_json::from_slice(&bytes)?;
     if change.credential != crate::master::Credential::read(root)?.id || change.days > 7 {
@@ -37,7 +43,9 @@ fn stored_delay_change(root: &Path, days: u8) -> Result<Option<DelayChange>> {
 }
 
 fn pending_delay(root: &Path, days: u8) -> Result<Option<(DelayChange, u64)>> {
-    let Some(mut change) = stored_delay_change(root, days)? else { return Ok(None); };
+    let Some(mut change) = stored_delay_change(root, days)? else {
+        return Ok(None);
+    };
     let current = change.clock.read()?;
     Ok(Some((change, current)))
 }
@@ -49,9 +57,15 @@ pub(crate) fn pending_delay_days(root: &Path, days: u8) -> Result<Option<u8>> {
 pub(crate) fn switch_status(root: &Path) -> Result<(Option<u64>, u8, Option<u64>)> {
     let days = read_delay(root)?;
     let path = root.join(SCHEDULE);
-    if !crate::profile_fs::exists(&path) { return Ok((None, days, None)); }
+    if !crate::profile_fs::exists(&path) {
+        return Ok((None, days, None));
+    }
     let item: Scheduled = serde_json::from_slice(&bounded_read(&path, 8192)?)?;
-    Ok((Some(item.ready), days, Some(item.ready.saturating_sub(now()?))))
+    Ok((
+        Some(item.ready),
+        days,
+        Some(item.ready.saturating_sub(now()?)),
+    ))
 }
 
 fn save_delay(root: &Path, credential: Uuid, days: u8) -> Result<()> {
@@ -60,15 +74,26 @@ fn save_delay(root: &Path, credential: Uuid, days: u8) -> Result<()> {
 }
 
 pub(super) fn set_delay(
-    root: &Path, password: &str, master: &Master, days: u8, event: &mut impl FnMut(Value),
+    root: &Path,
+    password: &str,
+    master: &Master,
+    days: u8,
+    event: &mut impl FnMut(Value),
     read: &mut impl FnMut(Duration) -> Result<Zeroizing<String>>,
 ) -> Result<Value> {
-    if days > 7 || enabled(root) { return Err(Error::Invalid("Choose a Maximum protection delay from 1 to 7 days")); }
+    if days > 7 || enabled(root) {
+        return Err(Error::Invalid(
+            "Choose a Maximum protection delay from 1 to 7 days",
+        ));
+    }
     let current = read_delay(root)?;
     let pending = pending_delay(root, current)?;
-    if current == days && pending.is_none() { return Ok(json!({"maximum_delay_days":days})); }
+    if current == days && pending.is_none() {
+        return Ok(json!({"maximum_delay_days":days}));
+    }
     let session = RecoverySession::start_rebind_for(root, password, "maximum_delay")?;
-    let phone = crate::manual_service::read_tpm_recovery_reply(&session, "maximum_delay", event, read)?;
+    let phone =
+        crate::manual_service::read_tpm_recovery_reply(&session, "maximum_delay", event, read)?;
     session.validate_pc_mode(root, &phone)?;
     let path = root.join(DELAY_CHANGE);
     // Decreasing the delay takes effect only after the current protection has elapsed.
@@ -86,12 +111,19 @@ pub(super) fn set_delay(
         }
         let clock = clock::Clock::start()?;
         let ready = clock.current().saturating_add(u64::from(current) * WAIT);
-        let change = DelayChange { credential: master.id, days, clock, ready };
+        let change = DelayChange {
+            credential: master.id,
+            days,
+            clock,
+            ready,
+        };
         let value = wv_platform::protect_local(&serde_json::to_vec(&change)?)?;
         atomic_replace(&path, &value)?;
         return Ok(json!({"maximum_delay_days":current,"change_at":ready}));
     }
-    if crate::profile_fs::exists(&path) { crate::profile_fs::remove_file(&path)?; }
+    if crate::profile_fs::exists(&path) {
+        crate::profile_fs::remove_file(&path)?;
+    }
     save_delay(root, master.id, days)?;
     Ok(json!({"maximum_delay_days":days}))
 }
@@ -142,7 +174,9 @@ fn validate_legacy_checkpoint(item: &Scheduled, master: &Master) -> Result<()> {
 }
 
 fn check_switch_time(phone: Option<u64>, pc: u64, ready: u64) -> Result<u64> {
-    let phone = phone.ok_or(Error::Invalid("Update the WalletVault phone app to confirm a timed protection switch."))?;
+    let phone = phone.ok_or(Error::Invalid(
+        "Update the WalletVault phone app to confirm a timed protection switch.",
+    ))?;
     if phone.abs_diff(pc) > 120 || phone < ready {
         return Err(error("PC_CLOCK_CHANGED", "The PC and phone clocks do not agree that the scheduled wait has ended. Check automatic date and time on both devices, keep the same schedule, and try again."));
     }
@@ -328,9 +362,12 @@ pub(super) fn to_standard(
     root: &Path,
     password: &str,
     master: Master,
-    action: &str,
-    method: &str,
-    rules: Option<PaymentPolicy>,
+    ProtectionChange {
+        action,
+        method,
+        rules,
+        ..
+    }: ProtectionChange<'_>,
     event: &mut impl FnMut(Value),
     read: &mut impl FnMut(Duration) -> Result<Zeroizing<String>>,
     deadline: Instant,
@@ -340,10 +377,12 @@ pub(super) fn to_standard(
     }
     let files = Store::new(root)?.list()?;
     if files
-            .iter()
-            .any(|file| file.header.version != crate::tpm_short::FILE_VERSION)
+        .iter()
+        .any(|file| file.header.version != crate::tpm_short::FILE_VERSION)
     {
-        return Err(Error::Invalid("Mode conversion requires native TPM records."));
+        return Err(Error::Invalid(
+            "Mode conversion requires native TPM records.",
+        ));
     }
     let path = root.join(SCHEDULE);
     if action == "scheduled_standard_status" {
@@ -395,11 +434,21 @@ pub(super) fn to_standard(
         )
     };
     policy.validate()?;
-    let days = if scheduled.is_none() {read_delay(root)?} else {0};
+    let days = if scheduled.is_none() {
+        read_delay(root)?
+    } else {
+        0
+    };
     let delay = u64::from(days) * WAIT;
     let schedule_proof = |ready| -> Result<_> {
         let request = digest(&context(&method, &policy, ready, &files)?);
-        let proof = hex::encode(&domain(&master,b"WalletVault/PC/mode-switch/v1\0",request.as_bytes())?[..]);
+        let proof = hex::encode(
+            &domain(
+                &master,
+                b"WalletVault/PC/mode-switch/v1\0",
+                request.as_bytes(),
+            )?[..],
+        );
         Ok((request, proof))
     };
     if let Some(item) = &scheduled {
@@ -439,7 +488,9 @@ pub(super) fn to_standard(
             clock_proof: String::new(),
         };
         atomic_create(&path, &serde_json::to_vec(&item)?)?;
-        return Ok(json!({"pending":true,"ready_at":ready,"remaining_seconds":delay,"created":true}));
+        return Ok(
+            json!({"pending":true,"ready_at":ready,"remaining_seconds":delay,"created":true}),
+        );
     }
     if let Some(item) = &scheduled {
         check_switch_time(session.validate_pc_mode(root, &phone)?, now()?, item.ready)?;
@@ -510,22 +561,39 @@ mod tests {
             "policy": {"limits": {}, "trusted_only": false, "wait_seconds": 0},
             "clock": {"logical": ready - 600, "wall": 100, "boot": vec![91; 16], "uptime": 20}
         });
-        atomic_replace(&dir.path().join(SCHEDULE), &serde_json::to_vec(&item).unwrap()).unwrap();
+        atomic_replace(
+            &dir.path().join(SCHEDULE),
+            &serde_json::to_vec(&item).unwrap(),
+        )
+        .unwrap();
         let (deadline, delay, remaining) = switch_status(dir.path()).unwrap();
         assert_eq!((deadline, delay), (Some(ready), 0));
         assert!(remaining.is_some_and(|value| (1195..=1200).contains(&value)));
         let mut expired = item;
         expired["ready"] = json!(now().unwrap() - 1);
-        atomic_replace(&dir.path().join(SCHEDULE), &serde_json::to_vec(&expired).unwrap()).unwrap();
+        atomic_replace(
+            &dir.path().join(SCHEDULE),
+            &serde_json::to_vec(&expired).unwrap(),
+        )
+        .unwrap();
         for _ in 0..4 {
             assert_eq!(switch_status(dir.path()).unwrap().2, Some(0));
         }
-        assert_eq!(serde_json::from_slice::<Value>(&bounded_read(&dir.path().join(SCHEDULE), 8192).unwrap()).unwrap(), expired);
+        assert_eq!(
+            serde_json::from_slice::<Value>(
+                &bounded_read(&dir.path().join(SCHEDULE), 8192).unwrap()
+            )
+            .unwrap(),
+            expired
+        );
     }
 
     #[test]
     fn timed_switch_requires_a_fresh_matching_phone_clock() {
-        assert_eq!(check_switch_time(Some(10_000), 10_005, 10_000).unwrap(), 10_000);
+        assert_eq!(
+            check_switch_time(Some(10_000), 10_005, 10_000).unwrap(),
+            10_000
+        );
         assert!(check_switch_time(Some(9_999), 10_005, 10_000).is_err());
         assert!(check_switch_time(Some(10_000), 99_999, 10_000).is_err());
         assert!(check_switch_time(None, 10_005, 10_000).is_err());

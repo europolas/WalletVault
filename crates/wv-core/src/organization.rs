@@ -100,12 +100,9 @@ pub fn update(
         },
     );
     org.revision = org.revision.checked_add(1).ok_or(Error::Authentication)?;
-    let bytes=serde_json::to_vec(&org)?;
+    let bytes = serde_json::to_vec(&org)?;
     decode(&bytes)?;
-    atomic_replace(
-        &root.join(FILE),
-        &wv_platform::protect_local(&bytes)?,
-    )?;
+    atomic_replace(&root.join(FILE), &wv_platform::protect_local(&bytes)?)?;
     Ok(json!({"updated":true,"financial_ciphertext_changed":false}))
 }
 pub fn delete(root: &Path, id: Uuid, revision: u64, password: &str) -> Result<Value> {

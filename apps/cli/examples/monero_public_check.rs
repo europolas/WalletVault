@@ -62,7 +62,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     if e["phase"] == "saved" {
                         batches += 1;
                     }
-                    },
+                },
             )?;
             assert_eq!(first, Some(previous));
             assert_eq!(saved, value["scan_height"].as_u64().unwrap());

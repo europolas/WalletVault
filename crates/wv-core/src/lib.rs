@@ -12,8 +12,6 @@ pub mod manual_channel;
 pub mod manual_service;
 pub mod manual_words;
 pub mod master;
-pub mod replace_phone;
-mod private_key_export;
 pub mod mnemonic;
 pub mod monero_keys;
 #[cfg(feature = "monero-pc")]
@@ -23,15 +21,17 @@ pub mod offline_keys;
 pub mod offline_transfer;
 pub mod phone;
 pub mod phone_maintenance;
+mod private_key_export;
 pub mod profile_fs;
 pub mod protocol;
+pub mod public_history;
 pub mod recovery_phrase_file;
-pub mod solana_token;
+pub mod replace_phone;
 pub mod solana_nonce;
+pub mod solana_token;
 pub mod storage;
 pub mod transactions;
 pub mod transfer_journal;
-pub mod public_history;
 pub mod tron_transfer;
 
 use thiserror::Error;
@@ -41,7 +41,10 @@ pub enum Error {
     #[error("Invalid input: {0}")]
     Invalid(&'static str),
     #[error("{message}")]
-    ImportInput { code: &'static str, message: &'static str },
+    ImportInput {
+        code: &'static str,
+        message: &'static str,
+    },
     #[error("Authentication failed: wrong factor, password, or modified data")]
     Authentication,
     #[error("This action requires an authenticated phone")]
@@ -53,7 +56,10 @@ pub enum Error {
     #[error("Network request failed")]
     Network,
     #[error("{message}")]
-    Tpm { code: &'static str, message: &'static str },
+    Tpm {
+        code: &'static str,
+        message: &'static str,
+    },
     #[error("This asset and address are already in WalletVault as {0}.")]
     DuplicateRecord(String),
 }

@@ -5,14 +5,31 @@ use serde_json::{json, Value};
 use uuid::Uuid;
 /// Explicit privacy approval: exporting one-time key images reveals spend
 /// linkage. It is not approval to sign or publish a payment.
-#[derive(Clone,Debug,Serialize,Deserialize,PartialEq,Eq)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub struct ExchangeApproval{pub session_id:Uuid,pub request_hash:String,pub output_count:u32}
-impl ExchangeApproval{
-    pub fn validate(&self,r:&PublicRecord)->Result<()>{
-        if r.asset.network!=Network::Monero||self.session_id.is_nil()||!(1..=64).contains(&self.output_count)||self.request_hash.len()!=64||hex::decode(&self.request_hash).map_or(true,|b|b.len()!=32){return Err(Error::Authentication);}Ok(())
+pub struct ExchangeApproval {
+    pub session_id: Uuid,
+    pub request_hash: String,
+    pub output_count: u32,
+}
+impl ExchangeApproval {
+    pub fn validate(&self, r: &PublicRecord) -> Result<()> {
+        if r.asset.network != Network::Monero
+            || self.session_id.is_nil()
+            || !(1..=64).contains(&self.output_count)
+            || self.request_hash.len() != 64
+            || hex::decode(&self.request_hash).map_or(true, |b| b.len() != 32)
+        {
+            return Err(Error::Authentication);
+        }
+        Ok(())
     }
-    pub fn summary(&self,r:&PublicRecord)->Result<Value>{self.validate(r)?;Ok(json!({"exchange_session":self.session_id,"encrypted_request_hash":self.request_hash,"output_count":self.output_count}))}
+    pub fn summary(&self, r: &PublicRecord) -> Result<Value> {
+        self.validate(r)?;
+        Ok(
+            json!({"exchange_session":self.session_id,"encrypted_request_hash":self.request_hash,"output_count":self.output_count}),
+        )
+    }
 }
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]

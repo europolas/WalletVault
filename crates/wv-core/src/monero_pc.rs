@@ -26,10 +26,10 @@ use std::{
 };
 use uuid::Uuid;
 use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
-#[path="monero_official.rs"]
-mod official;
-#[path="monero_cross_pc.rs"]
+#[path = "monero_cross_pc.rs"]
 pub mod cross_pc;
+#[path = "monero_official.rs"]
+mod official;
 const MAX_WATCH: usize = 32 * 1024 * 1024;
 fn now() -> Result<u64> {
     Ok(SystemTime::now()
@@ -73,7 +73,14 @@ impl HttpTransport for Transport {
         let response = self
             .client
             .post(url)
-            .header("Content-Type", if route.ends_with(".bin") {"application/octet-stream"} else {"application/json"})
+            .header(
+                "Content-Type",
+                if route.ends_with(".bin") {
+                    "application/octet-stream"
+                } else {
+                    "application/json"
+                },
+            )
             .body(body)
             .send()
             .map_err(|_| InterfaceError::InterfaceError("request failed".into()))?;
@@ -95,7 +102,7 @@ impl HttpTransport for Transport {
     }
 }
 pub type Daemon = MoneroDaemon<Transport>;
-pub fn daemon(p:&Provider)->Result<Daemon>{
+pub fn daemon(p: &Provider) -> Result<Daemon> {
     if p.network != Network::Monero || !p.enabled {
         return Err(Error::Invalid("Monero provider disabled or mismatched"));
     }
@@ -108,8 +115,12 @@ fn rpc(p: &Provider, method: &str, params: Value) -> Result<Value> {
     u.set_path(&format!("{}/json_rpc", u.path().trim_end_matches('/')));
     crate::balances::rpc(&c, &u, method, params)
 }
-fn require_synchronized(info:&Value,regtest:bool)->Result<()> {
-    if !regtest && (info["synchronized"]!=true || info["busy_syncing"]==true || info["target_height"].as_u64().unwrap_or(0)>info["height"].as_u64().unwrap_or(0)) {
+fn require_synchronized(info: &Value, regtest: bool) -> Result<()> {
+    if !regtest
+        && (info["synchronized"] != true
+            || info["busy_syncing"] == true
+            || info["target_height"].as_u64().unwrap_or(0) > info["height"].as_u64().unwrap_or(0))
+    {
         return Err(Error::Invalid("Monero daemon is not fully synchronized; wait for it to finish syncing or choose a synchronized mainnet node"));
     }
     Ok(())
@@ -118,10 +129,21 @@ fn require_synchronized(info:&Value,regtest:bool)->Result<()> {
 mod sync_tests {
     use super::*;
     #[test]
-    fn an_incomplete_local_chain_is_never_a_complete_balance_source(){
-        assert!(require_synchronized(&json!({"synchronized":true,"busy_syncing":false,"height":100,"target_height":0}),false).is_ok());
-        for info in [json!({"synchronized":false,"height":100}),json!({"synchronized":true,"busy_syncing":true,"height":100}),json!({"synchronized":true,"height":100,"target_height":101}),json!({"height":100})]{assert!(require_synchronized(&info,false).is_err());}
-        assert!(require_synchronized(&json!({"height":100}),true).is_ok());
+    fn an_incomplete_local_chain_is_never_a_complete_balance_source() {
+        assert!(require_synchronized(
+            &json!({"synchronized":true,"busy_syncing":false,"height":100,"target_height":0}),
+            false
+        )
+        .is_ok());
+        for info in [
+            json!({"synchronized":false,"height":100}),
+            json!({"synchronized":true,"busy_syncing":true,"height":100}),
+            json!({"synchronized":true,"height":100,"target_height":101}),
+            json!({"height":100}),
+        ] {
+            assert!(require_synchronized(&info, false).is_err());
+        }
+        assert!(require_synchronized(&json!({"height":100}), true).is_ok());
     }
 }
 pub fn probe(p: &Provider) -> Result<Value> {
@@ -138,7 +160,7 @@ pub fn probe(p: &Provider) -> Result<Value> {
     if info["mainnet"] != true && !regtest || info["height"].as_u64().is_none() {
         return Err(Error::Invalid("Monero daemon is not mainnet"));
     }
-    require_synchronized(&info,regtest)?;
+    require_synchronized(&info, regtest)?;
     let version = rpc(p, "hard_fork_info", json!({}))?["version"]
         .as_u64()
         .ok_or(Error::Network)?;
@@ -188,7 +210,9 @@ fn read_protected<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
 }
 fn write_protected(path: &Path, v: &impl Serialize) -> Result<()> {
     let b = Zeroizing::new(serde_json::to_vec(v)?);
-    if b.len() > MAX_WATCH {return Err(Error::Invalid("Monero view state exceeds the protected profile limit; the last saved checkpoint is unchanged"));}
+    if b.len() > MAX_WATCH {
+        return Err(Error::Invalid("Monero view state exceeds the protected profile limit; the last saved checkpoint is unchanged"));
+    }
     let protected = wv_platform::protect_local(&b)?;
     if protected.len() > MAX_WATCH {
         return Err(Error::Invalid("Monero view state exceeds the protected profile limit; the last saved checkpoint is unchanged"));
@@ -227,7 +251,8 @@ pub fn initialize(root: &Path, id: Uuid, r: &SecretRecord, new_address: bool) ->
         outputs: BTreeMap::new(),
         images: BTreeMap::new(),
         subaddresses: vec![],
-        official:None,history:String::new(),
+        official: None,
+        history: String::new(),
     };
     pair(&w)?;
     write_protected(&watch_path(root, id), &w)
@@ -258,21 +283,36 @@ fn unlocked(v: &Watched, o: &WalletOutput, height: u64) -> bool {
         }
 }
 fn spent(p: &Provider, images: &[String]) -> Result<Vec<u64>> {
-    if images.len() > 50000 {return Err(Error::Invalid("Monero key image count exceeds bounds"));}
-    if images.is_empty() { return Ok(vec![]); }
+    if images.len() > 50000 {
+        return Err(Error::Invalid("Monero key image count exceeds bounds"));
+    }
+    if images.is_empty() {
+        return Ok(vec![]);
+    }
     let (c, mut u) = crate::balances::client(p)?;
-    u.set_path(&format!("{}/is_key_image_spent",u.path().trim_end_matches('/')));
+    u.set_path(&format!(
+        "{}/is_key_image_spent",
+        u.path().trim_end_matches('/')
+    ));
     // Match official wallet2's bounded request cadence. Restricted monerod
     // accepts at most 5,000 images, while a valid watch may contain 50,000.
     // One invalid/partial chunk invalidates the complete result; no candidate
     // is treated as unspent merely because its status was not returned.
-    let mut statuses=Vec::with_capacity(images.len());
+    let mut statuses = Vec::with_capacity(images.len());
     for chunk in images.chunks(1000) {
-        let value=crate::balances::response_json(c.post(u.clone())
-            .json(&json!({"key_images":chunk})).send().map_err(|_|Error::Network)?)?;
-        if value["status"]!="OK" {return Err(Error::Network);}
-        let batch:Vec<u64>=serde_json::from_value(value["spent_status"].clone())?;
-        if batch.len()!=chunk.len()||batch.iter().any(|status|*status>2){return Err(Error::Network);}
+        let value = crate::balances::response_json(
+            c.post(u.clone())
+                .json(&json!({"key_images":chunk}))
+                .send()
+                .map_err(|_| Error::Network)?,
+        )?;
+        if value["status"] != "OK" {
+            return Err(Error::Network);
+        }
+        let batch: Vec<u64> = serde_json::from_value(value["spent_status"].clone())?;
+        if batch.len() != chunk.len() || batch.iter().any(|status| *status > 2) {
+            return Err(Error::Network);
+        }
         statuses.extend(batch);
     }
     Ok(statuses)
@@ -280,61 +320,168 @@ fn spent(p: &Provider, images: &[String]) -> Result<Vec<u64>> {
 #[cfg(test)]
 mod spent_tests {
     use super::*;
-    use std::{io::{Read,Write},net::TcpListener};
-    fn server(bad_second:bool)->(Provider,std::thread::JoinHandle<Vec<usize>>) {
-        let listener=TcpListener::bind("127.0.0.1:0").unwrap();let endpoint=format!("http://{}",listener.local_addr().unwrap());
-        let worker=std::thread::spawn(move||{
-            let mut sizes=vec![];
-            for index in 0..if bad_second{2}else{3}{
-                let (mut stream,_)=listener.accept().unwrap();stream.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
-                let mut head=vec![];while !head.ends_with(b"\r\n\r\n"){let mut b=[0];stream.read_exact(&mut b).unwrap();head.push(b[0]);assert!(head.len()<8192);}
-                let header=String::from_utf8(head).unwrap();assert!(header.starts_with("POST /is_key_image_spent "));
-                let size=header.lines().find_map(|line|line.to_ascii_lowercase().strip_prefix("content-length:").map(|v|v.trim().parse::<usize>().unwrap())).unwrap();assert!(size<100000);
-                let mut bytes=vec![0;size];stream.read_exact(&mut bytes).unwrap();let request:Value=serde_json::from_slice(&bytes).unwrap();let images=request["key_images"].as_array().unwrap();assert!(images.len()<=1000);sizes.push(images.len());
-                let statuses:Vec<u64>=images.iter().map(|image|u64::from_str_radix(image.as_str().unwrap(),16).unwrap()%3).collect();
-                let response=if bad_second&&index==1{json!({"status":"OK","spent_status":[0]})}else{json!({"status":"OK","spent_status":statuses})}.to_string();
+    use std::{
+        io::{Read, Write},
+        net::TcpListener,
+    };
+    fn server(bad_second: bool) -> (Provider, std::thread::JoinHandle<Vec<usize>>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let endpoint = format!("http://{}", listener.local_addr().unwrap());
+        let worker = std::thread::spawn(move || {
+            let mut sizes = vec![];
+            for index in 0..if bad_second { 2 } else { 3 } {
+                let (mut stream, _) = listener.accept().unwrap();
+                stream
+                    .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+                    .unwrap();
+                let mut head = vec![];
+                while !head.ends_with(b"\r\n\r\n") {
+                    let mut b = [0];
+                    stream.read_exact(&mut b).unwrap();
+                    head.push(b[0]);
+                    assert!(head.len() < 8192);
+                }
+                let header = String::from_utf8(head).unwrap();
+                assert!(header.starts_with("POST /is_key_image_spent "));
+                let size = header
+                    .lines()
+                    .find_map(|line| {
+                        line.to_ascii_lowercase()
+                            .strip_prefix("content-length:")
+                            .map(|v| v.trim().parse::<usize>().unwrap())
+                    })
+                    .unwrap();
+                assert!(size < 100000);
+                let mut bytes = vec![0; size];
+                stream.read_exact(&mut bytes).unwrap();
+                let request: Value = serde_json::from_slice(&bytes).unwrap();
+                let images = request["key_images"].as_array().unwrap();
+                assert!(images.len() <= 1000);
+                sizes.push(images.len());
+                let statuses: Vec<u64> = images
+                    .iter()
+                    .map(|image| u64::from_str_radix(image.as_str().unwrap(), 16).unwrap() % 3)
+                    .collect();
+                let response = if bad_second && index == 1 {
+                    json!({"status":"OK","spent_status":[0]})
+                } else {
+                    json!({"status":"OK","spent_status":statuses})
+                }
+                .to_string();
                 write!(stream,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",response.len(),response).unwrap();
-            }sizes
+            }
+            sizes
         });
-        (Provider{network:Network::Monero,endpoint,enabled:true,tron_api_key:None},worker)
+        (
+            Provider {
+                network: Network::Monero,
+                endpoint,
+                enabled: true,
+                tron_api_key: None,
+            },
+            worker,
+        )
     }
     #[test]
-    fn large_watch_uses_bounded_spent_queries_without_losing_order(){
-        let images=(0..2501).map(|i|format!("{i:064x}")).collect::<Vec<_>>();let (provider,worker)=server(false);
-        let statuses=spent(&provider,&images).unwrap();assert_eq!(worker.join().unwrap(),[1000,1000,501]);assert_eq!(statuses,(0..2501).map(|i|i%3).collect::<Vec<_>>());
+    fn large_watch_uses_bounded_spent_queries_without_losing_order() {
+        let images = (0..2501).map(|i| format!("{i:064x}")).collect::<Vec<_>>();
+        let (provider, worker) = server(false);
+        let statuses = spent(&provider, &images).unwrap();
+        assert_eq!(worker.join().unwrap(), [1000, 1000, 501]);
+        assert_eq!(statuses, (0..2501).map(|i| i % 3).collect::<Vec<_>>());
     }
     #[test]
-    fn malformed_spent_chunk_never_becomes_a_partial_unspent_result(){
-        let images=(0..2501).map(|i|format!("{i:064x}")).collect::<Vec<_>>();let (provider,worker)=server(true);
-        assert!(spent(&provider,&images).is_err());assert_eq!(worker.join().unwrap(),[1000,1000]);
+    fn malformed_spent_chunk_never_becomes_a_partial_unspent_result() {
+        let images = (0..2501).map(|i| format!("{i:064x}")).collect::<Vec<_>>();
+        let (provider, worker) = server(true);
+        assert!(spent(&provider, &images).is_err());
+        assert_eq!(worker.join().unwrap(), [1000, 1000]);
     }
 }
 
-pub fn scan(root: &Path, id: Uuid, r: &PublicRecord, p: &Provider) -> Result<Value> {scan_with_progress(root,id,r,p,&mut |_|{})}
-pub fn history(root:&Path,id:Uuid,r:&PublicRecord,cursor:Option<&str>)->Result<Value>{
-    let w=read_watch(root,id,r)?;
-    let payments:Vec<Value>=serde_json::from_str(if w.history.is_empty(){"[]"}else{&w.history})?;
+pub fn scan(root: &Path, id: Uuid, r: &PublicRecord, p: &Provider) -> Result<Value> {
+    scan_with_progress(root, id, r, p, &mut |_| {})
+}
+pub fn history(root: &Path, id: Uuid, r: &PublicRecord, cursor: Option<&str>) -> Result<Value> {
+    let w = read_watch(root, id, r)?;
+    let payments: Vec<Value> = serde_json::from_str(if w.history.is_empty() {
+        "[]"
+    } else {
+        &w.history
+    })?;
     // wallet2 reports payments to distinct subaddresses separately. Show the
     // transaction's complete received amount, not whichever payment came first.
-    let mut grouped=std::collections::BTreeMap::<(String,String),Value>::new();
+    let mut grouped = std::collections::BTreeMap::<(String, String), Value>::new();
     for payment in payments {
-        let key=(payment["txid"].as_str().ok_or(Error::Network)?.to_string(),payment["direction"].as_str().ok_or(Error::Network)?.to_string());
-        if let Some(previous)=grouped.get_mut(&key) {
-            if previous["raw"]=="unknown"||payment["raw"]=="unknown" {previous["raw"]=json!("unknown");}
-            else {let raw=|p:&Value|p["raw"].as_str().ok_or(Error::Network)?.parse::<u128>().map_err(|_|Error::Network);previous["raw"]=json!(raw(previous)?.checked_add(raw(&payment)?).ok_or(Error::Network)?.to_string());}
-        } else {grouped.insert(key,payment);}
+        let key = (
+            payment["txid"].as_str().ok_or(Error::Network)?.to_string(),
+            payment["direction"]
+                .as_str()
+                .ok_or(Error::Network)?
+                .to_string(),
+        );
+        if let Some(previous) = grouped.get_mut(&key) {
+            if previous["raw"] == "unknown" || payment["raw"] == "unknown" {
+                previous["raw"] = json!("unknown");
+            } else {
+                let raw = |p: &Value| {
+                    p["raw"]
+                        .as_str()
+                        .ok_or(Error::Network)?
+                        .parse::<u128>()
+                        .map_err(|_| Error::Network)
+                };
+                previous["raw"] = json!(raw(previous)?
+                    .checked_add(raw(&payment)?)
+                    .ok_or(Error::Network)?
+                    .to_string());
+            }
+        } else {
+            grouped.insert(key, payment);
+        }
     }
-    let mut all:Vec<Value>=grouped.into_values().collect();
-    all.sort_by_key(|v|std::cmp::Reverse(v["time"].as_u64().unwrap_or(0)));
-    let offset=cursor.unwrap_or("0").parse::<usize>().map_err(|_|Error::Invalid("invalid Monero history cursor"))?;
-    if offset>all.len(){return Err(Error::Invalid("invalid Monero history cursor"));}
-    let entries:Result<Vec<Value>>=all.iter().skip(offset).take(25).map(|v|{
-        let mut item=v.clone();item["amount"]=json!(if v["raw"]=="unknown" {"—".to_string()}else{crate::balances::format_units(v["raw"].as_str().ok_or(Error::Network)?,12)?});
-        item["symbol"]=json!("XMR");item["confirmations"]=json!(v["height"].as_u64().filter(|h|*h>0).map(|h|w.next_height.saturating_sub(h)).unwrap_or(0));Ok(item)
-    }).collect();
-    Ok(json!({"entries":entries?,"next":if offset+25<all.len(){Some((offset+25).to_string())}else{None},"scope":"Official local wallet2 history through saved scan height. Incoming requires view initialization; outgoing recognition requires verified key images and scan refresh.","scan_height":w.next_height}))
+    let mut all: Vec<Value> = grouped.into_values().collect();
+    all.sort_by_key(|v| std::cmp::Reverse(v["time"].as_u64().unwrap_or(0)));
+    let offset = cursor
+        .unwrap_or("0")
+        .parse::<usize>()
+        .map_err(|_| Error::Invalid("invalid Monero history cursor"))?;
+    if offset > all.len() {
+        return Err(Error::Invalid("invalid Monero history cursor"));
+    }
+    let entries: Result<Vec<Value>> = all
+        .iter()
+        .skip(offset)
+        .take(25)
+        .map(|v| {
+            let mut item = v.clone();
+            item["amount"] = json!(if v["raw"] == "unknown" {
+                "—".to_string()
+            } else {
+                crate::balances::format_units(v["raw"].as_str().ok_or(Error::Network)?, 12)?
+            });
+            item["symbol"] = json!("XMR");
+            item["confirmations"] = json!(v["height"]
+                .as_u64()
+                .filter(|h| *h > 0)
+                .map(|h| w.next_height.saturating_sub(h))
+                .unwrap_or(0));
+            Ok(item)
+        })
+        .collect();
+    Ok(
+        json!({"entries":entries?,"next":if offset+25<all.len(){Some((offset+25).to_string())}else{None},"scope":"Official local wallet2 history through saved scan height. Incoming requires view initialization; outgoing recognition requires verified key images and scan refresh.","scan_height":w.next_height}),
+    )
 }
-pub fn scan_with_progress(root:&Path,id:Uuid,r:&PublicRecord,p:&Provider,event:&mut impl FnMut(Value))->Result<Value>{official::scan(root,id,r,p,event)}
+pub fn scan_with_progress(
+    root: &Path,
+    id: Uuid,
+    r: &PublicRecord,
+    p: &Provider,
+    event: &mut impl FnMut(Value),
+) -> Result<Value> {
+    official::scan(root, id, r, p, event)
+}
 /// Prepared view-only state. Load before financial decryption and save after cleanup.
 pub struct ImageWork {
     watch: Watch,
@@ -365,7 +512,8 @@ impl ImageWork {
             outputs: BTreeMap::new(),
             images: BTreeMap::new(),
             subaddresses: vec![],
-        official:None,history:String::new(),
+            official: None,
+            history: String::new(),
         };
         pair(&watch)?;
         Ok(Self {
@@ -460,11 +608,20 @@ pub fn prepare(
     to: String,
     amount: &str,
 ) -> Result<Plan> {
-    prepare_selected(root,id,r,p,to,amount,None)
+    prepare_selected(root, id, r, p, to, amount, None)
 }
-fn prepare_selected(root:&Path,id:Uuid,r:&PublicRecord,p:&Provider,to:String,amount:&str,selected:Option<&[String]>)->Result<Plan>{
+fn prepare_selected(
+    root: &Path,
+    id: Uuid,
+    r: &PublicRecord,
+    p: &Provider,
+    to: String,
+    amount: &str,
+    selected: Option<&[String]>,
+) -> Result<Plan> {
     let result = scan(root, id, r, p)?;
-    if result["scan_complete"] != true || (selected.is_none() && result["balance_complete"] != true) {
+    if result["scan_complete"] != true || (selected.is_none() && result["balance_complete"] != true)
+    {
         return Err(Error::Invalid(
             "finish Monero scan and authenticate missing key images before sending",
         ));
@@ -474,13 +631,14 @@ fn prepare_selected(root:&Path,id:Uuid,r:&PublicRecord,p:&Provider,to:String,amo
         .map_err(fail)?;
     let w = read_watch(root, id, r)?;
     let d = daemon(p)?;
-    let height = futures::executor::block_on(d.latest_block_number()).map_err(|_|Error::Invalid("Monero daemon could not provide a current height"))?;
-    let fee_rate =
-        futures::executor::block_on(d.fee_rate(FeePriority::Normal, 10_000_000)).map_err(|_|Error::Invalid("Monero daemon could not provide a current fee quote"))?;
+    let height = futures::executor::block_on(d.latest_block_number())
+        .map_err(|_| Error::Invalid("Monero daemon could not provide a current height"))?;
+    let fee_rate = futures::executor::block_on(d.fee_rate(FeePriority::Normal, 10_000_000))
+        .map_err(|_| Error::Invalid("Monero daemon could not provide a current fee quote"))?;
     let candidates: Vec<_> = w
         .outputs
         .iter()
-        .filter(|(k,_)|selected.is_none_or(|ids|ids.contains(k)))
+        .filter(|(k, _)| selected.is_none_or(|ids| ids.contains(k)))
         .map(|(k, v)| Ok((k, v, w.images.get(k).ok_or(Error::Authentication)?.clone())))
         .collect::<Result<Vec<_>>>()?;
     let statuses = spent(
@@ -496,8 +654,12 @@ fn prepare_selected(root:&Path,id:Uuid,r:&PublicRecord,p:&Provider,to:String,amo
     let target = address(&to)?;
     let outgoing = random_key();
     for ((output_id, v, _), status) in candidates.into_iter().zip(statuses) {
-        if status != 0 { continue; }
-        if v.legacy {return Err(Error::Invalid("This balance includes pre-RingCT outputs; the current payment signer supports RingCT outputs only"));}
+        if status != 0 {
+            continue;
+        }
+        if v.legacy {
+            return Err(Error::Invalid("This balance includes pre-RingCT outputs; the current payment signer supports RingCT outputs only"));
+        }
         let o = output(&v.serialized)?;
         if !unlocked(v, &o, height as u64 + 1) {
             continue;
@@ -592,12 +754,22 @@ impl Signing {
         payment_time(plan)?;
         let p: Prepared = read_protected(&prepared_path(root, plan.id))?;
         let w = read_watch(root, id, r)?;
-        Self::from_prepared(id,r,plan,&p,&w)
+        Self::from_prepared(id, r, plan, &p, &w)
     }
-    fn from_prepared(id:Uuid,r:&PublicRecord,plan:&Plan,p:&Prepared,w:&Watch)->Result<Self>{
+    fn from_prepared(
+        id: Uuid,
+        r: &PublicRecord,
+        plan: &Plan,
+        p: &Prepared,
+        w: &Watch,
+    ) -> Result<Self> {
         plan.validate(r)?;
-        let time=payment_time(plan)?;
-        if plan.expires_unix>time.saturating_add(900) {return Err(Error::Invalid("Monero payment expiry is outside the allowed 15-minute window; prepare again"));}
+        let time = payment_time(plan)?;
+        if plan.expires_unix > time.saturating_add(900) {
+            return Err(Error::Invalid(
+                "Monero payment expiry is outside the allowed 15-minute window; prepare again",
+            ));
+        }
         if p.plan != *plan
             || p.vault_id != id.to_string()
             || p.inputs.len() != p.input_ids.len()
@@ -620,8 +792,13 @@ impl Signing {
                 || input.commitment().amount != owned.commitment().amount
                 || input.commitment().mask != owned.commitment().mask
                 || input.decoys().ring().len() != 16
-                || input.decoys().positions().get(usize::from(input.decoys().signer_index())) != Some(&owned.index_on_blockchain())
-                || input.decoys().signer_ring_members() != [owned.key(),owned.commitment().commit()]
+                || input
+                    .decoys()
+                    .positions()
+                    .get(usize::from(input.decoys().signer_index()))
+                    != Some(&owned.index_on_blockchain())
+                || input.decoys().signer_ring_members()
+                    != [owned.key(), owned.commitment().commit()]
                 || rings.contains_key(&image)
             {
                 return Err(Error::Authentication);
@@ -712,7 +889,7 @@ impl Signing {
         let mut bytes = b.as_slice();
         let tx = Transaction::read(&mut bytes).map_err(fail)?;
         if !bytes.is_empty()
-            || tx.serialize()!=b
+            || tx.serialize() != b
             || hex::encode(tx.hash()) != s.txid
             || !self
                 .expected
@@ -806,7 +983,7 @@ pub fn validate_before_sign(
     // merely through a context loaded before the latest scan. Unrelated outputs
     // may still need images; this exact payment's image set is mandatory below.
     let s = Signing::load(root, id, r, plan)?;
-    cross_pc::validate_signing_live(&s,p)?;
+    cross_pc::validate_signing_live(&s, p)?;
     if spent(p, &s.rings.keys().cloned().collect::<Vec<_>>())?
         .iter()
         .any(|s| *s != 0)
@@ -832,14 +1009,18 @@ pub fn broadcast(
     // original bytes. Never rebuild or re-sign a stale transaction here.
     let signing = validate_before_sign(root, id, r, p, transfer)?;
     let tx = signing.verify(s)?;
-    validate_current_fee(p,&tx,transfer.fee_atomic)?;
+    validate_current_fee(p, &tx, transfer.fee_atomic)?;
     futures::executor::block_on(daemon(p)?.publish_transaction(&tx)).map_err(fail)?;
     Ok(json!({"txid":s.txid,"state":"submitted","confirmed":false}))
 }
-fn require_fee_quote(rate:FeeRate,weight:usize,approved:u64)->Result<()> {
-    if rate.calculate_fee_from_weight(u64::try_from(weight).map_err(fail)?)>u128::from(approved){return Err(Error::Invalid("The current Monero fee quote exceeds the approved fee; prepare and authorize a new payment without changing the old signed bytes"));}Ok(())
+fn require_fee_quote(rate: FeeRate, weight: usize, approved: u64) -> Result<()> {
+    if rate.calculate_fee_from_weight(u64::try_from(weight).map_err(fail)?) > u128::from(approved) {
+        return Err(Error::Invalid("The current Monero fee quote exceeds the approved fee; prepare and authorize a new payment without changing the old signed bytes"));
+    }
+    Ok(())
 }
-fn validate_current_fee(p:&Provider,tx:&Transaction,approved:u64)->Result<()> {
-    let rate=futures::executor::block_on(daemon(p)?.fee_rate(FeePriority::Normal,10_000_000)).map_err(fail)?;
-    require_fee_quote(rate,tx.weight(),approved)
+fn validate_current_fee(p: &Provider, tx: &Transaction, approved: u64) -> Result<()> {
+    let rate = futures::executor::block_on(daemon(p)?.fee_rate(FeePriority::Normal, 10_000_000))
+        .map_err(fail)?;
+    require_fee_quote(rate, tx.weight(), approved)
 }

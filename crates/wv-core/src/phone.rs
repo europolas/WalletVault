@@ -8,7 +8,7 @@ use uuid::Uuid;
 #[derive(Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PhoneStore {
-    #[serde(default,skip_serializing_if="Option::is_none")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reset_pending: Option<Value>,
     #[serde(default)]
     pub identity_private: String,

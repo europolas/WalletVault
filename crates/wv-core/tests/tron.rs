@@ -151,47 +151,109 @@ fn narrow_tron_signer_rejects_any_payload_mutation_and_expired_transactions() {
 }
 #[test]
 fn offline_tron_package_preserves_bytes_and_checks_sender_signature_and_expiry() {
-    use wv_core::offline_transfer::{Package,Payment};
-    for token in [false,true] {
-        let secret=record(token);let public=PublicRecord::from(&secret);
-        let p=TransferPlan::Tron{transfer:plan(&secret)};
-        let unsigned=Package::unsigned(p.clone());
-        let read:Package=serde_json::from_slice(&serde_json::to_vec(&unsigned).unwrap()).unwrap();
-        assert_eq!(read.inspect(&public).unwrap()["summary"]["symbol"],public.asset.symbol);
-        let signature=sign(&p,&secret).unwrap();
-        let signed=Package{payment:Payment::Signed{signed:signature.clone()},..unsigned.clone()};
-        assert_eq!(signed.inspect(&public).unwrap()["signed"]["raw"],signature.raw);
-        let mut changed=signature.clone();changed.raw.push_str("00");
-        assert!(Package{payment:Payment::Signed{signed:changed},..unsigned.clone()}.inspect(&public).is_err());
-        let mut foreign=public.clone();foreign.address=plan(&secret).to;assert!(read.inspect(&foreign).is_err());
-        let mut expired=plan(&secret);expired.timestamp=now()-700_000;expired.expiration=expired.timestamp+600_000;
-        assert!(Package::unsigned(TransferPlan::Tron{transfer:expired}).inspect(&public).is_err());
+    use wv_core::offline_transfer::{Package, Payment};
+    for token in [false, true] {
+        let secret = record(token);
+        let public = PublicRecord::from(&secret);
+        let p = TransferPlan::Tron {
+            transfer: plan(&secret),
+        };
+        let unsigned = Package::unsigned(p.clone());
+        let read: Package =
+            serde_json::from_slice(&serde_json::to_vec(&unsigned).unwrap()).unwrap();
+        assert_eq!(
+            read.inspect(&public).unwrap()["summary"]["symbol"],
+            public.asset.symbol
+        );
+        let signature = sign(&p, &secret).unwrap();
+        let signed = Package {
+            payment: Payment::Signed {
+                signed: signature.clone(),
+            },
+            ..unsigned.clone()
+        };
+        assert_eq!(
+            signed.inspect(&public).unwrap()["signed"]["raw"],
+            signature.raw
+        );
+        let mut changed = signature.clone();
+        changed.raw.push_str("00");
+        assert!(Package {
+            payment: Payment::Signed { signed: changed },
+            ..unsigned.clone()
+        }
+        .inspect(&public)
+        .is_err());
+        let mut foreign = public.clone();
+        foreign.address = plan(&secret).to;
+        assert!(read.inspect(&foreign).is_err());
+        let mut expired = plan(&secret);
+        expired.timestamp = now() - 700_000;
+        expired.expiration = expired.timestamp + 600_000;
+        assert!(Package::unsigned(TransferPlan::Tron { transfer: expired })
+            .inspect(&public)
+            .is_err());
     }
 }
 #[test]
 fn tron_current_validation_checks_tapos_permission_and_fee_increase() {
     for case in 0..4 {
-        let secret=record(false);let public=PublicRecord::from(&secret);let p=plan(&secret);
-        let height=90_000_001u64;let candidate=(height&!0xffff)|0x1234;
-        let id=format!("{candidate:016x}{}{}",if case==1 {"aabbccddeeff0099"}else {"1122334455667788"},"00".repeat(16));
-        let mut exchanges=vec![
-            ("/wallet/getblock",json!({"detail":false}),json!({"block_header":{"raw_data":{"number":height}}})),
-            ("/wallet/getblock",json!({"id_or_num":candidate.to_string(),"detail":false}),json!({"blockID":id})),
+        let secret = record(false);
+        let public = PublicRecord::from(&secret);
+        let p = plan(&secret);
+        let height = 90_000_001u64;
+        let candidate = (height & !0xffff) | 0x1234;
+        let id = format!(
+            "{candidate:016x}{}{}",
+            if case == 1 {
+                "aabbccddeeff0099"
+            } else {
+                "1122334455667788"
+            },
+            "00".repeat(16)
+        );
+        let mut exchanges = vec![
+            (
+                "/wallet/getblock",
+                json!({"detail":false}),
+                json!({"block_header":{"raw_data":{"number":height}}}),
+            ),
+            (
+                "/wallet/getblock",
+                json!({"id_or_num":candidate.to_string(),"detail":false}),
+                json!({"blockID":id}),
+            ),
         ];
-        if case!=1 {
-            let account=if case==2 {
+        if case != 1 {
+            let account = if case == 2 {
                 json!({"address":secret.address,"balance":10_000_000_000u64,"owner_permission":{"threshold":2,"keys":[{"address":secret.address,"weight":1}]}})
-            }else{json!({"address":secret.address,"balance":10_000_000_000u64})};
+            } else {
+                json!({"address":secret.address,"balance":10_000_000_000u64})
+            };
             exchanges.extend([
                 ("/walletsolidity/getblock",json!({"detail":false}),json!({"blockID":"00000000055d4a81112233445566778800000000000000000000000000000000","block_header":{"raw_data":{"number":height,"timestamp":now()-30_000}}})),
                 ("/wallet/getchainparameters",json!({}),json!({"chainParameter":[{"key":"getTransactionFee","value":if case==3{10_000}else{1000}}]})),
                 ("/wallet/getaccount",json!({"address":secret.address,"visible":true}),account),
             ]);
-            if case!=2 {exchanges.push(("/wallet/getaccount",json!({"address":p.to,"visible":true}),json!({"address":p.to})));}
+            if case != 2 {
+                exchanges.push((
+                    "/wallet/getaccount",
+                    json!({"address":p.to,"visible":true}),
+                    json!({"address":p.to}),
+                ));
+            }
         }
-        let(url,worker)=mock(exchanges);let original=p.clone();
-        assert_eq!(wv_core::tron_transfer::validate_current(&p,&public,&provider(url)).is_ok(),case==0);
-        assert_eq!(p,original,"freshness checking must not alter approved bytes");worker.join().unwrap();
+        let (url, worker) = mock(exchanges);
+        let original = p.clone();
+        assert_eq!(
+            wv_core::tron_transfer::validate_current(&p, &public, &provider(url)).is_ok(),
+            case == 0
+        );
+        assert_eq!(
+            p, original,
+            "freshness checking must not alter approved bytes"
+        );
+        worker.join().unwrap();
     }
 }
 #[test]
@@ -382,16 +444,42 @@ fn native_max_uses_small_headers_and_reserves_bandwidth_for_the_larger_amount() 
     let target = plan(&secret).to;
     let prepare_amount = |amount: &str| {
         let (url, worker) = mock(vec![
-            ("/wallet/getblock", json!({"id_or_num":"0","detail":false}), json!({"blockID":GENESIS})),
-            ("/wallet/getblock", json!({"detail":false}), json!({"block_header":{"raw_data":{"number":90000001}}})),
-            ("/walletsolidity/getblock", json!({"detail":false}), json!({"blockID":"00000000055d4a81112233445566778800000000000000000000000000000000","block_header":{"raw_data":{"number":90000001,"timestamp":now()-30000}}})),
-            ("/wallet/getchainparameters", json!({}), json!({"chainParameter":[{"key":"getTransactionFee","value":1000}]})),
-            ("/wallet/getaccount", json!({"address":secret.address,"visible":true}), json!({"address":secret.address,"balance":5_000_008})),
-            ("/wallet/getaccount", json!({"address":target,"visible":true}), json!({"address":target})),
+            (
+                "/wallet/getblock",
+                json!({"id_or_num":"0","detail":false}),
+                json!({"blockID":GENESIS}),
+            ),
+            (
+                "/wallet/getblock",
+                json!({"detail":false}),
+                json!({"block_header":{"raw_data":{"number":90000001}}}),
+            ),
+            (
+                "/walletsolidity/getblock",
+                json!({"detail":false}),
+                json!({"blockID":"00000000055d4a81112233445566778800000000000000000000000000000000","block_header":{"raw_data":{"number":90000001,"timestamp":now()-30000}}}),
+            ),
+            (
+                "/wallet/getchainparameters",
+                json!({}),
+                json!({"chainParameter":[{"key":"getTransactionFee","value":1000}]}),
+            ),
+            (
+                "/wallet/getaccount",
+                json!({"address":secret.address,"visible":true}),
+                json!({"address":secret.address,"balance":5_000_008}),
+            ),
+            (
+                "/wallet/getaccount",
+                json!({"address":target,"visible":true}),
+                json!({"address":target}),
+            ),
         ]);
         let plan = prepare(&public, &provider(url), target.clone(), amount).unwrap();
         worker.join().unwrap();
-        let TransferPlan::Tron { transfer } = plan else { panic!("Expected a TRX plan") };
+        let TransferPlan::Tron { transfer } = plan else {
+            panic!("Expected a TRX plan")
+        };
         transfer
     };
     let quote = prepare_amount("1");

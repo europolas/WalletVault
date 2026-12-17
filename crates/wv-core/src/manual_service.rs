@@ -1,4 +1,6 @@
 //! One-operation desktop orchestration. No financial plaintext survives a QR/UI wait.
+#[cfg(feature = "tpm-short")]
+use crate::pc_only::{ApprovalRequest, ProtectionChange};
 use crate::{
     crypto::*,
     format::*,
@@ -15,8 +17,8 @@ use std::{
 };
 use uuid::Uuid;
 use zeroize::{Zeroize, Zeroizing};
-#[cfg(feature="monero-pc")]
-#[path="monero_cross_pc/manual.rs"]
+#[cfg(feature = "monero-pc")]
+#[path = "monero_cross_pc/manual.rs"]
 mod monero_cross_pc;
 
 #[derive(Deserialize, Zeroize, zeroize::ZeroizeOnDrop)]
@@ -72,18 +74,26 @@ impl ApprovalSession {
     fn start(root: &Path, request: &Approval) -> Result<Self> {
         Self::start_with_display(root, request, None)
     }
-    fn start_with_display(root: &Path, request: &Approval, display: Option<&crate::organization::Entry>) -> Result<Self> {
+    fn start_with_display(
+        root: &Path,
+        request: &Approval,
+        display: Option<&crate::organization::Entry>,
+    ) -> Result<Self> {
         #[cfg(not(feature = "tpm-short"))]
         let _ = display;
         #[cfg(feature = "tpm-short")]
         if let Approval::Unlock { file, approval } = request {
             if file.header.version == crate::tpm_short::FILE_VERSION {
                 let namespace = file.header.credential_id.ok_or(Error::Authentication)?;
-                let file = crate::tpm_short::LabRecord::from_vault(file).map_err(|_| Error::Invalid("Stored wallet record failed integrity validation"))?;
+                let file = crate::tpm_short::LabRecord::from_vault(file).map_err(|_| {
+                    Error::Invalid("Stored wallet record failed integrity validation")
+                })?;
                 file.check_phone_binding(root)?;
                 if matches!(approval, Intent::Verify) {
                     if crate::master::Credential::read(root)?.id != namespace {
-                        return Err(Error::Invalid("Wallet record credential does not match this profile"));
+                        return Err(Error::Invalid(
+                            "Wallet record credential does not match this profile",
+                        ));
                     }
                     file.check_native_binding(namespace)?;
                 }
@@ -96,7 +106,11 @@ impl ApprovalSession {
                     Intent::ImportKey => crate::tpm_short::Action::Import,
                     Intent::ExportPrivateKey => crate::tpm_short::Action::ExportPrivateKey,
                     Intent::MoneroView => crate::tpm_short::Action::MoneroView,
-                    Intent::MoneroExchangeImages {exchange}=>crate::tpm_short::Action::MoneroExchangeImages {exchange:exchange.clone()},
+                    Intent::MoneroExchangeImages { exchange } => {
+                        crate::tpm_short::Action::MoneroExchangeImages {
+                            exchange: exchange.clone(),
+                        }
+                    }
                     Intent::ChangeVaultPassword => crate::tpm_short::Action::ChangePassword,
                     _ => return Err(Error::Invalid("Unsupported TPM record action")),
                 };
@@ -148,7 +162,9 @@ impl ApprovalSession {
             }
             #[cfg(feature = "tpm-short")]
             Self::Tpm { .. } => crate::tpm_short::compact::validate_response_code(response)
-                .map_err(|_| Error::Invalid("TPM approval response must contain 12 Base32 characters"))?,
+                .map_err(|_| {
+                    Error::Invalid("TPM approval response must contain 12 Base32 characters")
+                })?,
         }
         Ok(())
     }
@@ -177,7 +193,8 @@ fn open_approved(
 ) -> Result<Zeroizing<Vec<u8>>> {
     #[cfg(feature = "tpm-short")]
     if file.header.version == crate::tpm_short::FILE_VERSION {
-        return crate::tpm_short::LabRecord::from_vault(file)?.open_after_native_approval(factor, _master);
+        return crate::tpm_short::LabRecord::from_vault(file)?
+            .open_after_native_approval(factor, _master);
     }
     #[cfg(feature = "tpm-short")]
     if file.header.version == crate::pc_only::FILE_VERSION {
@@ -198,10 +215,13 @@ fn upgrade_legacy_tpm(
     #[cfg(feature = "tpm-short")]
     if _file.header.version == crate::tpm_short::FILE_VERSION {
         let old = crate::tpm_short::LabRecord::from_vault(_file).ok()?;
-        if !old.legacy_native_seal().ok()? { return None; }
+        if !old.legacy_native_seal().ok()? {
+            return None;
+        }
         let migrate = || -> Result<()> {
             let (_, channel) = manual_channel::pairing_data(_root, false)?;
-            let mut gate = crate::tpm_native::NativeGate::bundled(_master.id)?.with_master(_master)?;
+            let mut gate =
+                crate::tpm_native::NativeGate::bundled(_master.id)?.with_master(_master)?;
             let store = Store::read_only(_root);
             old.reseal_native(&mut gate, _inner, &channel, |replacement, auth, gate| {
                 remaining(_deadline)?;
@@ -218,10 +238,15 @@ fn upgrade_legacy_tpm(
 }
 
 fn read_master(
-    root: &Path, file: &VaultFile, deadline: Instant,
-    event: &mut impl FnMut(Value), read: &mut impl FnMut(Duration) -> Result<Zeroizing<String>>,
+    root: &Path,
+    file: &VaultFile,
+    deadline: Instant,
+    event: &mut impl FnMut(Value),
+    read: &mut impl FnMut(Duration) -> Result<Zeroizing<String>>,
 ) -> Result<crate::master::Master> {
-    event(json!({"event":"secret_required","field":"password","remaining_ms":remaining(deadline)?.as_millis()}));
+    event(
+        json!({"event":"secret_required","field":"password","remaining_ms":remaining(deadline)?.as_millis()}),
+    );
     let pass: Password = serde_json::from_str(&read(remaining(deadline)?)?)?;
     crate::master::Master::for_file(root, &pass.password, file)
 }
@@ -230,15 +255,13 @@ fn read_master(
 fn standard_approval(
     root: &Path,
     file: &VaultFile,
-    purpose: &str,
-    summary: Value,
-    bound: &[u8],
+    request: ApprovalRequest<'_>,
     deadline: Instant,
     event: &mut impl FnMut(Value),
     read: &mut impl FnMut(Duration) -> Result<Zeroizing<String>>,
 ) -> Result<crate::pc_only::Approval> {
     let master = read_master(root, file, deadline, event, read)?;
-    crate::pc_only::authorize(root, master, purpose, summary, bound, event, read, deadline)
+    crate::pc_only::authorize(root, master, request, event, read, deadline)
 }
 
 fn open_for_operation(
@@ -252,11 +275,27 @@ fn open_for_operation(
     #[cfg(feature = "tpm-short")]
     if file.header.version == crate::pc_only::FILE_VERSION {
         let deadline = Instant::now() + Duration::from_secs(600);
-        let factor = standard_approval(root, file, purpose, json!({"record":file.header.metadata.records[0]}),
-            &serde_json::to_vec(&file.header)?, deadline, event, read)?;
+        let factor = standard_approval(
+            root,
+            file,
+            ApprovalRequest {
+                operation: purpose,
+                summary: json!({"record":file.header.metadata.records[0]}),
+                bound: &serde_json::to_vec(&file.header)?,
+            },
+            deadline,
+            event,
+            read,
+        )?;
         return Ok((factor.master, factor.key, deadline));
     }
-    let session = ApprovalSession::start(root, &Approval::Unlock { file: file.clone(), approval: intent })?;
+    let session = ApprovalSession::start(
+        root,
+        &Approval::Unlock {
+            file: file.clone(),
+            approval: intent,
+        },
+    )?;
     let deadline = session.deadline();
     event(approval_event(&session, purpose)?);
     let response = get_reply(read, deadline)?;
@@ -291,7 +330,9 @@ pub(crate) fn read_tpm_recovery_reply(
 ) -> Result<Zeroizing<String>> {
     let deadline = Instant::now() + session.remaining()?;
     let transport = crate::usb_return::Session::new(&serde_json::to_string(&session.packet)?)?;
-    event(json!({"event":"manual_required","purpose":purpose,"file_comparison_required":true,"frames":[],"desktop_public":session.packet.desktop_public,"response_transport":"encrypted_usb_file","request_file":transport.request().text()?,"request_hash":transport.request().hash()?,"remaining_ms":remaining(deadline)?.as_millis(),"response_expected":true}));
+    event(
+        json!({"event":"manual_required","purpose":purpose,"file_comparison_required":true,"frames":[],"desktop_public":session.packet.desktop_public,"response_transport":"encrypted_usb_file","request_file":transport.request().text()?,"request_hash":transport.request().hash()?,"remaining_ms":remaining(deadline)?.as_millis(),"response_expected":true}),
+    );
     #[derive(Deserialize, Zeroize, zeroize::ZeroizeOnDrop)]
     #[serde(deny_unknown_fields)]
     struct RestoreFileReply {
@@ -300,28 +341,51 @@ pub(crate) fn read_tpm_recovery_reply(
     }
     let incoming: RestoreFileReply = serde_json::from_str(&read(remaining(deadline)?)?)?;
     if !incoming.file_compared {
-        return Err(Error::Invalid("Compare the recovery response file code on both devices"));
+        return Err(Error::Invalid(
+            "Compare the recovery response file code on both devices",
+        ));
     }
     transport.open(&incoming.response)
 }
 
 #[cfg(feature = "tpm-short")]
 fn verify_batch_standard(
-    root: &Path, event: &mut impl FnMut(Value), read: &mut impl FnMut(Duration) -> Result<Zeroizing<String>>,
+    root: &Path,
+    event: &mut impl FnMut(Value),
+    read: &mut impl FnMut(Duration) -> Result<Zeroizing<String>>,
 ) -> Result<Value> {
     let files = Store::new(root)?.list()?;
-    let selected: Vec<_> = files.iter().filter(|file| file.header.version == crate::pc_only::FILE_VERSION).collect();
-    let first = selected.first().ok_or(Error::Invalid("This profile has no Standard wallet records"))?;
+    let selected: Vec<_> = files
+        .iter()
+        .filter(|file| file.header.version == crate::pc_only::FILE_VERSION)
+        .collect();
+    let first = selected.first().ok_or(Error::Invalid(
+        "This profile has no Standard wallet records",
+    ))?;
     let deadline = Instant::now() + Duration::from_secs(600);
-    let factor = standard_approval(root, first, "verify_batch", json!({"count":selected.len()}),
-        &serde_json::to_vec(&selected)?, deadline, event, read)?;
+    let factor = standard_approval(
+        root,
+        first,
+        ApprovalRequest {
+            operation: "verify_batch",
+            summary: json!({"count":selected.len()}),
+            bound: &serde_json::to_vec(&selected)?,
+        },
+        deadline,
+        event,
+        read,
+    )?;
     let mut verified = Vec::new();
     for file in selected {
         let inner = crate::pc_only::open_record(file, &factor.key)?;
-        with_inner_records_until(file, &inner, factor.master.token(), Some(deadline), |_| Ok(()))?;
+        with_inner_records_until(file, &inner, factor.master.token(), Some(deadline), |_| {
+            Ok(())
+        })?;
         verified.push(file.header.vault_id);
     }
-    Ok(json!({"verified":verified,"total":files.len(),"eligible":verified.len(),"incomplete":verified.len()!=files.len()}))
+    Ok(
+        json!({"verified":verified,"total":files.len(),"eligible":verified.len(),"incomplete":verified.len()!=files.len()}),
+    )
 }
 
 #[cfg(feature = "tpm-short")]
@@ -334,7 +398,8 @@ fn verify_batch_usb(
     let credential = crate::master::Credential::read(root)?.id;
     let mut files = Store::new(root)?.list()?;
     let total = files.len();
-    files.retain(|f| f.header.version == FILE_VERSION && f.header.credential_id == Some(credential));
+    files
+        .retain(|f| f.header.version == FILE_VERSION && f.header.credential_id == Some(credential));
     if !(1..=verify_batch::MAX_MEMBERS).contains(&files.len()) {
         return Err(Error::Invalid("Batch verification supports up to 32 native TPM records. Use individual verification for other records."));
     }
@@ -345,24 +410,44 @@ fn verify_batch_usb(
     let mut batch_header = None;
     for file in &files {
         let display = crate::organization::effective(file, &organization);
-        let session = ApprovalSession::start_with_display(root, &Approval::Unlock {
-            file: file.clone(),
-            approval: Intent::Verify,
-        }, Some(&display))?;
-        let ApprovalSession::Tpm { session: compact, .. } = &session else {
+        let session = ApprovalSession::start_with_display(
+            root,
+            &Approval::Unlock {
+                file: file.clone(),
+                approval: Intent::Verify,
+            },
+            Some(&display),
+        )?;
+        let ApprovalSession::Tpm {
+            session: compact, ..
+        } = &session
+        else {
             return Err(Error::Authentication);
         };
         let request = &compact.request;
-        batch_header.get_or_insert_with(|| (request.desktop_public.clone(), request.issued_ms, request.expires_ms));
+        batch_header.get_or_insert_with(|| {
+            (
+                request.desktop_public.clone(),
+                request.issued_ms,
+                request.expires_ms,
+            )
+        });
         members.push(request.text()?);
         sessions.push(session);
     }
     let (desktop_public, issued_ms, expires_ms) = batch_header.ok_or(Error::Authentication)?;
     let batch = verify_batch::Batch {
-        protocol: verify_batch::PROTOCOL.into(), desktop_public, issued_ms, expires_ms, members,
+        protocol: verify_batch::PROTOCOL.into(),
+        desktop_public,
+        issued_ms,
+        expires_ms,
+        members,
     };
     let (_, channel) = manual_channel::pairing(root, false)?;
-    let transport = crate::usb_return::Session::new_authenticated(&serde_json::to_string(&batch)?, Some(&channel))?;
+    let transport = crate::usb_return::Session::new_authenticated(
+        &serde_json::to_string(&batch)?,
+        Some(&channel),
+    )?;
     let deadline = sessions.first().ok_or(Error::Authentication)?.deadline();
     event(json!({
         "event":"manual_required","purpose":"verify_batch","frames":[],
@@ -423,7 +508,9 @@ fn verify_batch_usb(
         let inner = open_approved(file, &key, &master);
         drop(key);
         if let Ok(inner) = inner {
-            if with_inner_records_until(file, &inner, master.token(), Some(deadline), |_| Ok(())).is_ok() {
+            if with_inner_records_until(file, &inner, master.token(), Some(deadline), |_| Ok(()))
+                .is_ok()
+            {
                 upgrade_legacy_tpm(root, file, &inner, &master, deadline);
                 verified.push(file.header.vault_id);
             }
@@ -518,25 +605,42 @@ fn private_input(network: &Network, input: Zeroizing<String>) -> Result<Zeroizin
 fn import_error(error: Error, code: &'static str, fallback: &'static str) -> Error {
     match error {
         Error::Invalid(message) => Error::ImportInput { code, message },
-        Error::Json(_) => Error::ImportInput { code, message: fallback },
+        Error::Json(_) => Error::ImportInput {
+            code,
+            message: fallback,
+        },
         other => other,
     }
 }
 
-fn prepare_import(network: &Network, input: Zeroizing<String>) -> Result<(Zeroizing<String>, String)> {
+fn prepare_import(
+    network: &Network,
+    input: Zeroizing<String>,
+) -> Result<(Zeroizing<String>, String)> {
     #[derive(Deserialize)]
-    struct ImportKind<'a> { kind: &'a str }
+    struct ImportKind<'a> {
+        kind: &'a str,
+    }
 
     let (code, message) = if input.starts_with("monero25:")
-        || input.starts_with('{') && (network != &Network::Monero
-            || serde_json::from_str::<ImportKind>(&input).ok()
-                .is_some_and(|value| value.kind == "monero25"))
+        || input.starts_with('{')
+            && (network != &Network::Monero
+                || serde_json::from_str::<ImportKind>(&input)
+                    .ok()
+                    .is_some_and(|value| value.kind == "monero25"))
     {
-        ("IMPORT_RECOVERY_WORDS_INVALID", "Enter valid recovery words for the selected key source.")
+        (
+            "IMPORT_RECOVERY_WORDS_INVALID",
+            "Enter valid recovery words for the selected key source.",
+        )
     } else {
-        ("IMPORT_PRIVATE_KEY_INVALID", "Enter a valid private key in the selected network's format.")
+        (
+            "IMPORT_PRIVATE_KEY_INVALID",
+            "Enter a valid private key in the selected network's format.",
+        )
     };
-    let private = private_input(network, input).map_err(|error| import_error(error, code, message))?;
+    let private =
+        private_input(network, input).map_err(|error| import_error(error, code, message))?;
     let address = crate::addresses::derive_address(network, &private)
         .map_err(|error| import_error(error, code, message))?;
     Ok((private, address))
@@ -555,7 +659,13 @@ fn create_common(
     event: &mut impl FnMut(Value),
     read: &mut impl FnMut(Duration) -> Result<Zeroizing<String>>,
 ) -> Result<Value> {
-    validate_asset(&asset).map_err(|error| import_error(error, "IMPORT_ASSET_INVALID", "Check the selected asset, contract / mint, and decimal places."))?;
+    validate_asset(&asset).map_err(|error| {
+        import_error(
+            error,
+            "IMPORT_ASSET_INVALID",
+            "Check the selected asset, contract / mint, and decimal places.",
+        )
+    })?;
     if policy != "strict_pin" {
         return Err(Error::Invalid(
             "All new WalletVault records use the same recoverable vault protection",
@@ -591,9 +701,22 @@ fn create_common(
     }
     #[cfg(feature = "tpm-short")]
     let (master, pc_key) = if standard {
-        let result = crate::pc_only::authorize(root, master, "create", json!({"asset":asset.symbol}), &[], event, read, Instant::now()+Duration::from_secs(600))?;
+        let result = crate::pc_only::authorize(
+            root,
+            master,
+            ApprovalRequest {
+                operation: "create",
+                summary: json!({"asset":asset.symbol}),
+                bound: &[],
+            },
+            event,
+            read,
+            Instant::now() + Duration::from_secs(600),
+        )?;
         (result.master, Some(result.key))
-    } else { (master, None) };
+    } else {
+        (master, None)
+    };
     let id = Uuid::new_v4();
     let factor = random_key();
     let (header, inner) = {
@@ -604,7 +727,12 @@ fn create_common(
             let address = crate::addresses::derive_address(&asset.network, &private)?;
             (private, address)
         };
-        let evm=matches!(asset.network,crate::format::Network::Ethereum|crate::format::Network::Base|crate::format::Network::Arbitrum);
+        let evm = matches!(
+            asset.network,
+            crate::format::Network::Ethereum
+                | crate::format::Network::Base
+                | crate::format::Network::Arbitrum
+        );
         if let Some(record)=existing.iter().flat_map(|file| &file.header.metadata.records).find(|record| {
             record.asset.network == asset.network &&
                 (record.asset.contract == asset.contract || evm && matches!((&record.asset.contract,&asset.contract),(Some(a),Some(b)) if a.eq_ignore_ascii_case(b))) &&
@@ -670,7 +798,8 @@ fn create_common(
             .ok_or(Error::Authentication)?;
         let mut gate = crate::tpm_native::NativeGate::bundled(
             header.credential_id.ok_or(Error::Authentication)?,
-        )?.with_master(&master)?;
+        )?
+        .with_master(&master)?;
         crate::tpm_short::LabRecord::create(
             &mut gate,
             header,
@@ -707,7 +836,9 @@ fn create_common(
         let enrolled_tpm = false;
         // The helper checked the fresh TPM seed against the sealed envelope.
         // Ordinary legacy creation still checks the returned outer key.
-        if !enrolled_tpm { let _still_encrypted = open_outer(&file, &key)?; }
+        if !enrolled_tpm {
+            let _still_encrypted = open_outer(&file, &key)?;
+        }
         remaining(deadline)?;
     }
     store.insert(&file)?;
@@ -738,17 +869,22 @@ pub fn execute_usb(
                 let inner = if compact {
                     #[cfg(feature = "tpm-short")]
                     {
-                        let [frame] = frames.as_slice() else { return Err(Error::Authentication) };
-                        crate::tpm_short::compact::Request::from_frame(frame.as_str().ok_or(Error::Authentication)?)?.text()?
+                        let [frame] = frames.as_slice() else {
+                            return Err(Error::Authentication);
+                        };
+                        crate::tpm_short::compact::Request::from_frame(
+                            frame.as_str().ok_or(Error::Authentication)?,
+                        )?
+                        .text()?
                     }
                     #[cfg(not(feature = "tpm-short"))]
                     return Err(Error::Authentication);
                 } else {
-                let mut collector = crate::airgap::Collector::default();
-                let mut inner = None;
-                for frame in frames {
-                    inner = collector.push(frame.as_str().ok_or(Error::Authentication)?)?;
-                }
+                    let mut collector = crate::airgap::Collector::default();
+                    let mut inner = None;
+                    for frame in frames {
+                        inner = collector.push(frame.as_str().ok_or(Error::Authentication)?)?;
+                    }
                     inner.ok_or(Error::Authentication)?
                 };
                 let raw: Value = serde_json::from_str(&inner)?;
@@ -763,7 +899,11 @@ pub fn execute_usb(
                     &inner,
                     channel.as_ref().map(|s| s.as_slice()),
                 )?;
-                message["frames"] = if compact { json!([]) } else { json!(session.request().frames()?) };
+                message["frames"] = if compact {
+                    json!([])
+                } else {
+                    json!(session.request().frames()?)
+                };
                 message["response_transport"] = json!("encrypted_usb_file");
                 message["request_file"] = json!(session.request().text()?);
                 if qr_enrollment {
@@ -771,9 +911,10 @@ pub fn execute_usb(
                 }
                 message["request_hash"] = json!(session.request().hash()?);
                 let inner: Value = serde_json::from_str(&session.request().request)?;
-                message["file_comparison_required"] = json!(!crate::usb_return::is_paired_protocol(
-                    inner["protocol"].as_str().unwrap_or("")
-                ));
+                message["file_comparison_required"] =
+                    json!(!crate::usb_return::is_paired_protocol(
+                        inner["protocol"].as_str().unwrap_or("")
+                    ));
                 message["response_expected"] = json!(true);
                 message
                     .as_object_mut()
@@ -784,8 +925,14 @@ pub fn execute_usb(
                     .ok_or(Error::Authentication)?
                     .remove("response_payload_bytes");
                 if compact {
-                    message.as_object_mut().ok_or(Error::Authentication)?.remove("response_characters");
-                    message.as_object_mut().ok_or(Error::Authentication)?.remove("response_encoding");
+                    message
+                        .as_object_mut()
+                        .ok_or(Error::Authentication)?
+                        .remove("response_characters");
+                    message
+                        .as_object_mut()
+                        .ok_or(Error::Authentication)?
+                        .remove("response_encoding");
                 }
                 Ok(session)
             })();
@@ -847,10 +994,25 @@ fn execute_inner(
     // Public snapshots never mutate or reconcile profile state. A long Monero
     // scan must not monopolize unrelated balance/history/metadata queries.
     let snapshot_read = match &request {
-        Request::ListRecipients { .. } | Request::TransferHistory { .. } | Request::CheckTpmBinding { .. }
-        | Request::AddressHistory { .. } | Request::ProbeProvider { .. } | Request::ValidateAddress {..} | Request::InspectOfflineTransfer {..} => true,
-        Request::Balance { root, vault_id, .. } | Request::PrepareTransfer { root, vault_id, .. } | Request::PrepareOfflineTransfer {root,vault_id,..} =>
-            Store::read_only(root).get(*vault_id)?.header.metadata.records[0].asset.network != crate::format::Network::Monero,
+        Request::ListRecipients { .. }
+        | Request::TransferHistory { .. }
+        | Request::CheckTpmBinding { .. }
+        | Request::AddressHistory { .. }
+        | Request::ProbeProvider { .. }
+        | Request::ValidateAddress { .. }
+        | Request::InspectOfflineTransfer { .. } => true,
+        Request::Balance { root, vault_id, .. }
+        | Request::PrepareTransfer { root, vault_id, .. }
+        | Request::PrepareOfflineTransfer { root, vault_id, .. } => {
+            Store::read_only(root)
+                .get(*vault_id)?
+                .header
+                .metadata
+                .records[0]
+                .asset
+                .network
+                != crate::format::Network::Monero
+        }
         _ => false,
     };
     if snapshot_read {
@@ -923,7 +1085,8 @@ fn execute_inner(
         #[cfg(feature = "tpm-short")]
         Request::ConfigurePcProtection { root, password, operation, method, policy, delay_days } => {
             let password = Zeroizing::new(password);
-            crate::pc_only::configure(&root, &password, &operation, &method, policy, delay_days, event, read)
+            let change = ProtectionChange { action: &operation, method: &method, rules: policy, delay_days };
+            crate::pc_only::configure(&root, &password, change, event, read)
         }
         Request::SetPcPassword { root, password } => { let password=Zeroizing::new(password);crate::master::Master::create(&root,&password)?;Ok(json!({"master_password_configured":true})) },
         Request::StoragePasswordCheck {root,password} => { let password=Zeroizing::new(password);crate::master::Master::load(&root,&password)?; Ok(json!({"verified":true})) },
@@ -1043,7 +1206,8 @@ fn execute_inner(
             drop(crate::master::Master::load(&root,&old)?);
             #[cfg(feature = "tpm-short")]
             if crate::pc_only::enabled(&root) {
-                crate::pc_only::authorize(&root, crate::master::Master::load(&root, &old)?, "change_password", json!({}), &[],
+                let request = ApprovalRequest { operation: "change_password", summary: json!({}), bound: &[] };
+                crate::pc_only::authorize(&root, crate::master::Master::load(&root, &old)?, request,
                     event, read, Instant::now()+Duration::from_secs(600))?;
                 crate::master::change_password(&root, &old, &new)?;
                 return Ok(json!({"password_changed":true,"records_reencrypted":false}));
@@ -1256,7 +1420,8 @@ fn execute_inner(
             let pc = if standard {
                 let summary = plan.summary(&file.header.metadata.records[0])?;
                 let bound = serde_json::to_vec(&plan)?;
-                let approved = standard_approval(&root, &file, "sign", summary.clone(), &bound, deadline, event, read)?;
+                let request = ApprovalRequest { operation: "sign", summary: summary.clone(), bound: &bound };
+                let approved = standard_approval(&root, &file, request, deadline, event, read)?;
                 if let Some(delayed) = crate::pc_only::authorize_payment(&root, &approved.master, &summary, &file.header.metadata.records[0].asset)? {
                     return Ok(delayed);
                 }
@@ -1463,16 +1628,25 @@ fn execute_inner(
     }
 }
 
-
 #[cfg(test)]
 mod import_validation_tests {
     use super::*;
 
     #[test]
     fn rejects_bad_hex_with_one_field_code_and_no_secret_echo() {
-        let cases = ["abc".to_owned(), "1a".repeat(31), format!("0x{}", "ab".repeat(33))];
+        let cases = [
+            "abc".to_owned(),
+            "1a".repeat(31),
+            format!("0x{}", "ab".repeat(33)),
+        ];
         let mut common = None;
-        for network in [Network::Ethereum, Network::Tron, Network::Bitcoin, Network::Base, Network::Arbitrum] {
+        for network in [
+            Network::Ethereum,
+            Network::Tron,
+            Network::Bitcoin,
+            Network::Base,
+            Network::Arbitrum,
+        ] {
             for sample in &cases {
                 let error = prepare_import(&network, Zeroizing::new(sample.clone())).unwrap_err();
                 assert_eq!(error.code(), "IMPORT_PRIVATE_KEY_INVALID");
@@ -1480,13 +1654,18 @@ mod import_validation_tests {
                 assert!(!message.contains(sample));
                 assert_eq!(common.get_or_insert_with(|| message.clone()), &message);
             }
-            assert!(prepare_import(&network, Zeroizing::new(format!("0x{}", "1a".repeat(32)))).is_ok());
+            assert!(
+                prepare_import(&network, Zeroizing::new(format!("0x{}", "1a".repeat(32)))).is_ok()
+            );
         }
     }
 
     #[test]
     fn classifies_network_and_recovery_formats_without_secret_echo() {
-        let recovery = Zeroizing::new(r#"{"kind":"monero25","words":"synthetic invalid words","restore_height":0}"#.to_owned());
+        let recovery = Zeroizing::new(
+            r#"{"kind":"monero25","words":"synthetic invalid words","restore_height":0}"#
+                .to_owned(),
+        );
         let error = prepare_import(&Network::Monero, recovery).unwrap_err();
         assert_eq!(error.code(), "IMPORT_RECOVERY_WORDS_INVALID");
         assert!(!error.to_string().contains("synthetic invalid words"));

@@ -8,7 +8,13 @@ fn real_child_pair_import_late_password_sign_and_reject_wrong_password() {
         root.path(),
         std::path::Path::new(env!("CARGO_BIN_EXE_walletvault-cli")),
     );
-    assert_eq!(rig.run(json!({"action":"set_pc_password","password":PASSWORD}),PASSWORD)["ok"],true);
+    assert_eq!(
+        rig.run(
+            json!({"action":"set_pc_password","password":PASSWORD}),
+            PASSWORD
+        )["ok"],
+        true
+    );
     assert_eq!(
         rig.run(json!({"action":"pair","host":""}), PASSWORD)["data"]["paired"],
         true
@@ -49,20 +55,47 @@ fn real_child_pair_import_late_password_sign_and_reject_wrong_password() {
         rig.run(json!({"action":"confirm_pair","code":"anything"}), PASSWORD)["ok"],
         false
     );
-    let mut exported=rig.run(json!({"action":"export","host":"","vault_id":id,"password":PASSWORD}),PASSWORD);
-    assert_eq!(exported["ok"],true);
-    let secret=zeroize::Zeroizing::new(exported["data"]["record"]["private_key"].as_str().unwrap().to_owned());
-    assert_eq!(wv_core::addresses::derive_address(&wv_core::format::Network::Solana,&secret).unwrap(),from);
-    assert!(rig.reviewed.iter().any(|review|review["operation"]=="export_private_key"));
-    let approvals=rig.reviewed.len();
+    let mut exported = rig.run(
+        json!({"action":"export","host":"","vault_id":id,"password":PASSWORD}),
+        PASSWORD,
+    );
+    assert_eq!(exported["ok"], true);
+    let secret = zeroize::Zeroizing::new(
+        exported["data"]["record"]["private_key"]
+            .as_str()
+            .unwrap()
+            .to_owned(),
+    );
+    assert_eq!(
+        wv_core::addresses::derive_address(&wv_core::format::Network::Solana, &secret).unwrap(),
+        from
+    );
+    assert!(rig
+        .reviewed
+        .iter()
+        .any(|review| review["operation"] == "export_private_key"));
+    let approvals = rig.reviewed.len();
     let duplicate=rig.run(json!({"action":"create","host":"","wallet_id":null,"name":"CLI synthetic duplicate",
         "label":"Duplicate SOL","asset":{"network":"solana","symbol":"SOL","contract":null,"decimals":9},
         "private_key":secret.as_str(),"password":PASSWORD,"recovery_policy":"strict_pin"}),PASSWORD);
-    assert_eq!(duplicate["code"],"RECORD_ADDRESS_DUPLICATE");
-    assert_eq!(rig.reviewed.len(),approvals,"duplicate must be rejected before requesting phone approval");
-    assert_eq!(rig.run(json!({"action":"status"}),PASSWORD)["data"]["files"].as_array().unwrap().len(),1);
-    if let Some(serde_json::Value::String(value))=exported.pointer_mut("/data/record/private_key"){use zeroize::Zeroize;value.zeroize();}
-
+    assert_eq!(duplicate["code"], "RECORD_ADDRESS_DUPLICATE");
+    assert_eq!(
+        rig.reviewed.len(),
+        approvals,
+        "duplicate must be rejected before requesting phone approval"
+    );
+    assert_eq!(
+        rig.run(json!({"action":"status"}), PASSWORD)["data"]["files"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    if let Some(serde_json::Value::String(value)) = exported.pointer_mut("/data/record/private_key")
+    {
+        use zeroize::Zeroize;
+        value.zeroize();
+    }
 }
 
 #[test]
@@ -74,7 +107,13 @@ fn common_password_change_covers_every_record_and_full_restore_needs_no_record_p
     let destination_root = dest.path().join("data");
     let exe = std::path::Path::new(env!("CARGO_BIN_EXE_walletvault-cli"));
     let mut rig = Rig::new(&source_root, exe);
-    assert_eq!(rig.run(json!({"action":"set_pc_password","password":PASSWORD}),PASSWORD)["ok"],true);
+    assert_eq!(
+        rig.run(
+            json!({"action":"set_pc_password","password":PASSWORD}),
+            PASSWORD
+        )["ok"],
+        true
+    );
     assert_eq!(
         rig.run(json!({"action":"pair","host":""}), PASSWORD)["ok"],
         true
@@ -161,7 +200,11 @@ fn common_password_change_covers_every_record_and_full_restore_needs_no_record_p
         amount: "0.01".into(),
         symbol: "SOL".into(),
         solana_receipt: None,
-        fiat: Some(wv_core::transfer_journal::FiatSnapshot {values: [("USD".into(), "123".into())].into(), quoted_unix: 1, source: "Synthetic test".into()}),
+        fiat: Some(wv_core::transfer_journal::FiatSnapshot {
+            values: [("USD".into(), "123".into())].into(),
+            quoted_unix: 1,
+            source: "Synthetic test".into(),
+        }),
     };
     wv_core::storage::atomic_create(
         &source_root
@@ -208,8 +251,11 @@ fn common_password_change_covers_every_record_and_full_restore_needs_no_record_p
         settings
     );
     assert_eq!(
-        wv_core::storage::bounded_read(&destination_root.join("desktop/logs/operations.jsonl"), 65536)
-            .unwrap(),
+        wv_core::storage::bounded_read(
+            &destination_root.join("desktop/logs/operations.jsonl"),
+            65536
+        )
+        .unwrap(),
         audit
     );
     assert_eq!(
@@ -239,7 +285,13 @@ fn usb_only_pair_create_approve_backup_recover_and_sign_use_the_real_encrypted_f
     let exe = std::path::Path::new(env!("CARGO_BIN_EXE_walletvault-cli"));
     let mut rig = Rig::new(&source.path().join("data"), exe);
     rig.use_usb = true;
-    assert_eq!(rig.run(json!({"action":"set_pc_password","password":PASSWORD}),PASSWORD)["ok"],true);
+    assert_eq!(
+        rig.run(
+            json!({"action":"set_pc_password","password":PASSWORD}),
+            PASSWORD
+        )["ok"],
+        true
+    );
     assert_eq!(
         rig.run(json!({"action":"pair","host":""}), PASSWORD)["ok"],
         true

@@ -140,13 +140,32 @@ fn response_json(mut value: serde_json::Value, usb: Option<&str>) -> Result<Stri
     serde_json::to_string(&value).map_err(|_| err())
 }
 #[uniffi::export]
-pub fn replace_phone(packet:String,words:String,pin:String,existing:Option<String>)->Result<String,PhoneError> {
-    let words=Zeroizing::new(words);let pin=Zeroizing::new(pin);let existing=existing.map(Zeroizing::new);
-    let (inner,usb)=usb_or_plain(&packet)?;
-    let (store,response)=wv_core::replace_phone::restore(&inner,&words,&pin,existing.as_ref().map(|s|parse_store(s)).transpose()?)?;
-    if let Some(usb)=&usb {wv_core::usb_return::Request::parse(usb)?.verify_channel(&store)?;}
-    let response=Zeroizing::new(response);let bytes=wv_core::manual_words::decode(&response)?;let code=Zeroizing::new(wv_core::manual_words::code(&bytes)?);
-    response_json(serde_json::json!({"store":serialize_store(&store)?,"code":*code,"replacement_verified":true}),usb.as_deref())
+pub fn replace_phone(
+    packet: String,
+    words: String,
+    pin: String,
+    existing: Option<String>,
+) -> Result<String, PhoneError> {
+    let words = Zeroizing::new(words);
+    let pin = Zeroizing::new(pin);
+    let existing = existing.map(Zeroizing::new);
+    let (inner, usb) = usb_or_plain(&packet)?;
+    let (store, response) = wv_core::replace_phone::restore(
+        &inner,
+        &words,
+        &pin,
+        existing.as_ref().map(|s| parse_store(s)).transpose()?,
+    )?;
+    if let Some(usb) = &usb {
+        wv_core::usb_return::Request::parse(usb)?.verify_channel(&store)?;
+    }
+    let response = Zeroizing::new(response);
+    let bytes = wv_core::manual_words::decode(&response)?;
+    let code = Zeroizing::new(wv_core::manual_words::code(&bytes)?);
+    response_json(
+        serde_json::json!({"store":serialize_store(&store)?,"code":*code,"replacement_verified":true}),
+        usb.as_deref(),
+    )
 }
 
 #[uniffi::export]
@@ -212,7 +231,11 @@ pub fn describe_verify_batch(packet: String, store_json: String) -> Result<Strin
 
 #[cfg(feature = "tpm-short")]
 #[uniffi::export]
-pub fn approve_verify_batch(packet: String, store_json: String, pin: String) -> Result<String, PhoneError> {
+pub fn approve_verify_batch(
+    packet: String,
+    store_json: String,
+    pin: String,
+) -> Result<String, PhoneError> {
     let store_json = Zeroizing::new(store_json);
     let pin = Zeroizing::new(pin);
     let (store, file) = wv_core::verify_batch::approve(&packet, parse_store(&store_json)?, &pin)?;
@@ -220,38 +243,63 @@ pub fn approve_verify_batch(packet: String, store_json: String, pin: String) -> 
         "store":serialize_store(&store)?,
         "response_file":file,
         "comparison_code":wv_core::usb_return::comparison(&file)?
-    })).map_err(|_|err())
+    }))
+    .map_err(|_| err())
 }
 
 /// Nonfinancial maintenance; no completion receipt exists until the caller
 /// commits the changed store and explicitly supplies it to complete().
 #[derive(uniffi::Object)]
 pub struct PhonePinChangeSession {
-    state:Mutex<Option<wv_core::phone_maintenance::PhoneSession>>,
-    usb:Option<String>,
+    state: Mutex<Option<wv_core::phone_maintenance::PhoneSession>>,
+    usb: Option<String>,
 }
 #[uniffi::export]
 impl PhonePinChangeSession {
     #[uniffi::constructor]
-    pub fn open(packet:String,store_json:String,old_pin:String)->Result<Arc<Self>,PhoneError>{
-        let store_json=Zeroizing::new(store_json);let old_pin=Zeroizing::new(old_pin);let(inner,usb)=usb_or_plain(&packet)?;
-        let store=parse_store(&store_json)?;
-        if let Some(ref request)=usb{wv_core::usb_return::Request::parse(request)?.verify_channel(&store)?;}
-        let session=wv_core::phone_maintenance::PhoneSession::open(&inner,store,&old_pin)?;
-        Ok(Arc::new(Self{state:Mutex::new(Some(session)),usb}))
+    pub fn open(
+        packet: String,
+        store_json: String,
+        old_pin: String,
+    ) -> Result<Arc<Self>, PhoneError> {
+        let store_json = Zeroizing::new(store_json);
+        let old_pin = Zeroizing::new(old_pin);
+        let (inner, usb) = usb_or_plain(&packet)?;
+        let store = parse_store(&store_json)?;
+        if let Some(ref request) = usb {
+            wv_core::usb_return::Request::parse(request)?.verify_channel(&store)?;
+        }
+        let session = wv_core::phone_maintenance::PhoneSession::open(&inner, store, &old_pin)?;
+        Ok(Arc::new(Self {
+            state: Mutex::new(Some(session)),
+            usb,
+        }))
     }
-    pub fn pending_store(&self)->Result<String,PhoneError>{
-        let guard=self.state.lock().map_err(|_|err())?;
+    pub fn pending_store(&self) -> Result<String, PhoneError> {
+        let guard = self.state.lock().map_err(|_| err())?;
         serialize_store(guard.as_ref().ok_or_else(err)?.pending_store()?)
     }
-    pub fn complete(&self,updated_store:String)->Result<String,PhoneError>{
-        let updated_store=Zeroizing::new(updated_store);let store=parse_store(&updated_store)?;
-        let session=self.state.lock().map_err(|_|err())?.take().ok_or_else(err)?;
-        let remaining_ms=session.remaining()?.as_millis() as u64;
-        let code=Zeroizing::new(session.complete(&store)?);
-        response_json(serde_json::json!({"code":code.as_str(),"pin_change_complete":true,"remaining_ms":remaining_ms}),self.usb.as_deref())
+    pub fn complete(&self, updated_store: String) -> Result<String, PhoneError> {
+        let updated_store = Zeroizing::new(updated_store);
+        let store = parse_store(&updated_store)?;
+        let session = self
+            .state
+            .lock()
+            .map_err(|_| err())?
+            .take()
+            .ok_or_else(err)?;
+        let remaining_ms = session.remaining()?.as_millis() as u64;
+        let code = Zeroizing::new(session.complete(&store)?);
+        response_json(
+            serde_json::json!({"code":code.as_str(),"pin_change_complete":true,"remaining_ms":remaining_ms}),
+            self.usb.as_deref(),
+        )
     }
-    pub fn cancel(&self){if let Ok(mut state)=self.state.lock(){state.take();}}
+    pub fn cancel(&self) {
+        if let Ok(mut state) = self.state.lock() {
+            state.take();
+        }
+    }
 }
 #[uniffi::export]
 pub fn validate_recovery_phrase(phrase: String) -> Result<(), PhoneError> {
@@ -460,7 +508,10 @@ impl TpmSession {
         let reply = if let Some(request) = &self.usb {
             response_json(serde_json::json!({"code":code.as_str()}), Some(request))?
         } else {
-            response_json(serde_json::json!({"code":code.as_str(),"short_code":true,"no_prefix":true}), None)?
+            response_json(
+                serde_json::json!({"code":code.as_str(),"short_code":true,"no_prefix":true}),
+                None,
+            )?
         };
         *self.response.lock().map_err(|_| err())? = Some(Zeroizing::new(reply));
         Ok(updated)
@@ -608,6 +659,9 @@ pub fn app_reset(packet: String, store_json: String, pin: String) -> Result<Stri
     let (store, response, erase) = wv_core::app_reset::phone(&inner, store, &pin)?;
     let bytes = Zeroizing::new(wv_core::manual_words::decode(&response)?);
     let code = Zeroizing::new(wv_core::manual_words::code(&bytes)?);
-    response_json(serde_json::json!({"store":if erase { None } else { Some(serialize_store(&store)?) },
-        "code":*code,"erase_phone":erase,"reset_protocol":true,"reset_continue":reset.mode=="prepare"&&!reset.server_only}),usb.as_deref())
+    response_json(
+        serde_json::json!({"store":if erase { None } else { Some(serialize_store(&store)?) },
+        "code":*code,"erase_phone":erase,"reset_protocol":true,"reset_continue":reset.mode=="prepare"&&!reset.server_only}),
+        usb.as_deref(),
+    )
 }

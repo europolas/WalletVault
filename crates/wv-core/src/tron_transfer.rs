@@ -370,8 +370,13 @@ pub fn prepare(
     // amount to Max can otherwise grow its protobuf varint and invalidate the fee.
     let mut budget_plan = plan.clone();
     if plan.contract.is_none() {
-        budget_plan.amount = sender_balance.max(u64::try_from(amount(&plan.amount)?)
-            .map_err(|_| Error::Invalid("TRX amount overflow"))?).min(i64::MAX as u64).to_string();
+        budget_plan.amount = sender_balance
+            .max(
+                u64::try_from(amount(&plan.amount)?)
+                    .map_err(|_| Error::Invalid("TRX amount overflow"))?,
+            )
+            .min(i64::MAX as u64)
+            .to_string();
     }
     let signed_size = Transaction {
         raw: Some(budget_plan.raw()?),
@@ -421,24 +426,44 @@ pub fn validate_current(plan: &Plan, record: &PublicRecord, provider: &Provider)
     }
     let (http, url) = client(provider)?;
     let latest = tron_block_header(&http, &url, false, None)?;
-    let height = latest["block_header"]["raw_data"]["number"].as_u64().ok_or(Error::Network)?;
+    let height = latest["block_header"]["raw_data"]["number"]
+        .as_u64()
+        .ok_or(Error::Network)?;
     let reference = fixed_hex(&plan.reference_height, 2)?;
     let low = u16::from_be_bytes([reference[0], reference[1]]) as u64;
     let candidate = (height & !0xffff) | low;
-    let candidate = if candidate > height {candidate.checked_sub(65536).ok_or(Error::Invalid("TRON reference is newer than the current chain"))?} else {candidate};
+    let candidate = if candidate > height {
+        candidate.checked_sub(65536).ok_or(Error::Invalid(
+            "TRON reference is newer than the current chain",
+        ))?
+    } else {
+        candidate
+    };
     let block = tron_block_header(&http, &url, false, Some(candidate))?;
     let id = fixed_hex(block["blockID"].as_str().ok_or(Error::Network)?, 32)?;
-    if id[..8] != candidate.to_be_bytes() || hex::encode(&id[8..16]) != plan.reference_hash.to_lowercase() {
-        return Err(Error::Invalid("TRON reference block changed or is unavailable; prepare again"));
+    if id[..8] != candidate.to_be_bytes()
+        || hex::encode(&id[8..16]) != plan.reference_hash.to_lowercase()
+    {
+        return Err(Error::Invalid(
+            "TRON reference block changed or is unavailable; prepare again",
+        ));
     }
     // Reuse the narrow prepare path to verify default owner permission, current
     // resource prices, recipient activation, token decimals/balance and a
     // successful Transfer simulation. Its new timestamps/reference are discarded.
-    let current = prepare(record, provider, plan.to.clone(), &format_units(&plan.amount, record.asset.decimals)?)?;
+    let current = prepare(
+        record,
+        provider,
+        plan.to.clone(),
+        &format_units(&plan.amount, record.asset.decimals)?,
+    )?;
     if current.fee_limit_sun > plan.fee_limit_sun
         || current.bandwidth_fee_sun > plan.bandwidth_fee_sun
-        || current.activation_fee_sun > plan.activation_fee_sun {
-        return Err(Error::Invalid("TRON fee requirement increased; prepare and approve again"));
+        || current.activation_fee_sun > plan.activation_fee_sun
+    {
+        return Err(Error::Invalid(
+            "TRON fee requirement increased; prepare and approve again",
+        ));
     }
     plan.ensure_live()
 }

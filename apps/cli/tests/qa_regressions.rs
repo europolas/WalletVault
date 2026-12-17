@@ -74,15 +74,29 @@ fn backup_error_codes_describe_only_provable_document_classes() {
         ("{\"header\":", "BACKUP_INCOMPLETE_JSON"),
         ("not-json", "BACKUP_INVALID_JSON"),
         ("[]", "BACKUP_NOT_WALLETVAULT"),
-        ("{\"header\":{\"magic\":\"other\",\"version\":1}}", "BACKUP_MAGIC_MISMATCH"),
-        ("{\"header\":{\"magic\":\"WalletVaultFullBackup\",\"version\":99}}", "BACKUP_UNSUPPORTED_VERSION"),
-        ("{\"header\":{\"magic\":\"WalletVaultFullBackup\",\"version\":1}}", "BACKUP_INVALID_STRUCTURE"),
-    ].iter().enumerate() {
-        let input=temp.path().join(format!("synthetic-{index}.wvbackup"));
+        (
+            "{\"header\":{\"magic\":\"other\",\"version\":1}}",
+            "BACKUP_MAGIC_MISMATCH",
+        ),
+        (
+            "{\"header\":{\"magic\":\"WalletVaultFullBackup\",\"version\":99}}",
+            "BACKUP_UNSUPPORTED_VERSION",
+        ),
+        (
+            "{\"header\":{\"magic\":\"WalletVaultFullBackup\",\"version\":1}}",
+            "BACKUP_INVALID_STRUCTURE",
+        ),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let input = temp.path().join(format!("synthetic-{index}.wvbackup"));
         std::fs::write(&input, bytes).unwrap();
-        let (status, result)=operation(json!({"action":"check_backup","root":temp.path().join("isolated"),"input":input}));
-        assert_eq!(status.code(),Some(1));
-        assert_eq!(result["code"],*code);
+        let (status, result) = operation(
+            json!({"action":"check_backup","root":temp.path().join("isolated"),"input":input}),
+        );
+        assert_eq!(status.code(), Some(1));
+        assert_eq!(result["code"], *code);
         assert!(!result.to_string().contains("expected_length"));
     }
 }

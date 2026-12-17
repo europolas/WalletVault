@@ -32,8 +32,12 @@ struct Envelope {
 
 fn blob_protocol(blob: &[u8]) -> Option<String> {
     #[derive(Deserialize)]
-    struct Version { protocol: String }
-    serde_json::from_slice::<Version>(blob).ok().map(|value| value.protocol)
+    struct Version {
+        protocol: String,
+    }
+    serde_json::from_slice::<Version>(blob)
+        .ok()
+        .map(|value| value.protocol)
 }
 
 impl Envelope {
@@ -42,9 +46,12 @@ impl Envelope {
             return Ok(None);
         }
         let value: Self = serde_json::from_slice(blob)?;
-        if value.seal()?.len() > 4096 || decode(&value.salt)?.len() != 16
+        if value.seal()?.len() > 4096
+            || decode(&value.salt)?.len() != 16
             || hex::decode(&value.seed_hash).map_or(true, |v| v.len() != 32)
-            || decode(&value.nonce)?.len() != 24 || decode(&value.ciphertext)?.len() != 48 {
+            || decode(&value.nonce)?.len() != 24
+            || decode(&value.ciphertext)?.len() != 48
+        {
             return Err(Error::Authentication);
         }
         Ok(Some(value))
@@ -57,20 +64,40 @@ impl Envelope {
         Ok(seal)
     }
     fn aad(&self) -> Result<Vec<u8>> {
-        Ok(serde_json::to_vec(&(&self.protocol, self.namespace, &self.seal, &self.seed_hash, &self.salt, &self.nonce))?)
+        Ok(serde_json::to_vec(&(
+            &self.protocol,
+            self.namespace,
+            &self.seal,
+            &self.seed_hash,
+            &self.salt,
+            &self.nonce,
+        ))?)
     }
     fn wrapping_key(&self, seed: &[u8; 32], master: &str) -> Result<Zeroizing<[u8; 32]>> {
         let secret = Zeroizing::new(decode(master)?);
-        if secret.len() != 32 { return Err(Error::Authentication); }
-        let combined = crate::manual_channel::mac(&secret, b"WalletVault/TPMEnvelope/master/v1\0", seed)?;
+        if secret.len() != 32 {
+            return Err(Error::Authentication);
+        }
+        let combined =
+            crate::manual_channel::mac(&secret, b"WalletVault/TPMEnvelope/master/v1\0", seed)?;
         derive(combined.as_ref(), &decode(&self.salt)?)
     }
-    fn wrap(namespace: Uuid, native: &[u8], seed: &[u8; 32], master: &str, key: &[u8; 32]) -> Result<Vec<u8>> {
+    fn wrap(
+        namespace: Uuid,
+        native: &[u8],
+        seed: &[u8; 32],
+        master: &str,
+        key: &[u8; 32],
+    ) -> Result<Vec<u8>> {
         let nonce: [u8; 24] = random_key()[..24].try_into().unwrap();
         let mut value = Self {
-            protocol: ENVELOPE.into(), namespace, seal: encode(native), seed_hash: crate::format::digest(seed),
+            protocol: ENVELOPE.into(),
+            namespace,
+            seal: encode(native),
+            seed_hash: crate::format::digest(seed),
             salt: encode(&random_key()[..16]),
-            nonce: encode(&nonce), ciphertext: String::new(),
+            nonce: encode(&nonce),
+            ciphertext: String::new(),
         };
         let wrapping = value.wrapping_key(seed, master)?;
         value.ciphertext = encode(&encrypt(&wrapping, &nonce, key, &value.aad()?)?);
@@ -78,9 +105,15 @@ impl Envelope {
     }
     fn open(&self, seed: &[u8; 32], master: &str) -> Result<Zeroizing<[u8; 32]>> {
         let wrapping = self.wrapping_key(seed, master)?;
-        let nonce = decode(&self.nonce)?.try_into().map_err(|_| Error::Authentication)?;
+        let nonce = decode(&self.nonce)?
+            .try_into()
+            .map_err(|_| Error::Authentication)?;
         let key = decrypt(&wrapping, &nonce, &decode(&self.ciphertext)?, &self.aad()?)?;
-        Ok(Zeroizing::new(key.as_slice().try_into().map_err(|_| Error::Authentication)?))
+        Ok(Zeroizing::new(
+            key.as_slice()
+                .try_into()
+                .map_err(|_| Error::Authentication)?,
+        ))
     }
 }
 
@@ -89,19 +122,23 @@ pub(crate) fn is_wrapped(blob: &[u8]) -> bool {
 }
 
 pub(crate) fn is_legacy(blob: &[u8]) -> bool {
-    matches!(blob_protocol(blob).as_deref(), Some("WalletVault/TPMSealed/1" | "WalletVault/TPMSealed/2"))
+    matches!(
+        blob_protocol(blob).as_deref(),
+        Some("WalletVault/TPMSealed/1" | "WalletVault/TPMSealed/2")
+    )
 }
 
-pub(crate) fn open_record_key(blob: &[u8], seed: &[u8; 32], master: &crate::master::Master)
-    -> Result<Zeroizing<[u8; 32]>>
-{
+pub(crate) fn open_record_key(
+    blob: &[u8],
+    seed: &[u8; 32],
+    master: &crate::master::Master,
+) -> Result<Zeroizing<[u8; 32]>> {
     match Envelope::parse(blob)? {
         Some(envelope) if envelope.namespace == master.id => envelope.open(seed, master.token()),
         Some(_) => Err(Error::Authentication),
         None => Ok(Zeroizing::new(*seed)),
     }
 }
-
 
 pub struct NativeGate {
     executable: PathBuf,
@@ -167,12 +204,16 @@ impl NativeGate {
         })
     }
     pub(crate) fn with_master(mut self, master: &crate::master::Master) -> Result<Self> {
-        if self.namespace != master.id { return Err(Error::Authentication); }
+        if self.namespace != master.id {
+            return Err(Error::Authentication);
+        }
         self.master = Some(Zeroizing::new(master.token().into()));
         Ok(self)
     }
     fn native_blob(&self, blob: &[u8]) -> Result<String> {
-        if blob.is_empty() || blob.len() > 8192 { return Err(Error::Authentication); }
+        if blob.is_empty() || blob.len() > 8192 {
+            return Err(Error::Authentication);
+        }
         match Envelope::parse(blob)? {
             Some(envelope) if envelope.namespace == self.namespace => Ok(envelope.seal),
             Some(_) => Err(Error::Authentication),
@@ -289,11 +330,15 @@ impl NativeGate {
 }
 impl SealedKeyGate for NativeGate {
     fn seal(&mut self, key: &[u8; 32], auth: &[u8; 8]) -> Result<Vec<u8>> {
-        if self.master.is_none() { return Err(Error::Authentication); }
+        if self.master.is_none() {
+            return Err(Error::Authentication);
+        }
         let seed = random_key();
         let encoded = Zeroizing::new(encode(seed.as_ref()));
         let reply = self.call("seal_verified", Some(&encoded), auth, None)?;
-        if !reply.key.is_empty() { return Err(Error::Authentication); }
+        if !reply.key.is_empty() {
+            return Err(Error::Authentication);
+        }
         let native = decode(&reply.blob)?;
         if native.len() > 4096 || blob_protocol(&native).as_deref() != Some(ECC_SEAL) {
             return Err(Error::Authentication);
@@ -301,7 +346,10 @@ impl SealedKeyGate for NativeGate {
         let master = self.master.as_ref().ok_or(Error::Authentication)?;
         let blob = Envelope::wrap(self.namespace, &native, &seed, master, key)?;
         let envelope = Envelope::parse(&blob)?.ok_or(Error::Authentication)?;
-        if !bool::from(subtle::ConstantTimeEq::ct_eq(envelope.open(&seed, master)?.as_ref(), key.as_slice())) {
+        if !bool::from(subtle::ConstantTimeEq::ct_eq(
+            envelope.open(&seed, master)?.as_ref(),
+            key.as_slice(),
+        )) {
             return Err(Error::Authentication);
         }
         Ok(blob)
@@ -314,7 +362,9 @@ impl SealedKeyGate for NativeGate {
         }
         let key = Zeroizing::new(decode(&reply.key)?);
         if let Some(envelope) = Envelope::parse(blob_data)? {
-            if envelope.seed_hash != crate::format::digest(&key) { return Err(Error::Authentication); }
+            if envelope.seed_hash != crate::format::digest(&key) {
+                return Err(Error::Authentication);
+            }
         }
         Ok(Zeroizing::new(
             key.as_slice()
@@ -372,7 +422,10 @@ mod tests {
     #[test]
     fn hardware_denial_is_preserved_and_unknown_output_never_opens_key() {
         let (_dir, mut gate) = fixture("print('{\"ok\":false,\"error\":\"TPM_AUTH_REJECTED\"}')");
-        assert_eq!(gate.unseal(&[1], &[0; 8]).unwrap_err().code(), "TPM_AUTH_REJECTED");
+        assert_eq!(
+            gate.unseal(&[1], &[0; 8]).unwrap_err().code(),
+            "TPM_AUTH_REJECTED"
+        );
         let (_dir, mut gate) = fixture("print('{\"ok\":true,\"key\":\"AQ==\",\"ignored\":true}')");
         assert!(gate.unseal(&[1], &[0; 8]).is_err());
         let (_dir, mut gate) = fixture("print('x'*26000)");
@@ -381,7 +434,10 @@ mod tests {
     #[test]
     fn binding_check_does_not_send_an_approval() {
         let (_dir, mut gate) = fixture("import sys,json,base64\np=json.load(sys.stdin)\nassert p['operation']=='check_binding' and 'key' not in p and base64.b64decode(p['authorization'])==bytes(8)\nprint('{\"ok\":false,\"error\":\"TPM_RECORD_BINDING_MISMATCH\"}')");
-        assert_eq!(gate.check_binding(&[1]).unwrap_err().code(), "TPM_RECORD_BINDING_MISMATCH");
+        assert_eq!(
+            gate.check_binding(&[1]).unwrap_err().code(),
+            "TPM_RECORD_BINDING_MISMATCH"
+        );
     }
     #[test]
     fn hung_helper_is_killed_without_automatic_retry() {

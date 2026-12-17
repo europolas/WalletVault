@@ -33,7 +33,9 @@ fn manual(usb: bool, memory: bool) -> bool {
     use std::{sync::mpsc, time::Duration};
     if let Err(e) = wv_platform::harden_signer() {
         let _ = e;
-        emit(serde_json::json!({"ok":false,"code":"SIGNER_HARDENING_FAILED","error":"Cannot apply signer process protections"}));
+        emit(
+            serde_json::json!({"ok":false,"code":"SIGNER_HARDENING_FAILED","error":"Cannot apply signer process protections"}),
+        );
         return false;
     }
     emit(
@@ -102,7 +104,9 @@ fn manual(usb: bool, memory: bool) -> bool {
                 wv_core::profile_fs::activate(std::path::Path::new(root), envelope.memory_profile)?;
                 let input = receive.clone();
                 wv_core::profile_fs::set_typed_checkpoint(move |snapshot, runtime| {
-                    emit(serde_json::json!({"event":"profile_checkpoint","profile":snapshot,"runtime":runtime}));
+                    emit(
+                        serde_json::json!({"event":"profile_checkpoint","profile":snapshot,"runtime":runtime}),
+                    );
                     let reply = input
                         .lock()
                         .unwrap()
@@ -121,12 +125,18 @@ fn manual(usb: bool, memory: bool) -> bool {
         };
         if !memory {
             if request.root().components().any(|part| {
-                part.as_os_str().to_str().is_some_and(|name| name.eq_ignore_ascii_case("WalletVault-RAM-Namespace"))
+                part.as_os_str()
+                    .to_str()
+                    .is_some_and(|name| name.eq_ignore_ascii_case("WalletVault-RAM-Namespace"))
             }) {
-                return Err(wv_core::Error::Invalid("RAM profile namespace requires a memory mode"));
+                return Err(wv_core::Error::Invalid(
+                    "RAM profile namespace requires a memory mode",
+                ));
             }
             wv_core::profile_fs::observe_writes(request.root(), |state, bytes, runtime| {
-                emit(serde_json::json!({"event":"profile_write","state":state,"bytes":bytes,"runtime":runtime}))
+                emit(
+                    serde_json::json!({"event":"profile_write","state":state,"bytes":bytes,"runtime":runtime}),
+                )
             });
         }
         if usb {

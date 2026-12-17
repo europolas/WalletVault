@@ -35,7 +35,7 @@ pub fn atomic_create(path: &Path, bytes: &[u8]) -> Result<()> {
         fs::create_dir_all(path.parent().ok_or(Error::Invalid("missing parent"))?)?;
         return Ok(fs::atomic_write(path, bytes, true, false)?);
     }
-    let mut observed=fs::ObservedWrite::begin(path, bytes.len() as u64, false);
+    let mut observed = fs::ObservedWrite::begin(path, bytes.len() as u64, false);
     let parent = path
         .parent()
         .ok_or(Error::Invalid("output needs a parent directory"))?;
@@ -75,7 +75,11 @@ impl Store {
         Ok(store)
     }
     /// Immutable public-record snapshot; never repairs or writes a profile.
-    pub fn read_only(root: &Path) -> Self { Self { root: root.to_path_buf() } }
+    pub fn read_only(root: &Path) -> Self {
+        Self {
+            root: root.to_path_buf(),
+        }
+    }
     pub fn root(&self) -> &Path {
         &self.root
     }
@@ -115,13 +119,18 @@ impl Store {
     /// Called only under the profile operation lock after both layers have
     /// authenticated. Compare the source before replacing its authenticated bytes.
     #[cfg(feature = "tpm-short")]
-    pub(crate) fn replace_tpm_seal(&self, old: &VaultFile, replacement: &VaultFile,
-        verify: impl FnOnce(&VaultFile) -> Result<()>) -> Result<()> {
+    pub(crate) fn replace_tpm_seal(
+        &self,
+        old: &VaultFile,
+        replacement: &VaultFile,
+        verify: impl FnOnce(&VaultFile) -> Result<()>,
+    ) -> Result<()> {
         let id = old.header.vault_id;
         let mut expected = old.header.clone();
         expected.nonce = replacement.header.nonce.clone();
         if serde_json::to_vec(&expected)? != serde_json::to_vec(&replacement.header)?
-            || serde_json::to_vec(&self.get(id)?)? != serde_json::to_vec(old)? {
+            || serde_json::to_vec(&self.get(id)?)? != serde_json::to_vec(old)?
+        {
             return Err(Error::Authentication);
         }
         crate::tpm_short::LabRecord::from_vault(replacement)?;
@@ -302,7 +311,7 @@ fn replace(path: &Path, bytes: &[u8], runtime: bool) -> Result<()> {
         fs::create_dir_all(path.parent().ok_or(Error::Invalid("missing parent"))?)?;
         return Ok(fs::atomic_write(path, bytes, false, runtime)?);
     }
-    let mut observed=fs::ObservedWrite::begin(path, bytes.len() as u64, runtime);
+    let mut observed = fs::ObservedWrite::begin(path, bytes.len() as u64, runtime);
     let parent = path
         .parent()
         .ok_or(Error::Invalid("output needs parent directory"))?;

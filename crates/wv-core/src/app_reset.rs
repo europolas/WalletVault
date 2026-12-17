@@ -107,9 +107,15 @@ fn phrase_hash(words: &str, salt: &str, id: Uuid) -> Result<Zeroizing<[u8; 32]>>
             .join(" "),
     );
     let phrase = bip39::Mnemonic::parse_in_normalized(bip39::Language::English, &normalized)
-        .map_err(|_| Error::Invalid("Recovery phrase must contain 24 valid English words with a valid checksum"))?;
+        .map_err(|_| {
+            Error::Invalid(
+                "Recovery phrase must contain 24 valid English words with a valid checksum",
+            )
+        })?;
     if phrase.word_count() != 24 {
-        return Err(Error::Invalid("Recovery phrase must contain 24 valid English words with a valid checksum"));
+        return Err(Error::Invalid(
+            "Recovery phrase must contain 24 valid English words with a valid checksum",
+        ));
     }
     let entropy = Zeroizing::new(phrase.to_entropy());
     let mut context = id.as_bytes().to_vec();
@@ -127,9 +133,15 @@ pub struct Session {
 }
 impl Session {
     pub fn start(root: &Path, password: &str, enroll: bool, delete_monero: bool) -> Result<Self> {
-        Self::start_scoped(root,password,enroll,delete_monero,false)
+        Self::start_scoped(root, password, enroll, delete_monero, false)
     }
-    pub(crate) fn start_scoped(root: &Path, password: &str, enroll: bool, delete_monero: bool, server_only: bool) -> Result<Self> {
+    pub(crate) fn start_scoped(
+        root: &Path,
+        password: &str,
+        enroll: bool,
+        delete_monero: bool,
+        server_only: bool,
+    ) -> Result<Self> {
         let id = credential(root, password)?;
         let (data, key) = channel::pairing_data(root, false)?;
         let now = channel::now_ms()?;
@@ -180,12 +192,16 @@ impl Session {
         Ok(bytes)
     }
     pub(crate) fn authorize_server(&self, response: &str) -> Result<Value> {
-        if !self.packet.server_only || self.packet.mode != "prepare" { return Err(Error::Authentication); }
+        if !self.packet.server_only || self.packet.mode != "prepare" {
+            return Err(Error::Authentication);
+        }
         self.validate_prepare(response)?;
         Ok(server_reset_authorized(self.packet.delete_monero))
     }
     pub fn accept_prepare(&mut self, root: &Path, response: &str) -> Result<bool> {
-        if self.packet.server_only { return Err(Error::Authentication); }
+        if self.packet.server_only {
+            return Err(Error::Authentication);
+        }
         let bytes = self.validate_prepare(response)?;
         if self.packet.mode == "enroll" {
             let recovery = Recovery {
@@ -323,8 +339,12 @@ fn validate_lost_phone(root: &Path, password: &str, words: &str) -> Result<Uuid>
     if enrolled.version != 1 || enrolled.credential_id != id {
         return Err(Error::Authentication);
     }
-    if !bool::from(decode(&enrolled.verifier)?.ct_eq(phrase_hash(words, &enrolled.salt, id)?.as_ref())) {
-        return Err(Error::Invalid("Recovery phrase does not match the enrolled phrase for this profile"));
+    if !bool::from(
+        decode(&enrolled.verifier)?.ct_eq(phrase_hash(words, &enrolled.salt, id)?.as_ref()),
+    ) {
+        return Err(Error::Invalid(
+            "Recovery phrase does not match the enrolled phrase for this profile",
+        ));
     }
     Ok(id)
 }
@@ -333,7 +353,12 @@ pub fn lost_phone(root: &Path, password: &str, words: &str, delete_monero: bool)
     save_grant(root, id, delete_monero, false)?;
     erase(root, delete_monero, false)
 }
-pub(crate) fn authorize_server_with_phrase(root: &Path, password: &str, words: &str, delete_monero: bool) -> Result<Value> {
+pub(crate) fn authorize_server_with_phrase(
+    root: &Path,
+    password: &str,
+    words: &str,
+    delete_monero: bool,
+) -> Result<Value> {
     validate_lost_phone(root, password, words)?;
     Ok(server_reset_authorized(delete_monero))
 }
@@ -351,7 +376,11 @@ pub fn resume(root: &Path, password: &str) -> Result<Value> {
 }
 fn validate_unpaired(root: &Path) -> Result<()> {
     #[cfg(feature = "tpm-short")]
-    if crate::pc_only::enabled(root) { return Err(Error::Invalid("Standard reset requires the current second factor")); }
+    if crate::pc_only::enabled(root) {
+        return Err(Error::Invalid(
+            "Standard reset requires the current second factor",
+        ));
+    }
     if crate::profile_fs::exists(root.join("phone.pairing"))
         || !crate::storage::Store::read_only(root).list()?.is_empty()
     {
@@ -367,7 +396,11 @@ pub fn unpaired(root: &Path, password: &str, delete_monero: bool) -> Result<Valu
     }
     erase(root, delete_monero, false)
 }
-pub(crate) fn authorize_server_unpaired(root: &Path, password: &str, delete_monero: bool) -> Result<Value> {
+pub(crate) fn authorize_server_unpaired(
+    root: &Path,
+    password: &str,
+    delete_monero: bool,
+) -> Result<Value> {
     validate_unpaired(root)?;
     credential(root, password)?;
     Ok(server_reset_authorized(delete_monero))

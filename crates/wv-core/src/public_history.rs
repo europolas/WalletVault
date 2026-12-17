@@ -5,12 +5,12 @@ use crate::{
     format::{Network, PublicRecord},
     Error, Result,
 };
-use serde_json::{json, Value};
 use base64::Engine;
-#[path = "public_history/solana_rpc.rs"]
-mod solana_rpc;
+use serde_json::{json, Value};
 #[path = "public_history/evm_logs.rs"]
 mod evm_logs;
+#[path = "public_history/solana_rpc.rs"]
+mod solana_rpc;
 fn list(v: &Value) -> Result<&Vec<Value>> {
     v.as_array().ok_or(Error::Network)
 }
@@ -45,12 +45,19 @@ fn signed_amount(before: u128, after: u128, decimals: u8) -> Result<(String, &'s
     ))
 }
 fn tron_address_matches(value: &str, expected: &str) -> bool {
-    let Ok(expected)=bs58::decode(expected).with_check(None).into_vec() else{return false};
-    if expected.len()!=21||expected[0]!=0x41{return false;}
-    if value.len()==42&&value.bytes().all(|b|b.is_ascii_hexdigit()) {
-        return hex::decode(value).is_ok_and(|bytes|bytes==expected);
+    let Ok(expected) = bs58::decode(expected).with_check(None).into_vec() else {
+        return false;
+    };
+    if expected.len() != 21 || expected[0] != 0x41 {
+        return false;
     }
-    bs58::decode(value).with_check(None).into_vec().is_ok_and(|bytes|bytes==expected)
+    if value.len() == 42 && value.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return hex::decode(value).is_ok_and(|bytes| bytes == expected);
+    }
+    bs58::decode(value)
+        .with_check(None)
+        .into_vec()
+        .is_ok_and(|bytes| bytes == expected)
 }
 fn tron_sender(value: &str) -> Option<String> {
     let bytes = if value.len() == 42 && value.bytes().all(|b| b.is_ascii_hexdigit()) {

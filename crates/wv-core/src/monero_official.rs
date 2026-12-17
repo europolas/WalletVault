@@ -337,7 +337,8 @@ mod tests {
             outputs: BTreeMap::new(),
             images: BTreeMap::new(),
             subaddresses: vec![],
-            official: None,history:String::new(),
+            official: None,
+            history: String::new(),
         };
         let output = NativeOutput {
             txid: hex::encode([7u8; 32]),

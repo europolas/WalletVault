@@ -173,7 +173,9 @@ impl TransferPlan {
     }
     pub fn summary(&self, record: &PublicRecord) -> Result<Value> {
         self.validate(record)?;
-        if let Self::SolanaDurable { transfer } = self {return transfer.summary(record);}
+        if let Self::SolanaDurable { transfer } = self {
+            return transfer.summary(record);
+        }
         if let Self::Monero { transfer } = self {
             return transfer.summary(record);
         }
@@ -190,7 +192,8 @@ impl TransferPlan {
             Self::Monero { .. }
             | Self::Tron { .. }
             | Self::Bitcoin { .. }
-            | Self::SolanaToken { .. } | Self::SolanaDurable { .. } => unreachable!(),
+            | Self::SolanaToken { .. }
+            | Self::SolanaDurable { .. } => unreachable!(),
             Self::Solana {
                 to,
                 lamports,
@@ -231,7 +234,9 @@ impl TransferPlan {
         }
     }
     pub(crate) fn sol_message(&self) -> Result<Vec<u8>> {
-        if let Self::SolanaDurable { transfer } = self {return transfer.message();}
+        if let Self::SolanaDurable { transfer } = self {
+            return transfer.message();
+        }
         if let Self::SolanaToken { transfer } = self {
             return transfer.message();
         }
@@ -543,7 +548,9 @@ pub fn validate_before_sign(
     crate::balances::probe(provider)?;
     let (http, url) = client(provider)?;
     match plan {
-        TransferPlan::SolanaDurable { transfer } => crate::solana_nonce::validate_current(transfer,record,provider)?,
+        TransferPlan::SolanaDurable { transfer } => {
+            crate::solana_nonce::validate_current(transfer, record, provider)?
+        }
         TransferPlan::Monero { .. } => {
             return Err(Error::Invalid(
                 "Monero requires authenticated local prepared state",
@@ -764,7 +771,9 @@ pub(crate) fn sign_material(
         TransferPlan::Bitcoin { transfer } => {
             return crate::bitcoin_transfer::sign(transfer, record)
         }
-        TransferPlan::Solana { .. } | TransferPlan::SolanaToken { .. } | TransferPlan::SolanaDurable { .. } => {
+        TransferPlan::Solana { .. }
+        | TransferPlan::SolanaToken { .. }
+        | TransferPlan::SolanaDurable { .. } => {
             let bytes = Zeroizing::new(
                 bs58::decode(&record.private_key)
                     .into_vec()
@@ -850,7 +859,9 @@ pub fn verify(signed: &SignedTransfer, record: &PublicRecord) -> Result<()> {
         TransferPlan::Bitcoin { transfer } => {
             crate::bitcoin_transfer::verify(transfer, signed, record)?
         }
-        TransferPlan::Solana { .. } | TransferPlan::SolanaToken { .. } | TransferPlan::SolanaDurable { .. } => {
+        TransferPlan::Solana { .. }
+        | TransferPlan::SolanaToken { .. }
+        | TransferPlan::SolanaDurable { .. } => {
             let from = signed.plan.sol_from()?;
             let public = ed25519_dalek::VerifyingKey::from_bytes(&bytes32(from)?)
                 .map_err(|_| Error::Authentication)?;
@@ -946,7 +957,9 @@ pub fn broadcast(
         TransferPlan::Bitcoin { .. } => {
             return crate::bitcoin_transfer::broadcast(signed, provider)
         }
-        TransferPlan::Solana { .. } | TransferPlan::SolanaToken { .. } | TransferPlan::SolanaDurable { .. } => rpc(
+        TransferPlan::Solana { .. }
+        | TransferPlan::SolanaToken { .. }
+        | TransferPlan::SolanaDurable { .. } => rpc(
             &http,
             &url,
             "sendTransaction",

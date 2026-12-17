@@ -17,7 +17,7 @@ fn copy(store: &PhoneStore) -> PhoneStore {
     serde_json::from_slice(&serde_json::to_vec(store).unwrap()).unwrap()
 }
 fn enroll(root: &TempDir) -> PhoneStore {
-    wv_core::master::Master::create(root.path(),PASSWORD).unwrap();
+    wv_core::master::Master::create(root.path(), PASSWORD).unwrap();
     let phone = phone::initialize(PIN).unwrap();
     let session = PairSession::start(root.path()).unwrap();
     let (phone, reply) = phone_pair(
@@ -49,7 +49,7 @@ fn enroll(root: &TempDir) -> PhoneStore {
 fn create_key(root: &TempDir) -> VaultFile {
     let result = manual_service::execute(
         Request::CreateOffline {
-            restore_height:0,
+            restore_height: 0,
             root: root.path().into(),
             wallet_id: None,
             name: "Synthetic recovery wallet".into(),
@@ -91,7 +91,16 @@ fn full_restore_requires_all_three_and_proves_root_ownership_before_any_write() 
         address: "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf".into(),
     };
     wv_core::address_book::save(source.path(), None, 0, recipient.clone()).unwrap();
-    wv_core::organization::update(source.path(),file.header.vault_id,file.header.revision,0,PASSWORD,"Restored record label".into(),file.header.wallet_id).unwrap();
+    wv_core::organization::update(
+        source.path(),
+        file.header.vault_id,
+        file.header.revision,
+        0,
+        PASSWORD,
+        "Restored record label".into(),
+        file.header.wallet_id,
+    )
+    .unwrap();
     let backup = source.path().join("full.wvbackup");
     create(source.path(), &backup, PASSWORD).unwrap();
     let bytes = bounded_read(&backup, MAX_BACKUP).unwrap();
@@ -124,7 +133,10 @@ fn full_restore_requires_all_three_and_proves_root_ownership_before_any_write() 
     let result = session.finish(dest.path(), &response).unwrap();
     assert_eq!(result["paired"], true);
     assert_eq!(result["restored"], 1);
-    assert_eq!(wv_core::organization::load(dest.path()).unwrap().entries[&file.header.vault_id].label,"Restored record label");
+    assert_eq!(
+        wv_core::organization::load(dest.path()).unwrap().entries[&file.header.vault_id].label,
+        "Restored record label"
+    );
     assert_eq!(
         wv_core::address_book::load(dest.path()).unwrap().entries[0].recipient,
         recipient
@@ -184,9 +196,20 @@ fn pin_change_changes_phrase_old_phrase_still_recovers_old_backup() {
     let dest = TempDir::new().unwrap();
     let session = RecoverySession::start(dest.path(), &archive, PASSWORD).unwrap();
     let packet = serde_json::to_string(&session.packet).unwrap();
-    assert_eq!(validate_recovery_phrase("incorrect phrase").unwrap_err().code(), "RECOVERY_PHRASE_INVALID");
+    assert_eq!(
+        validate_recovery_phrase("incorrect phrase")
+            .unwrap_err()
+            .code(),
+        "RECOVERY_PHRASE_INVALID"
+    );
     assert!(validate_recovery_phrase(&original).is_ok());
-    assert_eq!(phone_recover(&packet, &original, "83517264", None).err().unwrap().code(), "RECOVERY_CREDENTIALS_MISMATCH");
+    assert_eq!(
+        phone_recover(&packet, &original, "83517264", None)
+            .err()
+            .unwrap()
+            .code(),
+        "RECOVERY_CREDENTIALS_MISMATCH"
+    );
     assert!(phone_recover(&packet, &next, PIN, None).is_err());
     let (_, _, reply) = phone_recover(&packet, &original, PIN, None).unwrap();
     session.finish(dest.path(), &reply).unwrap();
@@ -236,11 +259,17 @@ fn archive_tampering_and_wrong_session_cannot_restore() {
     let damaged = source.path().join("damaged.wvbackup");
     atomic_create(&damaged, &serde_json::to_vec(&bad).unwrap()).unwrap();
     let c = TempDir::new().unwrap();
-    assert!(matches!(RecoverySession::start(c.path(), &damaged, PASSWORD), Err(wv_core::Error::Invalid("Backup file is damaged"))));
+    assert!(matches!(
+        RecoverySession::start(c.path(), &damaged, PASSWORD),
+        Err(wv_core::Error::Invalid("Backup file is damaged"))
+    ));
     bad.as_object_mut().unwrap().remove("content_tag");
     let stripped = source.path().join("stripped.wvbackup");
     atomic_create(&stripped, &serde_json::to_vec(&bad).unwrap()).unwrap();
-    assert!(matches!(RecoverySession::start(c.path(), &stripped, PASSWORD), Err(wv_core::Error::Invalid("Backup file is damaged"))));
+    assert!(matches!(
+        RecoverySession::start(c.path(), &stripped, PASSWORD),
+        Err(wv_core::Error::Invalid("Backup file is damaged"))
+    ));
     assert!(!c.path().join("phone.pairing").exists());
     assert!(Store::new(c.path()).unwrap().list().unwrap().is_empty());
 }

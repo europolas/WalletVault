@@ -37,9 +37,20 @@ fn write_event(path: &Path, event: &'static str, bytes: u64, runtime: bool) {
             if let Ok(relative) = path.strip_prefix(root) {
                 let name = relative.to_string_lossy().replace('\\', "/");
                 let operational = runtime
-                    || matches!(name.as_str(), "manual.identity" | "pair.pending" | "manual.counter" | "manual.sequence")
-                    || ["manual/", "airgap/", "transactions/", "monero/watch/", "monero/prepared/", "desktop/logs/"]
-                        .iter().any(|prefix| name.starts_with(prefix));
+                    || matches!(
+                        name.as_str(),
+                        "manual.identity" | "pair.pending" | "manual.counter" | "manual.sequence"
+                    )
+                    || [
+                        "manual/",
+                        "airgap/",
+                        "transactions/",
+                        "monero/watch/",
+                        "monero/prepared/",
+                        "desktop/logs/",
+                    ]
+                    .iter()
+                    .any(|prefix| name.starts_with(prefix));
                 observer(event, bytes, operational);
             }
         }
@@ -54,13 +65,25 @@ pub(crate) struct ObservedWrite<'a> {
 impl<'a> ObservedWrite<'a> {
     pub(crate) fn begin(path: &'a Path, bytes: u64, runtime: bool) -> Self {
         write_event(path, "saving", bytes, runtime);
-        Self { path, bytes, runtime, complete: false }
+        Self {
+            path,
+            bytes,
+            runtime,
+            complete: false,
+        }
     }
-    pub(crate) fn complete(&mut self) { self.complete = true; }
+    pub(crate) fn complete(&mut self) {
+        self.complete = true;
+    }
 }
 impl Drop for ObservedWrite<'_> {
     fn drop(&mut self) {
-        write_event(self.path, if self.complete { "saved" } else { "error" }, self.bytes, self.runtime);
+        write_event(
+            self.path,
+            if self.complete { "saved" } else { "error" },
+            self.bytes,
+            self.runtime,
+        );
     }
 }
 fn error(kind: io::ErrorKind) -> io::Error {
@@ -128,7 +151,7 @@ pub fn set_typed_checkpoint(callback: impl FnMut(Snapshot, bool) -> io::Result<(
     CHECKPOINT.with(|c| *c.borrow_mut() = Some(Box::new(callback)));
 }
 pub fn clear() {
-    WRITE_OBSERVER.with(|c| *c.borrow_mut()=None);
+    WRITE_OBSERVER.with(|c| *c.borrow_mut() = None);
     CHECKPOINT.with(|c| *c.borrow_mut() = None);
     RAM.with(|r| *r.borrow_mut() = None);
 }
@@ -167,7 +190,9 @@ fn valid(path: &Path) -> io::Result<()> {
         Ok(())
     }
 }
-fn checkpoint() -> io::Result<()> { checkpoint_with_kind(false) }
+fn checkpoint() -> io::Result<()> {
+    checkpoint_with_kind(false)
+}
 fn checkpoint_with_kind(runtime: bool) -> io::Result<()> {
     CHECKPOINT.with(|c| {
         if let Some(f) = c.borrow_mut().as_mut() {
@@ -178,9 +203,7 @@ fn checkpoint_with_kind(runtime: bool) -> io::Result<()> {
 }
 /// Publish a complete RAM restore as one checkpoint. A partially applied
 /// restore must never become the next SFTP revision.
-pub(crate) fn restore_transaction<T>(
-    apply: impl FnOnce() -> crate::Result<T>,
-) -> crate::Result<T> {
+pub(crate) fn restore_transaction<T>(apply: impl FnOnce() -> crate::Result<T>) -> crate::Result<T> {
     let before = RAM.with(|ram| ram.borrow().clone());
     let callback = CHECKPOINT.with(|slot| slot.borrow_mut().take());
     let result = apply();
@@ -318,8 +341,10 @@ pub fn set_permissions(path: impl AsRef<Path>, permissions: Permissions) -> io::
 pub fn remove_file(path: impl AsRef<Path>) -> io::Result<()> {
     let p = path.as_ref();
     if !is_memory(p) {
-        let mut write=ObservedWrite::begin(p, 0, false);
-        std::fs::remove_file(p)?;write.complete();return Ok(());
+        let mut write = ObservedWrite::begin(p, 0, false);
+        std::fs::remove_file(p)?;
+        write.complete();
+        return Ok(());
     }
     valid(p)?;
     RAM.with(|r| {
@@ -336,18 +361,39 @@ pub fn remove_file(path: impl AsRef<Path>) -> io::Result<()> {
 /// Reset a RAM profile in one verified checkpoint, retaining disk ordering for
 /// resumable physical deletion. Only validated caller-owned paths are accepted.
 pub(crate) fn remove_files(paths: &[PathBuf]) -> io::Result<()> {
-    if paths.is_empty() { return Ok(()); }
-    if !is_memory(&paths[0]) { for p in paths { remove_file(p)?; } return Ok(()); }
-    for p in paths { valid(p)?; if !is_memory(p) || !is_file(p) { return Err(error(io::ErrorKind::NotFound)); } }
-    RAM.with(|r| { let mut r=r.borrow_mut(); let ram=r.as_mut().unwrap(); for p in paths {ram.files.remove(p);} });
+    if paths.is_empty() {
+        return Ok(());
+    }
+    if !is_memory(&paths[0]) {
+        for p in paths {
+            remove_file(p)?;
+        }
+        return Ok(());
+    }
+    for p in paths {
+        valid(p)?;
+        if !is_memory(p) || !is_file(p) {
+            return Err(error(io::ErrorKind::NotFound));
+        }
+    }
+    RAM.with(|r| {
+        let mut r = r.borrow_mut();
+        let ram = r.as_mut().unwrap();
+        for p in paths {
+            ram.files.remove(p);
+        }
+    });
     checkpoint()
 }
 pub fn rename(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<()> {
     let a = from.as_ref();
     let b = to.as_ref();
     if !is_memory(a) && !is_memory(b) {
-        let mut write=ObservedWrite::begin(b, std::fs::metadata(a).map_or(0, |info| info.len()), false);
-        std::fs::rename(a,b)?;write.complete();return Ok(());
+        let mut write =
+            ObservedWrite::begin(b, std::fs::metadata(a).map_or(0, |info| info.len()), false);
+        std::fs::rename(a, b)?;
+        write.complete();
+        return Ok(());
     }
     if !is_memory(a) || !is_memory(b) {
         return Err(error(io::ErrorKind::PermissionDenied));
@@ -483,21 +529,38 @@ mod tests {
     use super::*;
     #[test]
     fn lifecycle_reports_real_profile_writes_and_excludes_exports() {
-        let dir=tempfile::tempdir().unwrap();let root=dir.path().join("profile");
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("profile");
         std::fs::create_dir_all(&root).unwrap();
-        let events=std::rc::Rc::new(RefCell::new(Vec::new()));let copy=events.clone();
-        observe_writes(&root,move |state,bytes,runtime|copy.borrow_mut().push((state,bytes,runtime)));
-        crate::storage::atomic_create(&root.join("state"),b"public fixture").unwrap();
-        assert_eq!(*events.borrow(),vec![("saving",14,false),("saved",14,false)]);
+        let events = std::rc::Rc::new(RefCell::new(Vec::new()));
+        let copy = events.clone();
+        observe_writes(&root, move |state, bytes, runtime| {
+            copy.borrow_mut().push((state, bytes, runtime))
+        });
+        crate::storage::atomic_create(&root.join("state"), b"public fixture").unwrap();
+        assert_eq!(
+            *events.borrow(),
+            vec![("saving", 14, false), ("saved", 14, false)]
+        );
         events.borrow_mut().clear();
-        crate::storage::atomic_create(&dir.path().join("export"),b"public fixture").unwrap();
+        crate::storage::atomic_create(&dir.path().join("export"), b"public fixture").unwrap();
         assert!(events.borrow().is_empty());
         // A real failure under the profile is red; a subsequent application
         // validation failure emits no write lifecycle at all.
-        assert!(crate::storage::atomic_replace(&root.join("state/blocked"),b"fixture").is_err());
-        assert_eq!(*events.borrow(),vec![("saving",7,false),("error",7,false)]);
-        events.borrow_mut().clear();let _=crate::format::validate_asset(&crate::format::Asset{network:crate::format::Network::Solana,symbol:"invalid".into(),decimals:9,contract:None});
-        assert!(events.borrow().is_empty());clear();
+        assert!(crate::storage::atomic_replace(&root.join("state/blocked"), b"fixture").is_err());
+        assert_eq!(
+            *events.borrow(),
+            vec![("saving", 7, false), ("error", 7, false)]
+        );
+        events.borrow_mut().clear();
+        let _ = crate::format::validate_asset(&crate::format::Asset {
+            network: crate::format::Network::Solana,
+            symbol: "invalid".into(),
+            decimals: 9,
+            contract: None,
+        });
+        assert!(events.borrow().is_empty());
+        clear();
     }
     #[test]
     fn profile_and_channel_state_roundtrip_without_a_disk_directory() {

@@ -126,10 +126,11 @@ pub fn validate_address(network: &Network, address: &str) -> Result<()> {
                 && body.bytes().any(|c| c.is_ascii_uppercase())
             {
                 let hash = hex::encode(Keccak256::digest(body.to_ascii_lowercase().as_bytes()));
-                if body.bytes().zip(hash.bytes()).any(|(c, h)| {
-                    c.is_ascii_alphabetic()
-                        && c.is_ascii_uppercase() != (h >= b'8')
-                }) {
+                if body
+                    .bytes()
+                    .zip(hash.bytes())
+                    .any(|(c, h)| c.is_ascii_alphabetic() && c.is_ascii_uppercase() != (h >= b'8'))
+                {
                     return Err(Error::Invalid("EVM address checksum does not match"));
                 }
             }
@@ -140,8 +141,10 @@ pub fn validate_address(network: &Network, address: &str) -> Result<()> {
 
 #[cfg(feature = "tpm-short")]
 pub(crate) fn for_display(network: &Network, address: &str) -> String {
-    if !matches!(network, Network::Ethereum | Network::Base | Network::Arbitrum)
-        || validate_address(network, address).is_err()
+    if !matches!(
+        network,
+        Network::Ethereum | Network::Base | Network::Arbitrum
+    ) || validate_address(network, address).is_err()
     {
         return address.to_owned();
     }
@@ -149,16 +152,21 @@ pub(crate) fn for_display(network: &Network, address: &str) -> String {
     let hash = hex::encode(Keccak256::digest(body.as_bytes()));
     let mut formatted = String::from("0x");
     formatted.extend(body.bytes().zip(hash.bytes()).map(|(byte, digit)| {
-        char::from(if digit >= b'8' { byte.to_ascii_uppercase() } else { byte })
+        char::from(if digit >= b'8' {
+            byte.to_ascii_uppercase()
+        } else {
+            byte
+        })
     }));
     formatted
 }
 pub(crate) fn validate_recipient(network: &Network, address: &str) -> Result<()> {
     validate_address(network, address)?;
     let burn = match network {
-        Network::Ethereum | Network::Base | Network::Arbitrum =>
+        Network::Ethereum | Network::Base | Network::Arbitrum => {
             address.eq_ignore_ascii_case("0x0000000000000000000000000000000000000000")
-            || address.eq_ignore_ascii_case("0x000000000000000000000000000000000000dead"),
+                || address.eq_ignore_ascii_case("0x000000000000000000000000000000000000dead")
+        }
         Network::Tron => address == "T9yD14Nj9j7xAB4dbGeiX9h8unkKHxuWwb",
         _ => false,
     };

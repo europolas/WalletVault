@@ -142,7 +142,10 @@ fn approved_interrupted_reset_can_resume_preserving_public_blocks_and_backups() 
     }
     assert!(!dir.path().join("monero/watch/synthetic.dpapi").exists());
     assert!(!dir.path().join("desktop/providers.dpapi").exists());
-    assert!(!dir.path().join("desktop/transaction-notifications.json").exists());
+    assert!(!dir
+        .path()
+        .join("desktop/transaction-notifications.json")
+        .exists());
 }
 #[test]
 fn unpaired_initial_profile_reset_clears_password_and_optional_blocks() {

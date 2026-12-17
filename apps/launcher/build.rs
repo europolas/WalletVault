@@ -16,13 +16,32 @@ fn main() {
             .replace('\\', "\\\\")
     };
     let version = std::env::var("CARGO_PKG_VERSION").unwrap();
-    let mut numbers: Vec<u16> = version.split('-').next().unwrap().split('.')
-        .map(|part| part.parse().expect("Launcher version components must fit Windows VERSIONINFO"))
+    let mut numbers: Vec<u16> = version
+        .split('-')
+        .next()
+        .unwrap()
+        .split('.')
+        .map(|part| {
+            part.parse()
+                .expect("Launcher version components must fit Windows VERSIONINFO")
+        })
         .collect();
-    assert_eq!(numbers.len(), 3, "Launcher version must contain major.minor.patch");
+    assert_eq!(
+        numbers.len(),
+        3,
+        "Launcher version must contain major.minor.patch"
+    );
     numbers.push(0);
-    let numeric_version = numbers.iter().map(u16::to_string).collect::<Vec<_>>().join(",");
-    let file_version = numbers.iter().map(u16::to_string).collect::<Vec<_>>().join(".");
+    let numeric_version = numbers
+        .iter()
+        .map(u16::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    let file_version = numbers
+        .iter()
+        .map(u16::to_string)
+        .collect::<Vec<_>>()
+        .join(".");
     let rc = out.join("WalletVault.rc");
     let res = out.join("WalletVault.res");
     std::fs::write(

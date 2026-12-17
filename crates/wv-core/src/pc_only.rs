@@ -148,8 +148,12 @@ impl State {
         let clock = clock::Clock::start()?;
         let time = clock.current();
         self.payments.rebase_legacy(time);
-        if self.disable_at.is_some() { self.disable_at = Some(time.saturating_add(WAIT)); }
-        if self.next_attempt != 0 { self.next_attempt = backoff_time(self.failures, time); }
+        if self.disable_at.is_some() {
+            self.disable_at = Some(time.saturating_add(WAIT));
+        }
+        if self.next_attempt != 0 {
+            self.next_attempt = backoff_time(self.failures, time);
+        }
         self.clock = Some(clock);
         Ok(time)
     }
@@ -336,12 +340,21 @@ pub(crate) struct Approval {
     pub master: Master,
     pub key: Zeroizing<[u8; 32]>,
 }
+
+pub(crate) struct ApprovalRequest<'a> {
+    pub operation: &'a str,
+    pub summary: Value,
+    pub bound: &'a [u8],
+}
+
 pub(crate) fn authorize(
     root: &Path,
     master: Master,
-    operation: &str,
-    summary: Value,
-    bound: &[u8],
+    ApprovalRequest {
+        operation,
+        summary,
+        bound,
+    }: ApprovalRequest<'_>,
     event: &mut impl FnMut(Value),
     read: &mut impl FnMut(Duration) -> Result<Zeroizing<String>>,
     deadline: Instant,
@@ -366,11 +379,13 @@ pub(crate) fn authorize(
     }
     for attempt in 0..3 {
         let challenge = digest_challenge(&master, operation, &summary, bound)?;
-        event(json!({"event":"secret_required","field":"pc_factor","purpose":operation,"summary":summary,
+        event(
+            json!({"event":"secret_required","field":"pc_factor","purpose":operation,"summary":summary,
             "totp":state.factors.totp.is_some(),"recovery":!state.factors.recovery.is_empty(),
             "credential_ids":state.factors.keys.iter().map(|key| &key.id).collect::<Vec<_>>(),
             "challenge":challenge,"rp":fido::RP_ID,"retry":attempt != 0,
-            "remaining_ms":limit(deadline)?.as_millis()}));
+            "remaining_ms":limit(deadline)?.as_millis()}),
+        );
         let raw = read(limit(deadline)?)?;
         limit(deadline)?;
         let time = state.policy_time()?;
@@ -386,7 +401,11 @@ pub(crate) fn authorize(
                 state.next_attempt = backoff_time(state.failures, time);
                 state.save(root, &master, false, true)?;
                 let wait = Duration::from_secs(state.next_attempt.saturating_sub(time));
-                if !matches!(operation, "verify_batch" | "manage_factors") || attempt == 2 || wait > Duration::from_secs(8) || wait >= limit(deadline)? {
+                if !matches!(operation, "verify_batch" | "manage_factors")
+                    || attempt == 2
+                    || wait > Duration::from_secs(8)
+                    || wait >= limit(deadline)?
+                {
                     return Err(error(
                         "PC_FACTOR_REJECTED",
                         "The code or security key was not accepted. Use a fresh code or your registered key.",
@@ -394,7 +413,10 @@ pub(crate) fn authorize(
                 }
                 std::thread::sleep(wait);
                 if state.policy_time()? < state.next_attempt {
-                    return Err(error("PC_FACTOR_WAIT", "Wait before trying another approval."));
+                    return Err(error(
+                        "PC_FACTOR_WAIT",
+                        "Wait before trying another approval.",
+                    ));
                 }
             }
         }
@@ -458,13 +480,22 @@ fn add_factor(
             let uri = Zeroizing::new(format!("otpauth://totp/WalletVault%3A{}?secret={}&issuer=WalletVault&algorithm=SHA1&digits=6&period=30", &master.id.to_string()[..8], manual.as_str()));
             let mut step = None;
             for attempt in 0..5 {
-                event(json!({"event":"secret_required","field":"pc_totp_enrollment","uri":uri.as_str(),
-                    "manual":manual.as_str(),"retry":attempt != 0,"remaining_ms":limit(deadline)?.as_millis()}));
+                event(
+                    json!({"event":"secret_required","field":"pc_totp_enrollment","uri":uri.as_str(),
+                    "manual":manual.as_str(),"retry":attempt != 0,"remaining_ms":limit(deadline)?.as_millis()}),
+                );
                 let reply: OtpReply = serde_json::from_str(&read(limit(deadline)?)?)?;
                 step = totp::accepted_step(&secret[..20], &reply.code, now()?, None);
-                if step.is_some() { break; }
+                if step.is_some() {
+                    break;
+                }
             }
-            let step = step.ok_or_else(|| error("PC_FACTOR_REJECTED", "The authenticator code did not match. Check the code and try again."))?;
+            let step = step.ok_or_else(|| {
+                error(
+                    "PC_FACTOR_REJECTED",
+                    "The authenticator code did not match. Check the code and try again.",
+                )
+            })?;
             let blob = NativeGate::bundled(master.id)?
                 .with_master(master)?
                 .seal(&secret, &totp_auth(master)?)?;
@@ -556,18 +587,28 @@ fn issue_recovery_codes(
     Ok(())
 }
 
+pub(crate) struct ProtectionChange<'a> {
+    pub action: &'a str,
+    pub method: &'a str,
+    pub rules: Option<PaymentPolicy>,
+    pub delay_days: u8,
+}
+
 pub(crate) fn configure(
     root: &Path,
     password: &str,
-    action: &str,
-    method: &str,
-    rules: Option<payment::Policy>,
-    delay_days: u8,
+    change: ProtectionChange<'_>,
     event: &mut impl FnMut(Value),
     read: &mut impl FnMut(Duration) -> Result<Zeroizing<String>>,
 ) -> Result<Value> {
     let master = Master::load(root, password)?;
     let deadline = Instant::now() + Duration::from_secs(600);
+    let ProtectionChange {
+        action,
+        method,
+        delay_days,
+        ..
+    } = change;
     if action == "setup" {
         if enabled(root)
             || crate::manual_channel::is_paired(root)
@@ -575,10 +616,12 @@ pub(crate) fn configure(
         {
             return Err(Error::Invalid("Standard setup requires an empty, unpaired profile. Use protection mode migration for existing wallets."));
         }
-        let payments=payment::Rules::new(
-            rules.ok_or(Error::Invalid("Set daily limits during Standard setup"))?,
+        let payments = payment::Rules::new(
+            change
+                .rules
+                .ok_or(Error::Invalid("Set daily limits during Standard setup"))?,
         )?;
-        let clock=clock::Clock::start()?;
+        let clock = clock::Clock::start()?;
         NativeGate::preflight()?;
         let key = random_key();
         let sealed = NativeGate::bundled(master.id)?
@@ -607,23 +650,27 @@ pub(crate) fn configure(
         action,
         "schedule_standard" | "enable_standard" | "cancel_standard" | "scheduled_standard_status"
     ) {
-        return migration::to_standard(
-            root, password, master, action, method, rules, event, read, deadline,
-        );
+        return migration::to_standard(root, password, master, change, event, read, deadline);
     }
     let approval = authorize(
         root,
         master,
-        "manage_factors",
-        json!({ "action": action }),
-        method.as_bytes(),
+        ApprovalRequest {
+            operation: "manage_factors",
+            summary: json!({ "action": action }),
+            bound: method.as_bytes(),
+        },
         event,
         read,
         deadline,
     )?;
     if action == "authorize_server_reset" {
-        if !crate::profile_fs::is_memory(root) { return Err(Error::Authentication); }
-        return Ok(crate::app_reset::server_reset_authorized(method=="delete_monero"));
+        if !crate::profile_fs::is_memory(root) {
+            return Err(Error::Authentication);
+        }
+        return Ok(crate::app_reset::server_reset_authorized(
+            method == "delete_monero",
+        ));
     }
     if action == "reset_standard" {
         return crate::app_reset::reset_standard(
@@ -651,7 +698,12 @@ pub(crate) fn configure(
             )
         }
         "payment_policy" => {
-            state.payments.schedule_policy(rules.ok_or(Error::Invalid("Choose a payment policy"))?, time)?;
+            state.payments.schedule_policy(
+                change
+                    .rules
+                    .ok_or(Error::Invalid("Choose a payment policy"))?,
+                time,
+            )?;
             state.save(root, &approval.master, false, false)?;
             return Ok(json!({"pending":true,"ready_at":time.saturating_add(WAIT),"created":true}));
         }
@@ -667,11 +719,7 @@ pub(crate) fn configure(
             return Ok(json!({"pending":true,"ready_at":ready,"created":true}));
         }
         "remove_totp" => {
-            if state.factors.keys.is_empty()
-                || state
-                    .disable_at
-                    .is_none_or(|ready| time < ready)
-            {
+            if state.factors.keys.is_empty() || state.disable_at.is_none_or(|ready| time < ready) {
                 return Err(Error::Invalid(
                     "The authenticator removal waiting period is still active",
                 ));
@@ -686,9 +734,7 @@ pub(crate) fn configure(
             let (network, address) = method.split_once(':').ok_or(Error::Invalid(
                 "Choose a network and enter the full recipient address",
             ))?;
-            let ready = state
-                .payments
-                .activate_recipient(network, address, time)?;
+            let ready = state.payments.activate_recipient(network, address, time)?;
             state.save(root, &approval.master, false, false)?;
             return Ok(json!({"pending":true,"ready_at":ready,"created":true}));
         }

@@ -16,7 +16,7 @@ fn copy(store: &PhoneStore) -> PhoneStore {
     serde_json::from_slice(&serde_json::to_vec(store).unwrap()).unwrap()
 }
 fn pair(dir: &TempDir, store: PhoneStore, pin: &str) -> PhoneStore {
-    wv_core::master::Master::create(dir.path(),PASSWORD).unwrap();
+    wv_core::master::Master::create(dir.path(), PASSWORD).unwrap();
     let challenge = PairSession::start(dir.path()).unwrap();
     let (store, reply) = phone_pair(
         &serde_json::to_string(&challenge.challenge).unwrap(),
@@ -55,7 +55,7 @@ fn create(dir: &TempDir, network: Network, policy: &str) -> VaultFile {
     };
     let result = manual_service::execute(
         Request::CreateOffline {
-            restore_height:0,
+            restore_height: 0,
             root: dir.path().into(),
             wallet_id: None,
             name: "Offline synthetic wallet".into(),
@@ -218,58 +218,243 @@ fn wrong_pin_wrong_phone_capsule_tampering_and_metadata_downgrade_are_rejected()
 
 #[test]
 fn stablecoin_presets_generate_offline_and_monero_preserves_selected_restore_height() {
-    let dir=TempDir::new().unwrap();let mut phone=pair(&dir,phone::initialize(PIN).unwrap(),PIN);
-    let presets:Vec<Asset>=serde_json::from_str(include_str!("../../../apps/windows/TokenAssets.json")).unwrap();
-    assert_eq!(presets.len(),7);
-    for asset in presets.into_iter().chain([Asset{network:Network::Monero,symbol:"XMR".into(),contract:None,decimals:12}]) {
+    let dir = TempDir::new().unwrap();
+    let mut phone = pair(&dir, phone::initialize(PIN).unwrap(), PIN);
+    let presets: Vec<Asset> =
+        serde_json::from_str(include_str!("../../../apps/windows/TokenAssets.json")).unwrap();
+    assert_eq!(presets.len(), 7);
+    for asset in presets.into_iter().chain([Asset {
+        network: Network::Monero,
+        symbol: "XMR".into(),
+        contract: None,
+        decimals: 12,
+    }]) {
         validate_asset(&asset).unwrap();
-        let height=if asset.network==Network::Monero{42}else{0};
-        let expected=asset.clone();
-        let result=manual_service::execute(Request::CreateOffline{root:dir.path().into(),wallet_id:None,name:"Synthetic token wallet".into(),label:asset.symbol.clone(),asset,password:PASSWORD.into(),recovery_policy:"strict_pin".into(),restore_height:height},&mut |_|panic!("Offline creation requested interaction"),&mut |_|panic!("Offline creation requested phone")).unwrap();
-        let file=Store::new(dir.path()).unwrap().get(Uuid::parse_str(result["vault_id"].as_str().unwrap()).unwrap()).unwrap();
-        assert_eq!(file.header.metadata.records[0].asset,expected);
-        let (updated,key)=approve(&dir,phone,&file,PIN);phone=updated;
-        let inner=open_outer(&file,&key).unwrap();let master=wv_core::master::Master::for_file(dir.path(),PASSWORD,&file).unwrap();let records=open_inner(&file,&inner,master.token()).unwrap();
-        assert_eq!(wv_core::addresses::derive_address(&expected.network,&records[0].private_key).unwrap(),records[0].address);
-        if expected.network==Network::Monero {let keys:Value=serde_json::from_str(&records[0].private_key).unwrap();assert_eq!(keys["restore_height"],42);}
-        assert!(!serde_json::to_string(&file).unwrap().contains(&records[0].private_key));
+        let height = if asset.network == Network::Monero {
+            42
+        } else {
+            0
+        };
+        let expected = asset.clone();
+        let result = manual_service::execute(
+            Request::CreateOffline {
+                root: dir.path().into(),
+                wallet_id: None,
+                name: "Synthetic token wallet".into(),
+                label: asset.symbol.clone(),
+                asset,
+                password: PASSWORD.into(),
+                recovery_policy: "strict_pin".into(),
+                restore_height: height,
+            },
+            &mut |_| panic!("Offline creation requested interaction"),
+            &mut |_| panic!("Offline creation requested phone"),
+        )
+        .unwrap();
+        let file = Store::new(dir.path())
+            .unwrap()
+            .get(Uuid::parse_str(result["vault_id"].as_str().unwrap()).unwrap())
+            .unwrap();
+        assert_eq!(file.header.metadata.records[0].asset, expected);
+        let (updated, key) = approve(&dir, phone, &file, PIN);
+        phone = updated;
+        let inner = open_outer(&file, &key).unwrap();
+        let master = wv_core::master::Master::for_file(dir.path(), PASSWORD, &file).unwrap();
+        let records = open_inner(&file, &inner, master.token()).unwrap();
+        assert_eq!(
+            wv_core::addresses::derive_address(&expected.network, &records[0].private_key).unwrap(),
+            records[0].address
+        );
+        if expected.network == Network::Monero {
+            let keys: Value = serde_json::from_str(&records[0].private_key).unwrap();
+            assert_eq!(keys["restore_height"], 42);
+        }
+        assert!(!serde_json::to_string(&file)
+            .unwrap()
+            .contains(&records[0].private_key));
     }
 }
 
 #[test]
-fn record_organization_and_password_only_delete_preserve_other_ciphertexts(){
- let dir=TempDir::new().unwrap();let _phone=pair(&dir,phone::initialize(PIN).unwrap(),PIN);
- let a=create(&dir,Network::Ethereum,"strict_pin");let b=create(&dir,Network::Solana,"strict_pin");
- let store=Store::new(dir.path()).unwrap();let before=serde_json::to_vec(&store.get(a.header.vault_id).unwrap()).unwrap();
- let update=|password:&str,expected|manual_service::execute(Request::UpdateRecord{root:dir.path().into(),vault_id:a.header.vault_id,expected_revision:a.header.revision,organization_revision:expected,password:password.into(),label:"Renamed savings key".into(),wallet_id:b.header.wallet_id},&mut |_|panic!("No phone required for metadata"),&mut |_|panic!("No phone required"));
- assert!(update("wrong",0).is_err());assert!(!dir.path().join(wv_core::organization::FILE).exists());
- update(PASSWORD,0).unwrap();assert!(update(PASSWORD,0).is_err());
- let org=wv_core::organization::load(dir.path()).unwrap();assert_eq!(org.entries[&a.header.vault_id].wallet_id,b.header.wallet_id);assert_eq!(org.entries[&a.header.vault_id].label,"Renamed savings key");
- assert_eq!(before,serde_json::to_vec(&store.get(a.header.vault_id).unwrap()).unwrap());
- // The same actions must mutate the RAM/SFTP snapshot, never create a local profile.
- let ram=dir.path().join("absent-ram-profile");
- let mut snapshot=wv_core::profile_fs::Snapshot::default();
- for relative in ["vault.credential".to_string(),wv_core::organization::FILE.to_string(),format!("vaults/{}.wvlt",a.header.vault_id),format!("vaults/{}.wvlt",b.header.vault_id)]{snapshot.files.insert(relative.clone(),encode(&std::fs::read(dir.path().join(relative)).unwrap()));}
- wv_core::profile_fs::activate(&ram,snapshot).unwrap();
- struct ClearRam;impl Drop for ClearRam{fn drop(&mut self){wv_core::profile_fs::clear();}}let clear=ClearRam;
- let checkpoints=std::rc::Rc::new(std::cell::Cell::new(0));let observed=checkpoints.clone();wv_core::profile_fs::set_checkpoint(move |_|{observed.set(observed.get()+1);Ok(())});
- manual_service::execute(Request::UpdateRecord{root:ram.clone(),vault_id:a.header.vault_id,expected_revision:a.header.revision,organization_revision:1,password:PASSWORD.into(),label:"RAM/SFTP label".into(),wallet_id:b.header.wallet_id},&mut |_|panic!(),&mut |_|panic!()).unwrap();
- manual_service::execute(Request::DeleteRecord{root:ram.clone(),vault_id:a.header.vault_id,expected_revision:a.header.revision,password:PASSWORD.into()},&mut |_|panic!(),&mut |_|panic!()).unwrap();
- let exported=wv_core::profile_fs::snapshot();assert!(!exported.files.contains_key(&format!("vaults/{}.wvlt",a.header.vault_id)));assert!(exported.files.contains_key(&format!("vaults/{}.wvlt",b.header.vault_id)));assert!(exported.files.contains_key(wv_core::organization::FILE));assert!(checkpoints.get()>=2);assert!(!ram.exists());drop(clear);
- let delete=|password:&str,revision|manual_service::execute(Request::DeleteRecord{root:dir.path().into(),vault_id:a.header.vault_id,expected_revision:revision,password:password.into()},&mut |_|panic!("No phone required for deletion"),&mut |_|panic!("No phone required"));
- assert!(delete("wrong",a.header.revision).is_err());assert!(delete(PASSWORD,a.header.revision+1).is_err());assert!(store.get(a.header.vault_id).is_ok());
- delete(PASSWORD,a.header.revision).unwrap();assert!(store.get(a.header.vault_id).is_err());assert_eq!(store.list().unwrap().len(),1);assert_eq!(serde_json::to_vec(&b).unwrap(),serde_json::to_vec(&store.get(b.header.vault_id).unwrap()).unwrap());
+fn record_organization_and_password_only_delete_preserve_other_ciphertexts() {
+    let dir = TempDir::new().unwrap();
+    let _phone = pair(&dir, phone::initialize(PIN).unwrap(), PIN);
+    let a = create(&dir, Network::Ethereum, "strict_pin");
+    let b = create(&dir, Network::Solana, "strict_pin");
+    let store = Store::new(dir.path()).unwrap();
+    let before = serde_json::to_vec(&store.get(a.header.vault_id).unwrap()).unwrap();
+    let update = |password: &str, expected| {
+        manual_service::execute(
+            Request::UpdateRecord {
+                root: dir.path().into(),
+                vault_id: a.header.vault_id,
+                expected_revision: a.header.revision,
+                organization_revision: expected,
+                password: password.into(),
+                label: "Renamed savings key".into(),
+                wallet_id: b.header.wallet_id,
+            },
+            &mut |_| panic!("No phone required for metadata"),
+            &mut |_| panic!("No phone required"),
+        )
+    };
+    assert!(update("wrong", 0).is_err());
+    assert!(!dir.path().join(wv_core::organization::FILE).exists());
+    update(PASSWORD, 0).unwrap();
+    assert!(update(PASSWORD, 0).is_err());
+    let org = wv_core::organization::load(dir.path()).unwrap();
+    assert_eq!(
+        org.entries[&a.header.vault_id].wallet_id,
+        b.header.wallet_id
+    );
+    assert_eq!(org.entries[&a.header.vault_id].label, "Renamed savings key");
+    assert_eq!(
+        before,
+        serde_json::to_vec(&store.get(a.header.vault_id).unwrap()).unwrap()
+    );
+    // The same actions must mutate the RAM/SFTP snapshot, never create a local profile.
+    let ram = dir.path().join("absent-ram-profile");
+    let mut snapshot = wv_core::profile_fs::Snapshot::default();
+    for relative in [
+        "vault.credential".to_string(),
+        wv_core::organization::FILE.to_string(),
+        format!("vaults/{}.wvlt", a.header.vault_id),
+        format!("vaults/{}.wvlt", b.header.vault_id),
+    ] {
+        snapshot.files.insert(
+            relative.clone(),
+            encode(&std::fs::read(dir.path().join(relative)).unwrap()),
+        );
+    }
+    wv_core::profile_fs::activate(&ram, snapshot).unwrap();
+    struct ClearRam;
+    impl Drop for ClearRam {
+        fn drop(&mut self) {
+            wv_core::profile_fs::clear();
+        }
+    }
+    let clear = ClearRam;
+    let checkpoints = std::rc::Rc::new(std::cell::Cell::new(0));
+    let observed = checkpoints.clone();
+    wv_core::profile_fs::set_checkpoint(move |_| {
+        observed.set(observed.get() + 1);
+        Ok(())
+    });
+    manual_service::execute(
+        Request::UpdateRecord {
+            root: ram.clone(),
+            vault_id: a.header.vault_id,
+            expected_revision: a.header.revision,
+            organization_revision: 1,
+            password: PASSWORD.into(),
+            label: "RAM/SFTP label".into(),
+            wallet_id: b.header.wallet_id,
+        },
+        &mut |_| panic!(),
+        &mut |_| panic!(),
+    )
+    .unwrap();
+    manual_service::execute(
+        Request::DeleteRecord {
+            root: ram.clone(),
+            vault_id: a.header.vault_id,
+            expected_revision: a.header.revision,
+            password: PASSWORD.into(),
+        },
+        &mut |_| panic!(),
+        &mut |_| panic!(),
+    )
+    .unwrap();
+    let exported = wv_core::profile_fs::snapshot();
+    assert!(!exported
+        .files
+        .contains_key(&format!("vaults/{}.wvlt", a.header.vault_id)));
+    assert!(exported
+        .files
+        .contains_key(&format!("vaults/{}.wvlt", b.header.vault_id)));
+    assert!(exported.files.contains_key(wv_core::organization::FILE));
+    assert!(checkpoints.get() >= 2);
+    assert!(!ram.exists());
+    drop(clear);
+    let delete = |password: &str, revision| {
+        manual_service::execute(
+            Request::DeleteRecord {
+                root: dir.path().into(),
+                vault_id: a.header.vault_id,
+                expected_revision: revision,
+                password: password.into(),
+            },
+            &mut |_| panic!("No phone required for deletion"),
+            &mut |_| panic!("No phone required"),
+        )
+    };
+    assert!(delete("wrong", a.header.revision).is_err());
+    assert!(delete(PASSWORD, a.header.revision + 1).is_err());
+    assert!(store.get(a.header.vault_id).is_ok());
+    delete(PASSWORD, a.header.revision).unwrap();
+    assert!(store.get(a.header.vault_id).is_err());
+    assert_eq!(store.list().unwrap().len(), 1);
+    assert_eq!(
+        serde_json::to_vec(&b).unwrap(),
+        serde_json::to_vec(&store.get(b.header.vault_id).unwrap()).unwrap()
+    );
 }
 
 #[test]
 fn batch_items_share_one_wallet_and_create_independent_encrypted_keys() {
- let dir=TempDir::new().unwrap();let mut phone=pair(&dir,phone::initialize(PIN).unwrap(),PIN);
- let wallet=Uuid::new_v4();let mut addresses=std::collections::BTreeSet::new();let mut ids=std::collections::BTreeSet::new();
- for network in [Network::Ethereum,Network::Solana] {for index in 1..=2 {
-  let asset=Asset{network:network.clone(),symbol:if network==Network::Solana{"SOL"}else{"ETH"}.into(),contract:None,decimals:if network==Network::Solana{9}else{18}};
-  let result=manual_service::execute(Request::CreateOffline{root:dir.path().into(),wallet_id:Some(wallet),name:"Batch wallet".into(),label:format!("Main {index}"),asset,password:PASSWORD.into(),recovery_policy:"strict_pin".into(),restore_height:0},&mut |_|panic!("Batch needs no phone"),&mut |_|panic!("Batch needs no response")).unwrap();
-  assert_eq!(result["wallet_id"],wallet.to_string());assert!(!result.to_string().contains("private_key"));
-  let id=Uuid::parse_str(result["vault_id"].as_str().unwrap()).unwrap();assert!(ids.insert(id));let file=Store::new(dir.path()).unwrap().get(id).unwrap();assert_eq!(file.header.wallet_id,wallet);assert_eq!(file.header.metadata.records[0].label,format!("Main {index}"));assert!(addresses.insert(file.header.metadata.records[0].address.clone()));
-  let (next,key)=approve(&dir,phone,&file,PIN);phone=next;let inner=open_outer(&file,&key).unwrap();let master=wv_core::master::Master::for_file(dir.path(),PASSWORD,&file).unwrap();let secret=open_inner(&file,&inner,master.token()).unwrap();assert!(!serde_json::to_string(&file).unwrap().contains(&secret[0].private_key));
- }}assert_eq!(Store::new(dir.path()).unwrap().list().unwrap().len(),4);
+    let dir = TempDir::new().unwrap();
+    let mut phone = pair(&dir, phone::initialize(PIN).unwrap(), PIN);
+    let wallet = Uuid::new_v4();
+    let mut addresses = std::collections::BTreeSet::new();
+    let mut ids = std::collections::BTreeSet::new();
+    for network in [Network::Ethereum, Network::Solana] {
+        for index in 1..=2 {
+            let asset = Asset {
+                network: network.clone(),
+                symbol: if network == Network::Solana {
+                    "SOL"
+                } else {
+                    "ETH"
+                }
+                .into(),
+                contract: None,
+                decimals: if network == Network::Solana { 9 } else { 18 },
+            };
+            let result = manual_service::execute(
+                Request::CreateOffline {
+                    root: dir.path().into(),
+                    wallet_id: Some(wallet),
+                    name: "Batch wallet".into(),
+                    label: format!("Main {index}"),
+                    asset,
+                    password: PASSWORD.into(),
+                    recovery_policy: "strict_pin".into(),
+                    restore_height: 0,
+                },
+                &mut |_| panic!("Batch needs no phone"),
+                &mut |_| panic!("Batch needs no response"),
+            )
+            .unwrap();
+            assert_eq!(result["wallet_id"], wallet.to_string());
+            assert!(!result.to_string().contains("private_key"));
+            let id = Uuid::parse_str(result["vault_id"].as_str().unwrap()).unwrap();
+            assert!(ids.insert(id));
+            let file = Store::new(dir.path()).unwrap().get(id).unwrap();
+            assert_eq!(file.header.wallet_id, wallet);
+            assert_eq!(
+                file.header.metadata.records[0].label,
+                format!("Main {index}")
+            );
+            assert!(addresses.insert(file.header.metadata.records[0].address.clone()));
+            let (next, key) = approve(&dir, phone, &file, PIN);
+            phone = next;
+            let inner = open_outer(&file, &key).unwrap();
+            let master = wv_core::master::Master::for_file(dir.path(), PASSWORD, &file).unwrap();
+            let secret = open_inner(&file, &inner, master.token()).unwrap();
+            assert!(!serde_json::to_string(&file)
+                .unwrap()
+                .contains(&secret[0].private_key));
+        }
+    }
+    assert_eq!(Store::new(dir.path()).unwrap().list().unwrap().len(), 4);
 }

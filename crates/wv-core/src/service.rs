@@ -26,10 +26,36 @@ pub enum Request {
         #[serde(default)]
         delay_days: u8,
     },
-    AppReset {root:PathBuf,password:String,mode:String,#[serde(default)]recovery_phrase:String,#[serde(default)]delete_monero:bool,#[serde(default)]authorize_server_only:bool},
-    UpdateRecord { root: PathBuf, vault_id: Uuid, expected_revision:u64, organization_revision:u64, password:String, label:String, wallet_id:Uuid },
-    DeleteRecord { root:PathBuf, vault_id:Uuid, expected_revision:u64, password:String },
-    SetPcPassword { root: PathBuf, password: String },
+    AppReset {
+        root: PathBuf,
+        password: String,
+        mode: String,
+        #[serde(default)]
+        recovery_phrase: String,
+        #[serde(default)]
+        delete_monero: bool,
+        #[serde(default)]
+        authorize_server_only: bool,
+    },
+    UpdateRecord {
+        root: PathBuf,
+        vault_id: Uuid,
+        expected_revision: u64,
+        organization_revision: u64,
+        password: String,
+        label: String,
+        wallet_id: Uuid,
+    },
+    DeleteRecord {
+        root: PathBuf,
+        vault_id: Uuid,
+        expected_revision: u64,
+        password: String,
+    },
+    SetPcPassword {
+        root: PathBuf,
+        password: String,
+    },
     StoragePasswordCheck {
         root: PathBuf,
         password: String,
@@ -48,9 +74,14 @@ pub enum Request {
         id: Uuid,
         expected_revision: u64,
     },
-    ReplacePhone { root: PathBuf },
+    ReplacePhone {
+        root: PathBuf,
+    },
     #[cfg(feature = "tpm-short")]
-    RebindTpmRecords { root: PathBuf, password: String },
+    RebindTpmRecords {
+        root: PathBuf,
+        password: String,
+    },
     SetupPhone {
         root: PathBuf,
     },
@@ -101,7 +132,11 @@ pub enum Request {
         host: String,
         vault_id: Uuid,
     },
-    PhoneMaintenance {root:PathBuf, #[serde(default)] require_pc_confirmation:bool},
+    PhoneMaintenance {
+        root: PathBuf,
+        #[serde(default)]
+        require_pc_confirmation: bool,
+    },
     PrepareTransfer {
         root: PathBuf,
         vault_id: Uuid,
@@ -126,8 +161,12 @@ pub enum Request {
         vault_id: Uuid,
         package: crate::offline_transfer::Package,
     },
-    #[cfg(feature="monero-pc")]
-    MoneroCrossPc {root:PathBuf,vault_id:Uuid,command:crate::monero_pc::cross_pc::Command},
+    #[cfg(feature = "monero-pc")]
+    MoneroCrossPc {
+        root: PathBuf,
+        vault_id: Uuid,
+        command: crate::monero_pc::cross_pc::Command,
+    },
     SignTransfer {
         root: PathBuf,
         host: String,
@@ -150,7 +189,14 @@ pub enum Request {
         #[serde(default)]
         fiat: Option<crate::transfer_journal::FiatSnapshot>,
     },
-    AddressHistory {root:PathBuf,vault_id:Uuid,endpoint:String,#[serde(default)]tron_api_key:Option<String>,cursor:Option<String>},
+    AddressHistory {
+        root: PathBuf,
+        vault_id: Uuid,
+        endpoint: String,
+        #[serde(default)]
+        tron_api_key: Option<String>,
+        cursor: Option<String>,
+    },
     TransferHistory {
         root: PathBuf,
     },
@@ -199,7 +245,13 @@ pub enum Request {
         #[serde(default)]
         tron_api_key: Option<String>,
     },
-    ValidateAddress {root:PathBuf,network:Network,address:String,#[serde(default)] recipient:bool},
+    ValidateAddress {
+        root: PathBuf,
+        network: Network,
+        address: String,
+        #[serde(default)]
+        recipient: bool,
+    },
     ProbeProvider {
         root: PathBuf,
         network: Network,
@@ -286,7 +338,14 @@ impl Request {
                 private_key.zeroize();
                 password.zeroize();
             }
-            Self::AppReset {password,recovery_phrase,..}=>{password.zeroize();recovery_phrase.zeroize();},
+            Self::AppReset {
+                password,
+                recovery_phrase,
+                ..
+            } => {
+                password.zeroize();
+                recovery_phrase.zeroize();
+            }
             Self::CreateOffline { password, .. }
             | Self::Verify { password, .. }
             | Self::Export { password, .. }
@@ -300,15 +359,23 @@ impl Request {
                 old_password.zeroize();
                 new_password.zeroize();
             }
-            Self::UpdateRecord { password,.. } | Self::DeleteRecord { password,.. } | Self::StoragePasswordCheck { password, .. } | Self::SetPcPassword { password, .. } => password.zeroize(),
+            Self::UpdateRecord { password, .. }
+            | Self::DeleteRecord { password, .. }
+            | Self::StoragePasswordCheck { password, .. }
+            | Self::SetPcPassword { password, .. } => password.zeroize(),
             #[cfg(feature = "tpm-short")]
-            Self::RebindTpmRecords { password, .. } | Self::ConfigurePcProtection { password, .. } => password.zeroize(),
+            Self::RebindTpmRecords { password, .. }
+            | Self::ConfigurePcProtection { password, .. } => password.zeroize(),
             _ => {}
         }
     }
     pub fn root(&self) -> &std::path::Path {
         match self {
-            Self::AppReset {root,..} | Self::UpdateRecord {root,..} | Self::DeleteRecord {root,..} | Self::StoragePasswordCheck { root, .. } | Self::SetPcPassword { root, .. }
+            Self::AppReset { root, .. }
+            | Self::UpdateRecord { root, .. }
+            | Self::DeleteRecord { root, .. }
+            | Self::StoragePasswordCheck { root, .. }
+            | Self::SetPcPassword { root, .. }
             | Self::ListRecipients { root }
             | Self::SaveRecipient { root, .. }
             | Self::DeleteRecipient { root, .. } => root,
@@ -325,12 +392,14 @@ impl Request {
             Self::RotateOnPhone { root, .. } => root,
             Self::CreateOnPhone { root, .. } => root,
             Self::VerifyOnPhone { root, .. } => root,
-            Self::PhoneMaintenance {root,..} | Self::PrepareTransfer { root, .. } | Self::PrepareOfflineTransfer {root,..} => root,
-            Self::SignTransfer { root, .. } | Self::InspectOfflineTransfer {root,..} => root,
-            #[cfg(feature="monero-pc")]
-            Self::MoneroCrossPc {root,..}=>root,
+            Self::PhoneMaintenance { root, .. }
+            | Self::PrepareTransfer { root, .. }
+            | Self::PrepareOfflineTransfer { root, .. } => root,
+            Self::SignTransfer { root, .. } | Self::InspectOfflineTransfer { root, .. } => root,
+            #[cfg(feature = "monero-pc")]
+            Self::MoneroCrossPc { root, .. } => root,
             Self::BroadcastTransfer { root, .. } => root,
-            Self::AddressHistory { root,.. } | Self::TransferHistory { root, .. } => root,
+            Self::AddressHistory { root, .. } | Self::TransferHistory { root, .. } => root,
             Self::RefreshTransfer { root, .. } => root,
             Self::ChangeVaultPassword { root, .. } => root,
             Self::BackupReadiness { root, .. } => root,
@@ -340,7 +409,7 @@ impl Request {
             Self::CheckBackup { root, .. } => root,
             Self::Status { root, .. } => root,
             Self::Balance { root, .. } => root,
-            Self::ProbeProvider { root, .. } | Self::ValidateAddress {root,..} => root,
+            Self::ProbeProvider { root, .. } | Self::ValidateAddress { root, .. } => root,
             Self::Pair { root, .. } | Self::PairQrHybrid { root } => root,
             Self::ConfirmPair { root, .. } => root,
             Self::ResetPairing { root, .. } => root,
@@ -406,19 +475,29 @@ pub fn execute(request: Request, event: &mut impl FnMut(Value)) -> Result<Value>
             crate::master::Master::load(&root, &password)?;
             Ok(json!({"verified":true}))
         }
-        Request::AppReset {..} => Err(Error::Invalid("Use the standalone authenticated reset flow")),
+        Request::AppReset { .. } => Err(Error::Invalid(
+            "Use the standalone authenticated reset flow",
+        )),
         #[cfg(feature = "tpm-short")]
         Request::ConfigurePcProtection { password, .. } => {
             drop(Zeroizing::new(password));
-            Err(Error::Invalid("Use the standalone Standard protection wizard"))
+            Err(Error::Invalid(
+                "Use the standalone Standard protection wizard",
+            ))
         }
-        Request::ReplacePhone { .. } => Err(Error::Invalid("Use the standalone phone replacement flow")),
+        Request::ReplacePhone { .. } => {
+            Err(Error::Invalid("Use the standalone phone replacement flow"))
+        }
         #[cfg(feature = "tpm-short")]
         Request::RebindTpmRecords { password, .. } => {
             drop(Zeroizing::new(password));
-            Err(Error::Invalid("Re-bind TPM records using encrypted USB recovery"))
+            Err(Error::Invalid(
+                "Re-bind TPM records using encrypted USB recovery",
+            ))
         }
-        Request::SetupPhone { .. } | Request::PairQrHybrid { .. } => Err(Error::Invalid("Use the standalone phone setup wizard")),
+        Request::SetupPhone { .. } | Request::PairQrHybrid { .. } => {
+            Err(Error::Invalid("Use the standalone phone setup wizard"))
+        }
         #[cfg(feature = "tpm-short")]
         Request::EnableTpm { .. } => Err(Error::Invalid(
             "Enable TPM approvals using the offline USB flow",
@@ -436,20 +515,35 @@ pub fn execute(request: Request, event: &mut impl FnMut(Value)) -> Result<Value>
         Request::RotateOnPhone { .. } => Err(Error::Invalid(
             "rotation requires offline optical transport",
         )),
-        Request::AddressHistory {root,vault_id,endpoint,tron_api_key,cursor}=>{
-            let file=Store::read_only(&root).get(vault_id)?;
-            let record=&file.header.metadata.records[0];
-            let provider=crate::balances::Provider{network:record.asset.network.clone(),endpoint,enabled:true,tron_api_key};
-            #[cfg(feature="monero-pc")]
-            let mut history=if record.asset.network==Network::Monero {crate::monero_pc::history(&root,vault_id,record,cursor.as_deref())?} else {crate::public_history::fetch(record,&provider,cursor.as_deref())?};
-            #[cfg(not(feature="monero-pc"))]
-            let mut history=crate::public_history::fetch(record,&provider,cursor.as_deref())?;
+        Request::AddressHistory {
+            root,
+            vault_id,
+            endpoint,
+            tron_api_key,
+            cursor,
+        } => {
+            let file = Store::read_only(&root).get(vault_id)?;
+            let record = &file.header.metadata.records[0];
+            let provider = crate::balances::Provider {
+                network: record.asset.network.clone(),
+                endpoint,
+                enabled: true,
+                tron_api_key,
+            };
+            #[cfg(feature = "monero-pc")]
+            let mut history = if record.asset.network == Network::Monero {
+                crate::monero_pc::history(&root, vault_id, record, cursor.as_deref())?
+            } else {
+                crate::public_history::fetch(record, &provider, cursor.as_deref())?
+            };
+            #[cfg(not(feature = "monero-pc"))]
+            let mut history = crate::public_history::fetch(record, &provider, cursor.as_deref())?;
             // Public history has checked network identity; official wallet2 caches
             // belong to the mainnet record. Regtest builds never assert provenance.
-            history["mainnet_verified"]=json!(!cfg!(feature="monero-regtest"));
-            history["network"]=serde_json::to_value(&record.asset.network)?;
-            history["address"]=json!(record.address);
-            history["symbol"]=json!(record.asset.symbol);
+            history["mainnet_verified"] = json!(!cfg!(feature = "monero-regtest"));
+            history["network"] = serde_json::to_value(&record.asset.network)?;
+            history["address"] = json!(record.address);
+            history["symbol"] = json!(record.asset.symbol);
             Ok(history)
         }
         Request::TransferHistory { root } => {
@@ -475,7 +569,9 @@ pub fn execute(request: Request, event: &mut impl FnMut(Value)) -> Result<Value>
             crate::transfer_journal::refresh_with_receipt(&root, id, &provider, include_receipt)
         }
 
-        Request::UpdateRecord {..} | Request::DeleteRecord {..} | Request::ListRecipients { .. }
+        Request::UpdateRecord { .. }
+        | Request::DeleteRecord { .. }
+        | Request::ListRecipients { .. }
         | Request::SaveRecipient { .. }
         | Request::DeleteRecipient { .. } => Err(Error::Invalid(
             "Address book requires the standalone manual transport",
@@ -575,7 +671,9 @@ pub fn execute(request: Request, event: &mut impl FnMut(Value)) -> Result<Value>
                 },
             )
         }
-        Request::PhoneMaintenance {..}=>Err(Error::Invalid("PIN change confirmation requires the paired manual or USB channel")),
+        Request::PhoneMaintenance { .. } => Err(Error::Invalid(
+            "PIN change confirmation requires the paired manual or USB channel",
+        )),
         Request::PrepareTransfer {
             root,
             vault_id,
@@ -595,20 +693,42 @@ pub fn execute(request: Request, event: &mut impl FnMut(Value)) -> Result<Value>
             let plan = crate::transactions::prepare(record, &provider, recipient, &amount)?;
             Ok(json!({"summary":plan.summary(record)?,"plan":plan}))
         }
-        Request::PrepareOfflineTransfer {root,vault_id,endpoint,tron_api_key,nonce_account,recipient,amount} => {
-            let file=Store::read_only(&root).get(vault_id)?;
-            let record=&file.header.metadata.records[0];
-            let provider=crate::balances::Provider{network:record.asset.network.clone(),endpoint,enabled:true,tron_api_key};
-            let transfer=crate::solana_nonce::prepare(record,&provider,nonce_account,recipient,&amount)?;
-            let plan=crate::transactions::TransferPlan::SolanaDurable{transfer:Box::new(transfer)};
+        Request::PrepareOfflineTransfer {
+            root,
+            vault_id,
+            endpoint,
+            tron_api_key,
+            nonce_account,
+            recipient,
+            amount,
+        } => {
+            let file = Store::read_only(&root).get(vault_id)?;
+            let record = &file.header.metadata.records[0];
+            let provider = crate::balances::Provider {
+                network: record.asset.network.clone(),
+                endpoint,
+                enabled: true,
+                tron_api_key,
+            };
+            let transfer =
+                crate::solana_nonce::prepare(record, &provider, nonce_account, recipient, &amount)?;
+            let plan = crate::transactions::TransferPlan::SolanaDurable {
+                transfer: Box::new(transfer),
+            };
             Ok(json!({"summary":plan.summary(record)?,"plan":plan}))
         }
-        Request::InspectOfflineTransfer {root,vault_id,package} => {
-            let file=Store::read_only(&root).get(vault_id)?;
+        Request::InspectOfflineTransfer {
+            root,
+            vault_id,
+            package,
+        } => {
+            let file = Store::read_only(&root).get(vault_id)?;
             package.inspect(&file.header.metadata.records[0])
         }
-        #[cfg(feature="monero-pc")]
-        Request::MoneroCrossPc {..}=>Err(Error::Invalid("Encrypted Monero exchange requires the isolated manual approval service")),
+        #[cfg(feature = "monero-pc")]
+        Request::MoneroCrossPc { .. } => Err(Error::Invalid(
+            "Encrypted Monero exchange requires the isolated manual approval service",
+        )),
         Request::SignTransfer {
             root,
             host,
@@ -655,14 +775,11 @@ pub fn execute(request: Request, event: &mut impl FnMut(Value)) -> Result<Value>
                 tron_api_key,
             };
             crate::transactions::verify(&signed, record)?;
-            if validate_current {crate::transactions::validate_before_sign(&signed.plan,record,&provider)?;}
-            let mut entry = crate::transfer_journal::before(
-                &root,
-                vault_id,
-                record,
-                &signed,
-                fiat,
-            )?;
+            if validate_current {
+                crate::transactions::validate_before_sign(&signed.plan, record, &provider)?;
+            }
+            let mut entry =
+                crate::transfer_journal::before(&root, vault_id, record, &signed, fiat)?;
             let mut result = crate::transactions::broadcast(&signed, record, &provider)?;
             let recorded = crate::transfer_journal::submitted(&root, &mut entry).is_ok();
             result["history_id"] = json!(entry.id);
@@ -821,23 +938,33 @@ pub fn execute(request: Request, event: &mut impl FnMut(Value)) -> Result<Value>
             vault_id,
             password,
         } => open(root, host, vault_id, password, false, event),
-        Request::VerifyBatch { .. } => Err(Error::Invalid("Batch verification requires paired USB approval")),
+        Request::VerifyBatch { .. } => Err(Error::Invalid(
+            "Batch verification requires paired USB approval",
+        )),
         Request::CheckTpmBinding { root, vault_id } => {
             #[cfg(feature = "tpm-short")]
             {
-                let file = Store::read_only(&root).get(vault_id)
-                    .map_err(|error|match error {
-                        Error::Json(_) | Error::Authentication | Error::Invalid(_) => Error::Invalid("Stored wallet record failed integrity validation"),
+                let file = Store::read_only(&root)
+                    .get(vault_id)
+                    .map_err(|error| match error {
+                        Error::Json(_) | Error::Authentication | Error::Invalid(_) => {
+                            Error::Invalid("Stored wallet record failed integrity validation")
+                        }
                         other => other,
                     })?;
                 if file.header.version == crate::pc_only::FILE_VERSION {
-                    return Err(Error::Invalid("Verify unlock checks Standard TPM protection after the second factor"));
+                    return Err(Error::Invalid(
+                        "Verify unlock checks Standard TPM protection after the second factor",
+                    ));
                 }
                 let credential = file.header.credential_id.ok_or(Error::Authentication)?;
-                let record = crate::tpm_short::LabRecord::from_vault(&file)
-                    .map_err(|_| Error::Invalid("Stored wallet record failed integrity validation"))?;
+                let record = crate::tpm_short::LabRecord::from_vault(&file).map_err(|_| {
+                    Error::Invalid("Stored wallet record failed integrity validation")
+                })?;
                 if crate::master::Credential::read(&root)?.id != credential {
-                    return Err(Error::Invalid("Wallet record credential does not match this profile"));
+                    return Err(Error::Invalid(
+                        "Wallet record credential does not match this profile",
+                    ));
                 }
                 record.check_phone_binding(&root)?;
                 record.check_native_binding(credential)?;
@@ -884,7 +1011,12 @@ pub fn execute(request: Request, event: &mut impl FnMut(Value)) -> Result<Value>
                 record, &provider,
             )?)?)
         }
-        Request::ValidateAddress {root:_,network,address,recipient} => {
+        Request::ValidateAddress {
+            root: _,
+            network,
+            address,
+            recipient,
+        } => {
             let result = if address.len() > 200 {
                 Err(Error::Invalid("Address is too long"))
             } else if recipient {

@@ -116,13 +116,18 @@ fn damaged_session_does_not_hide_healthy_sessions_or_free_its_replay_id() {
     let (sessions, partial) = list(area.path(), id, &r).unwrap();
     assert!(partial);
     assert_eq!(sessions.len(), 1);
-    assert_eq!(sessions[0]["descriptor"]["session_id"], json!(healthy.session_id));
+    assert_eq!(
+        sessions[0]["descriptor"]["session_id"],
+        json!(healthy.session_id)
+    );
     assert!(join(area.path(), id, &r, &incoming, PASSWORD).is_err());
     assert_eq!(files(area.path()), before);
     let new_session = begin(area.path(), id, &r, PASSWORD).unwrap();
     assert_ne!(new_session.session_id, incoming.session_id);
-    assert_eq!(files(area.path()).get(&format!("{}.dpapi", incoming.session_id)),
-               before.get(&format!("{}.dpapi", incoming.session_id)));
+    assert_eq!(
+        files(area.path()).get(&format!("{}.dpapi", incoming.session_id)),
+        before.get(&format!("{}.dpapi", incoming.session_id))
+    );
 }
 
 #[test]
