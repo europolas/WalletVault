@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <StartupObject>WalletVault.Program</StartupObject>
+    <WindowsSdkPackageVersion>10.0.19041.57</WindowsSdkPackageVersion>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>WalletVault</AssemblyName>
+    <Version>0.4.31-dev</Version>
+    <AssemblyVersion>0.4.31.0</AssemblyVersion>
+    <NeutralLanguage>en</NeutralLanguage>
+    <!-- UI and fallback resources are English. Keep globalization/region support. -->
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <ApplicationIcon>Assets/WalletVault.ico</ApplicationIcon>
+    <RootNamespace>WalletVault</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="AirgapDialog.cs;Dialogs.cs;HelpForm.cs;MainForm.cs;MainLayout.cs;ManualApprovalDialog.cs;NetworkSettingsForm.cs;ProviderSettings.cs;Theme.cs;WalletTreeView.cs;WindowChrome.cs;WindowCaption.cs" />
+    <Resource Include="Assets/WalletVault.ico" />
+    <None Update="UiFixture.json" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
+    <AssemblyMetadata Include="WalletVault.MoneroDaemonSha256" Value="$(WalletVaultMoneroDaemonSha256)" Condition="'$(WalletVaultMoneroDaemonSha256)' != ''" />
+    <EmbeddedResource Include="StarterGuideContent.json" LogicalName="WalletVault.StarterGuideContent.json" />
+    <EmbeddedResource Include="HelpTopics.json" LogicalName="WalletVault.HelpTopics.json" />
+    <EmbeddedResource Include="HelpRevision.json" LogicalName="WalletVault.HelpRevision.json" />
+    <EmbeddedResource Include="TokenAssets.json" LogicalName="WalletVault.TokenAssets.json" />
+    <EmbeddedResource Include="ProviderPresets.json" LogicalName="WalletVault.ProviderPresets.json" />
+    <PackageReference Include="ZXing.Net" Version="0.16.11" />
+    <PackageReference Include="QRCoder" Version="1.7.0" />
+    <Content Include="../../docs/45-sftp-server-guide.md" Link="SFTP-server-guide.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <EmbeddedResource Include="../../docs/sftp/*.sh" LogicalName="WalletVault.Sftp.%(Filename)%(Extension)" />
+    <PackageReference Include="SSH.NET" Version="2026.0.0" />
+  </ItemGroup>
+</Project>

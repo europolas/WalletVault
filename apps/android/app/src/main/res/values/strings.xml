@@ -1,0 +1,5 @@
+<resources>
+    <string name="scan_qr">Scan QR code</string>
+    <string name="configure_screen_lock">Set up screen lock</string>
+    <string name="app_release_info">v%1$s · Released %2$s</string>
+</resources>

@@ -1,0 +1,205 @@
+[
+  {
+    "header": {
+      "magic": "WalletVault",
+      "version": 1,
+      "vault_id": "0aa3b549-39d2-4cbc-9047-144420ba8d59",
+      "wallet_id": "aa0d678b-a4a9-55a0-9753-54f9e7956eab",
+      "recovery_policy": "strict_pin",
+      "revision": 1,
+      "factor_epoch": 1,
+      "nonce": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "metadata": {
+        "name": "Personal",
+        "records": [
+          {
+            "id": "a7cf65e8-013e-4ca7-8965-84d10069f940",
+            "label": "Main",
+            "asset": {
+              "network": "solana",
+              "symbol": "SOL",
+              "contract": null,
+              "decimals": 9
+            },
+            "address": "AKnL4NNf3DGWZJS6cPknBuEGnVsV4A4m5tgebLHaRSZ9"
+          }
+        ]
+      }
+    },
+    "ciphertext": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+  },
+  {
+    "header": {
+      "magic": "WalletVault",
+      "version": 1,
+      "vault_id": "2dcc37d2-6e36-43a2-9d6a-8f9b7a827346",
+      "wallet_id": "c006d8f3-1c5e-5f87-a6bf-c91453e9ed5a",
+      "recovery_policy": "strict_pin",
+      "revision": 1,
+      "factor_epoch": 1,
+      "nonce": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "metadata": {
+        "name": "Reserve",
+        "records": [
+          {
+            "id": "6c1e1a06-eb4b-40ec-b196-f14c895e6e38",
+            "label": "Main",
+            "asset": {
+              "network": "base",
+              "symbol": "ETH",
+              "contract": null,
+              "decimals": 18
+            },
+            "address": "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf"
+          }
+        ]
+      }
+    },
+    "ciphertext": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+  },
+  {
+    "header": {
+      "magic": "WalletVault",
+      "version": 1,
+      "vault_id": "2e34517a-1c20-47e4-a6ef-e8620972f9c9",
+      "wallet_id": "aa0d678b-a4a9-55a0-9753-54f9e7956eab",
+      "recovery_policy": "strict_pin",
+      "revision": 1,
+      "factor_epoch": 1,
+      "nonce": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "metadata": {
+        "name": "Personal",
+        "records": [
+          {
+            "id": "6f612d00-4b81-41c0-aa98-a984647dde00",
+            "label": "Main",
+            "asset": {
+              "network": "bitcoin",
+              "symbol": "BTC",
+              "contract": null,
+              "decimals": 8
+            },
+            "address": "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"
+          }
+        ]
+      }
+    },
+    "ciphertext": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+  },
+  {
+    "header": {
+      "magic": "WalletVault",
+      "version": 1,
+      "vault_id": "57684a48-546d-4647-bdd5-618357892785",
+      "wallet_id": "c006d8f3-1c5e-5f87-a6bf-c91453e9ed5a",
+      "recovery_policy": "strict_pin",
+      "revision": 1,
+      "factor_epoch": 1,
+      "nonce": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "metadata": {
+        "name": "Reserve",
+        "records": [
+          {
+            "id": "c0bd3264-fb23-4bb2-a2b9-9da7fbfc5c34",
+            "label": "Main",
+            "asset": {
+              "network": "tron",
+              "symbol": "TRX",
+              "contract": null,
+              "decimals": 6
+            },
+            "address": "TMVQGm1qAQYVdetCeGRRkTWYYrLXuHK2HC"
+          }
+        ]
+      }
+    },
+    "ciphertext": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+  },
+  {
+    "header": {
+      "magic": "WalletVault",
+      "version": 1,
+      "vault_id": "8fca3682-5bb7-4f90-87ab-e88bc759799f",
+      "wallet_id": "c006d8f3-1c5e-5f87-a6bf-c91453e9ed5a",
+      "recovery_policy": "strict_pin",
+      "revision": 1,
+      "factor_epoch": 1,
+      "nonce": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "metadata": {
+        "name": "Reserve",
+        "records": [
+          {
+            "id": "69a3182f-51ed-47bc-998b-902afc14fbce",
+            "label": "Main",
+            "asset": {
+              "network": "arbitrum",
+              "symbol": "USDC",
+              "contract": "0x0000000000000000000000000000000000000001",
+              "decimals": 6
+            },
+            "address": "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf"
+          }
+        ]
+      }
+    },
+    "ciphertext": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+  },
+  {
+    "header": {
+      "magic": "WalletVault",
+      "version": 1,
+      "vault_id": "f72f5220-8a8d-46a3-8e88-3507bf43cea2",
+      "wallet_id": "aa0d678b-a4a9-55a0-9753-54f9e7956eab",
+      "recovery_policy": "strict_pin",
+      "revision": 1,
+      "factor_epoch": 1,
+      "nonce": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "metadata": {
+        "name": "Personal",
+        "records": [
+          {
+            "id": "f5371fbc-c779-4ec1-a38d-f1ad58e6f83d",
+            "label": "Main",
+            "asset": {
+              "network": "ethereum",
+              "symbol": "ETH",
+              "contract": null,
+              "decimals": 18
+            },
+            "address": "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf"
+          }
+        ]
+      }
+    },
+    "ciphertext": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+  },
+  {
+    "header": {
+      "magic": "WalletVault",
+      "version": 1,
+      "vault_id": "7fa3b549-39d2-4cbc-9047-144420ba8d59",
+      "wallet_id": "aa0d678b-a4a9-55a0-9753-54f9e7956eab",
+      "recovery_policy": "strict_pin",
+      "revision": 1,
+      "factor_epoch": 1,
+      "nonce": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "metadata": {
+        "name": "Personal",
+        "records": [
+          {
+            "id": "7fcf65e8-013e-4ca7-8965-84d10069f940",
+            "label": "Main",
+            "asset": {
+              "network": "monero",
+              "symbol": "XMR",
+              "contract": null,
+              "decimals": 12
+            },
+            "address": "4ADT1BtbxqEWeMKp9GgPr2NeyJXXtNxvoDawpyA4WpzFcGcoHUvXeijE66DNfohE9r1bQYaBiQjEtKE7CtkTdLwiDznFzra"
+          }
+        ]
+      }
+    },
+    "ciphertext": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+  }
+]

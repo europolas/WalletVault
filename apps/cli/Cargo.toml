@@ -1,0 +1,33 @@
+[package]
+name = "walletvault-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+tpm-short = ["wv-core/tpm-short"]
+regtest = ["wv-core/monero-regtest"]
+
+[[example]]
+name = "monero_regtest_check"
+required-features = ["regtest"]
+
+[[example]]
+name = "monero_cross_pc_check"
+required-features = ["regtest"]
+
+[dependencies]
+wv-core = { path = "../../crates/wv-core", features = ["monero-pc"] }
+serde_json = "1"
+serde = { version = "1", features = ["derive"] }
+
+zeroize = "1"
+wv-platform = { path = "../../crates/wv-platform" }
+
+[dev-dependencies]
+monero-wallet = "=0.2.0"
+futures = { version="0.3", features=["executor"] }
+hex = "0.4"
+tempfile = "3"
+uuid = { version = "1", features = ["v4"] }
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }

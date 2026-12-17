@@ -1,0 +1,92 @@
+Monero English mnemonic word list
+https://raw.githubusercontent.com/monero-project/monero/341771ac3e65f88a6e78ca805f8dde2ae6ba7924/src/mnemonics/english.h
+Source SHA256: 9bd756d29e689aae0e6e7f8b1196c4f35df350225c4668d4f6f41842f05fc2ca
+
+Copyright (c) 2014-2024, The Monero Project
+
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are
+permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice, this list of
+   conditions and the following disclaimer.
+
+2. Redistributions in binary form must reproduce the above copyright notice, this list
+   of conditions and the following disclaimer in the documentation and/or other
+   materials provided with the distribution.
+
+3. Neither the name of the copyright holder nor the names of its contributors may be
+   used to endorse or promote products derived from this software without specific
+   prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY
+EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL
+THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
+PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT,
+STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF
+THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+monero-wallet 0.2.0 / monero-oxide PC adapter
+https://github.com/monero-oxide/monero-oxide
+MIT License
+
+Copyright (c) 2022-2025 Luke Parker
+Copyright (c) 2025-2026 monero-oxide Developers
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Additional dependency licenses and attribution: licenses/rust-dependencies.json and licenses/rust/. The inventory may include development/workspace-only dependencies; presence is not proof that a package is linked into every target.
+
+Windows NuGet dependency licenses and package provenance: licenses/windows-dependencies.json and licenses/windows/. Self-contained .NET includes its runtime notices.
+
+Native TPM helper (bundled, no installed Go runtime):
+- Go standard library/toolchain go1.27.3: BSD-3-Clause; licenses/go-stdlib/LICENSE
+- github.com/google/go-tpm v0.9.9-0.20261001171150-36f205946d7e: Apache-2.0; licenses/go-tpm/LICENSE
+- golang.org/x/sys v0.49.0: BSD-3-Clause; licenses/go-x-sys/LICENSE
+The tpmtest simulator adapter is developer-only and is not in the product helper.
+
+SSH.NET 2026.0.0 — MIT; see licenses/sshnet-LICENSE.txt.
+BouncyCastle.Cryptography 2.7.0 — MIT-style Bouncy Castle license; see licenses/bouncycastle-cryptography-LICENSE.md.
+
+
+Official Monero wallet2 view-only scanning engine, v0.18.5.4
+https://github.com/monero-project/monero/tree/85f036ba7019cd36f08e8a38a27c37ea7b522618
+Unmodified upstream sources; WalletVault's separate pipe adapter is in apps/monero-helper.
+Monero BSD-3-Clause and upstream bundled component notices: licenses/monero-official/.
+Native Windows runtime dependency notices and package versions: licenses/monero-native/.
+The existing monero-wallet signing adapter remains separate; it does not scan blocks.
+
+Bootstrap Icons — list icon
+https://icons.getbootstrap.com/icons/list/
+Copyright (c) 2019-2024 The Bootstrap Authors
+MIT license: licenses/bootstrap-icons/LICENSE
+
+Official unmodified monerod v0.18.5.4 (Windows x64) is bundled separately.
+See licenses/monerod-official/LICENSE and PROVENANCE.txt for distribution
+license, official archive URL, verified hashes and signing-key fingerprint.
+
+Microsoft Fluent UI System Icons — MIT.
+The Windows row action uses more_horizontal_20_regular.
+Source: https://github.com/microsoft/fluentui-system-icons
+License: licenses/fluentui-system-icons/LICENSE

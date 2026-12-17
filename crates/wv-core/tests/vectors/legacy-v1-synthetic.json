@@ -1,0 +1,29 @@
+{
+  "header": {
+    "magic": "WalletVault",
+    "version": 1,
+    "vault_id": "57684a48-546d-4647-bdd5-618357892785",
+    "wallet_id": "0a1d6d67-3162-401a-815c-fda0507cfe33",
+    "recovery_policy": "strict_pin",
+    "revision": 1,
+    "factor_epoch": 1,
+    "nonce": "pIIJZ9taCl9EBROBYKPL2cC8Tj0AYtTe",
+    "metadata": {
+      "name": "Demonstracinė piniginė",
+      "records": [
+        {
+          "id": "c0bd3264-fb23-4bb2-a2b9-9da7fbfc5c34",
+          "label": "Sintetinis bandymų raktas",
+          "asset": {
+            "network": "tron",
+            "symbol": "TRX",
+            "contract": null,
+            "decimals": 6
+          },
+          "address": "TMVQGm1qAQYVdetCeGRRkTWYYrLXuHK2HC"
+        }
+      ]
+    }
+  },
+  "ciphertext": "wxktKgvyYRbaIlws4J+NdUaFSceawAPqkacheWIvZlVYTFehdq7DmycTA1L/1pjsIT94LSrq+4ut6qbxkx5p4VK5yn8Q9nPSWp9yGq7w63N7SILPCcbkH3tPVH3IoL8pThVhpHmKbC3lOi99PNyZknAJXqFuFAzwRaM4lVZm6+7LtlZXO1pZ2Dz4AnPLMWuooD96PYCqV0TbF2/FFFXWSbllT4FViTtAYkkkFj5MuCvcqURvzUOcN3pEnKTEpX9z70UXgca5t9oNe4vnjbAGfKlmBQc0SV+zoUV5uraBRwCwWjNB3rACYYqxtnhO9JXJO8Ir0Ip7mAn85FxcgGyGNEhVjCs/1+1AK5OvdqnzLivf3+13aY8/JugWjDGEm8L3AEW9ZQtfA9KZKv2M+4tvyA948Eq7EEa11Nud3hRcG5VQ6hpKJgcawKynl5ciQNU+R9zLl48nnUudNlt1ERDvfbWiKixqGCVYN5ztwBheLjtuPNNigMdA0zrWj5ZSIhm6UGjdO3tIR2a6kFIPtBHuICtpLDfyiCyVOChWfmT45geSegz6BK36iK51vju8l5gqxBKbt33ruD00zdu9Z2WTorh5ZJbBpjBLh1MBS/R/Xv8XuK/WAlQkLITo6DFt7LftKvzQEDvw3QuUnIvioslDbjya2zAo0P4bGCN4bPsMT8e5v10CBX5zSrTZ3sKQ4OOhJJRopwDgF1ISmkdLQRfibalysR0AT5xQORE8Gcd9MbCiZX1lsJ3576fX5b9oW8md/f4OYybadLa5wNtukzgvwI2xAsZnWH38bXiL0SjX5xKULSZ/BIlfuAg7TL320ji0sKGwA70ZFVIKGH/l62x6jUktu0WAgQyQ//cmtUxSrhXpKq8dNHDpKQU9EP2INzYHEiJQhMUZcCEwtMtxJrzRfXh6xNG4Lz3ORpHPIIiKX7Xr+Q8NXppVShzD05Im4oXIb6gBaJjkno/miNrSNvO/0OAQvJ5DjFAlgnCVYWPqSLiw+4llbsONC4lPOtyWOorQxMytYSpqzhdnk7k2m8COCSkAwt3B12Fw1WEw26eNPP9N/fY="
+}

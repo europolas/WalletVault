@@ -1,0 +1,6 @@
+{
+  "updated_at_utc": "2026-12-17T18:04:32Z",
+  "reviewed_version": "0.4.31-dev",
+  "topics_sha256": "6032b1747d1c11146a4df00e7e59aef3aceed3ee5ae2cffafa5c449fc998ef26",
+  "review_scope": "Review minimum size on first launch, subsequent window restoration and Send Crypto recipient selection for Windows 0.4.31-dev."
+}

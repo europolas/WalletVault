@@ -1,0 +1,752 @@
+[
+  {
+    "id": "start",
+    "group": "WalletVault guide",
+    "title": "Getting started",
+    "sections": [
+      {
+        "heading": "One WalletVault, one PC password",
+        "text": "All wallet groups and financial key records share ONE PC password and ONE WalletVault PIN on the paired offline phone. You never create a separate password or PIN for a record. Independent random per-record keys, nonces and salts provide cryptographic separation without extra user credentials."
+      },
+      {
+        "heading": "First use",
+        "text": "Open Security → PC → PC password (gear) and create the common PC password first. Application lock turns on automatically. Then choose Phone → Pairing type (gear). For USB, on Android tap Start USB setup, grant the prepared folder, connect USB File transfer and select the phone in Windows. Set your WalletVault PIN, approve Android screen lock, record the recovery phrase and compare the setup code. Add or create keys after protection is ready. Daily approvals use encrypted USB or one QR with a 12-character response, according to the selected pairing type."
+      },
+      {
+        "heading": "Financial keys",
+        "text": "Financial private keys stay double-encrypted on the PC and in backups. The phone stores the missing encryption factor and never signs a blockchain transaction or receives your financial private key. A normal standalone PC process briefly opens the financial key to sign, then clears owned buffers before network broadcast."
+      }
+    ]
+  },
+  {
+    "id": "starter-guide",
+    "group": "WalletVault guide",
+    "title": "Starter guide and Full guide",
+    "sections": [
+      {
+        "heading": "Follow the checklist",
+        "text": "Open Starter guide above About. It has 18 essential steps and 18 optional tests, grouped by protection, keys/backups, receiving/providers, payments/history, wallet tests, recovery/storage, Address book practice, and recovery/offline file tests. Select a step to read its exact instructions and open the matching action. Expand a chapter to browse its steps. Progress updates only when the app observes the documented completion evidence; opening a page alone does not complete protected operations."
+      },
+      {
+        "heading": "Full guide and progress",
+        "text": "The book button Full guide beside the page title opens the complete English instructions in a separate nonmodal window. Keep it open while using WalletVault. Learning progress belongs to the active Local or encrypted SFTP profile. Unsupported legacy phone receipts remain pending; app delivery is not proof that a phone utility finished. Checklist completion is not an independent security audit."
+      },
+      {
+        "heading": "Real receive and send",
+        "text": "Only matching confirmed mainnet transfers with positive actual cryptocurrency amounts complete receive/send steps. A QR, draft, simulation, testnet/regtest result or Submitted/Pending transaction does not count. Follow these optional steps only when you intend to use real funds and pay the relevant fees. No guide action automatically sends funds or starts destructive recovery."
+      },
+      {
+        "heading": "Address book practice",
+        "text": "The guide has 18 essential steps and 18 optional tests. Explore the wallet table by searching, changing the wallet filter, ordering or configuring columns, and opening details. Address book practice separately checks successful creation, editing, deletion, and a positive confirmed mainnet payment to a recipient selected from Address book. Merely choosing a recipient, creating a draft, submitting a payment, or using a synthetic/testnet fixture does not complete the real-payment test."
+      },
+      {
+        "heading": "QA update — 0.3.43",
+        "text": "The status bar Verified counter counts record unlock verification in the current session, not Starter guide completion. The guide maintains its own essential and optional progress. Sections have distinct descriptions; large text uses wrapping and scrolling."
+      }
+    ]
+  },
+  {
+    "id": "standard-protection",
+    "group": "WalletVault guide",
+    "title": "Maximum and Standard protection",
+    "sections": [
+      {
+        "heading": "Choose protection",
+        "text": "Maximum uses an offline Android phone, TPM and your PC password. Standard uses TPM and the PC password with a registered authenticator code, USB/NFC FIDO2 key or Windows Hello. Keep your authenticator on a separate device when using codes. A PC under an attacker's full control can interfere with Standard protection. Standard uses elapsed Windows runtime for safeguards. Adjusting the wall clock or restarting Windows does not complete a waiting period. Keep Windows running for the required time. An unexpected clock jump asks you to correct the clock. When an older Standard profile first saves its protected clock, Activity explains that existing waiting periods restart. Open Security → Payment safeguards to see the recalculated deadlines."
+      },
+      {
+        "heading": "Payments and limits",
+        "text": "Review the full recipient address and amount before approving. Security → Payment safeguards lets you view or cancel delayed draft payments and change the limits. When the wait ends, review the recipient and current fee and approve again. WalletVault prepares a fresh transaction. It does not broadcast a waiting draft automatically. If Verify all or Payment safeguards rejects your code, wait for the next prompt and enter a fresh one. Longer retry delays can require starting the operation again."
+      },
+      {
+        "heading": "Recovery and switching",
+        "text": "Save the ten one-time recovery codes separately. A Standard backup can be restored using its password and a code available when the archive was created. Set up a fresh factor on the destination TPM PC. Switch to Standard in Security takes effect after your PC password, paired phone and new second factor are confirmed. Enter your 24 recovery words and their original PIN only on the paired phone so WalletVault can verify the protected factor for each wallet key. To require a wait, configure Delay leaving Maximum while Maximum is active. The delay supports 1–7 days and starts when you schedule the switch. Security shows when you can complete or cancel it. A payment wait applies only to payments. Switching to Maximum requires a configured paired Android phone and approval from your current Standard factor. After the switch, use the paired phone for wallet approvals."
+      }
+    ]
+  },
+  {
+    "id": "connection-methods",
+    "group": "WalletVault guide",
+    "title": "QR or USB files: choose a connection method",
+    "sections": [
+      {
+        "heading": "Where to choose",
+        "text": "Open Security → Phone → Pairing type. Set the PC password first. USB is the default initial transport. Change phone, Change phone PIN and Show recovery phrase follow the selected QR or automatic USB method. Daily approvals for protected key records use the selected method. USB sends the encrypted response after phone approval. QR uses one PC image and a 12-character response. Initial protection and full new-PC recovery need encrypted USB exchanges. The choice does not change the common PC password or phone PIN."
+      },
+      {
+        "heading": "QR enrollment and daily approvals",
+        "text": "Initial QR pairing uses a sequence of QR parts. Open the encrypted response file in Windows and compare its code on both devices. The legacy QR under Other options → Advanced / older phones uses classical key exchange and 35 groups of four characters, skipping WV3C, and a second confirmation QR. With QR selected after the one-time USB TPM setup, daily approvals use three groups of four characters and no prefix. Enter all 12 characters, including WV3C if those happen to be the first four. Daily approvals show ONE stationary QR: scan it once and approve. No sequence or extra scans. Multiple QR parts and Restart QR sequence are for initial setup only. The exact action and payment details appear on the phone before PIN confirmation. For TPM SOL/SPL, explicit Approve and send consent allows refreshing ONLY the recent blockhash after password verification; recipient, amount, instructions and fee stay fixed, then broadcast follows immediately."
+      },
+      {
+        "heading": "Automatic USB, no QR or camera",
+        "text": "Connect USB in File transfer (MTP) mode. In Android WalletVault press Start USB setup. First setup requires a one-time local Download/WalletVault folder grant. Windows selects the only MTP phone automatically. If several phones are listed, choose yours. Removable USB storage stays a manual choice. PC checks a changing waiting heartbeat, automatically sends the request and waits for the encrypted reply. Approve Android screen-lock verification if prompted, then review the request and enter your separate WalletVault PIN. Windows imports the matching encrypted response and then asks for the PC password when required. Record the recovery phrase when first shown. Only first pairing or new-device recovery needs one independent file-code comparison; already-paired replies authenticate automatically using Noise. Common PC password requirements and explicit payment broadcast remain. Keep the phone app open; Back/Stop or backgrounding stops waiting. Press Back then Start USB setup for the next operation. Save/Open controls and the phone waiting-screen manual option remain fallbacks."
+      },
+      {
+        "heading": "What encrypted response files protect",
+        "text": "Each PC request uses a fresh process-only X25519 + ML-KEM-768 hybrid return key. The complete reply is encrypted with XChaCha20-Poly1305 and bound to the request. Already-paired requests authenticate the outer return key using the existing channel secret. Files are bounded and single-session; expiry or a different request makes import fail. The response is not a reusable financial private key."
+      },
+      {
+        "heading": "No absolute forever-security guarantee",
+        "text": "Hybrid encryption reduces future quantum-decryption risk for the return file; it cannot guarantee that algorithms, implementations or devices will never be broken. The X-Wing implementation and WalletVault composition are not independently audited. A legacy TPM key record is upgraded after both layers open and the new seal passes verification. Existing full backups remain readable, and blockchain ECC signatures stay the same. A compromised PC administrator/kernel can capture live secrets. Expiry discards the live session, not every copy an attacker already obtained. Physical Redmi USB/document-provider behavior still needs confirmation."
+      },
+      {
+        "heading": "Errors and interruptions",
+        "text": "No live phone heartbeat means no request is sent. Marker/slot names are routing hints, never authorization. Incorrect PIN creates no approval. Modified, reused, wrong-session, oversized or malformed files are rejected. Never confirm a first-trust file-code mismatch. PC permits resume of the exact same live request after reconnecting; it does not overwrite a slot containing another request. If the app closes, permission is revoked, copying times out or ten minutes expire, start a fresh request. Use manual files if a device MTP driver does not support automatic copying. Physical Redmi behavior remains unverified. Do not delete phone data to fix a transfer error."
+      }
+    ]
+  },
+  {
+    "id": "tpm-short",
+    "group": "WalletVault guide",
+    "title": "TPM 2.0 and 12-character approvals",
+    "sections": [
+      {
+        "heading": "One-time setup",
+        "text": "The initial USB setup wizard includes TPM protection in the same exchange. Windows checks native TPM create/open/cleanup first, without deliberately wrong authorization. An already-paired older profile shows Continue setup and keeps its existing PIN and root. The phone returns only its public protection key. No separate enable step is needed for fresh USB setup, and no software fallback is used. Offline phone and PC clocks need not match; Windows enforces its ten-minute monotonic deadline and the phone retains local operation limits and replay counters."
+      },
+      {
+        "heading": "Daily operation",
+        "text": "Choose encrypted USB or a single PC QR in Security → Pairing type. With USB, the phone returns approval automatically after you confirm. With QR, scan the PC image and type three four-character groups on the PC. A ten-minute session binds identities, record, action, amount, recipient and replay counter. One binary QR carries the authenticated payment intent, a full-plan digest and encrypted authorization; there is no daily QR sequence. The PC validates the full typed transaction plan. There is no WV3C label on a short response."
+      },
+      {
+        "heading": "Typing errors and TPM attempts",
+        "text": "Only A–Z and 2–7 are valid; O and I are letters, never digits 0 or 1. Invalid shape is rejected before TPM. A correctly shaped wrong code consumes one hardware attempt and ends the session. The application never retries automatically or changes global TPM lockout settings, and it leaves at least two shared attempts unused. Lockout can affect other Windows TPM users; wait for the hardware recovery interval."
+      },
+      {
+        "heading": "Recovery and scope",
+        "text": "Keep a full backup plus the recovery phrase, its original WalletVault PIN and the archive-time PC password. TPM backups require USB for full recovery to a replacement phone/PC. The backup contains strong encrypted recovery capsules; restoring renews TPM protection and pairing. Existing compatibility records retain their original format. This development release is not independently audited and cannot isolate live secrets from a compromised operating system."
+      }
+    ]
+  },
+  {
+    "id": "navigation",
+    "group": "WalletVault guide",
+    "title": "Navigation and wallet selection",
+    "sections": [
+      {
+        "heading": "Main navigation",
+        "text": "Wallets, Address book, Transactions, Backups, Security, Starter guide, About, Help and Settings open inside the same window. Starter guide sits above About. Its Full guide opens a separate nonmodal window so you can follow instructions while using the app. WalletVault opens at the minimum size on first launch. Later launches restore the last window size, position and maximized state for this Windows account, within the current screen and content limits."
+      },
+      {
+        "heading": "Wallet selector and records",
+        "text": "Choose All wallets or one wallet in the selector to the left of Search. There is no separate wallet tree. The table defaults to Label, Currency, Network, Public address and Balance. Use the gear to the right of Refresh totals to show or hide Label, Currency, Network, Public address, Balance and Value. Balance shows the amount in cryptocurrency, and Value shows the amount in the selected fiat currency. Use the up and down arrows to reorder columns. Screen readers announce whether a column is shown. Choices are saved in the active profile. At least one column stays visible. Public addresses shorten in the middle, preserving their end; the full address is in the tooltip. All visible columns grow proportionally with the window; Balance has a larger relative share. Selection applies to the entire row. The vertical scrollbar overlays the right edge without reserving a blank strip; there is no horizontal scrollbar. Search filters by record label, currency, network or public address. The total below the table uses the one fiat currency selected in Settings. Refresh totals updates public balances and quotes and continues initialized Monero scans until complete or stopped. The Refresh totals action has a 30-second cooldown; it joins an already running Monero scan. Partial or unavailable never means an assumed zero; duplicate address/asset balances are counted once."
+      },
+      {
+        "heading": "Inspector",
+        "text": "The table opens full width. Use the list button in its last, unnamed column to show or hide the right-hand details panel for that row. Wallets and Address book use the same adaptive width. Their details panels expand with the work area on wider displays. Address book details buttons announce the recipient, network and address ending. Wallet details include crypto Balance and Fiat. Send Crypto uses a standard button; other key actions remain under More. Long values have full-value tooltips. Double-clicking a row toggles the same panel. Opening details never enlarges the application window."
+      },
+      {
+        "heading": "Status bar and Activity",
+        "text": "The bottom bar shows Max or Standard protection, Local or SFTP storage, phone pairing in Maximum, TPM, XMR, RPC, Backup, Verified and Auto-lock. Status segments use icons and colored health dots. The verification checkmark appears when every current address is verified. During Verify all the same segment shows progress. An old or unchecked backup is marked for attention. A structure check does not establish recoverability. Clicking a segment opens its details. When space runs out, More status lists the remaining items. Right-click any part of the status bar or press the Menu key or Shift+F10 with a status button focused. The menu lets you select individual indicators or reset to the default. Reset to default is above the indicator list. Activity stays visible. Hidden indicators are still available in the Status tab. When a provider denies access or cannot page further, Transactions stops requesting that key and shows a provider-settings action. Confirmed storage completion is distinct from saving or failure. Activity opens the non-blocking Activity & Status panel. Ctrl+L toggles the panel and Ctrl+Shift+L locks WalletVault."
+      },
+      {
+        "heading": "Time column",
+        "text": "Transactions Time is an ordinary hideable, reorderable column. It scrolls horizontally with the other columns and is measured to fit the entire formatted date and time selected in App theme."
+      }
+    ]
+  },
+  {
+    "id": "address-book",
+    "group": "WalletVault guide",
+    "title": "Address book and saved recipients",
+    "sections": [
+      {
+        "heading": "Save a recipient",
+        "text": "Open Address book > Add recipient. Enter a name, choose the network and asset, then paste the full public address. Check the address and network before saving. The asset list includes native currencies and tokens already present in your WalletVault. Search by name or address, or choose a network filter. Use Edit recipient to change a saved entry, or More > Delete recipient to remove it."
+      },
+      {
+        "heading": "Choose a payment recipient",
+        "text": "In Send Crypto, check the wallet record, network, sender address and available balance. The icon beside Recipient opens compatible saved recipients. On smaller windows the picker temporarily replaces the form; Use this address or Cancel returns to it. Amount accepts crypto units or the single fiat currency selected in Settings → Display currency. A fresh positive quote for that exact fiat code is required; a missing quote is not replaced with zero or another currency. Enter a valid recipient and select Max to check the fee and calculate the maximum. Max keeps the selected crypto or fiat unit. Changing the recipient, amount or unit invalidates old estimates and refreshes security signals. Review transaction opens the confirmation; Back or Cancel returns all entered values. The overview shows crypto and available fiat values for balance, amount, estimated fee and estimated received. Compare the network, exact crypto amount and full sender/recipient on the phone before approval."
+      },
+      {
+        "heading": "Approval and backup",
+        "text": "Saving a recipient grants no permission to spend. Every payment still needs phone approval and the common PC password. Verify full addresses and network; names and shortened addresses are navigation aids. Address book data is protected locally by Windows DPAPI or inside the encrypted SFTP working profile, and included in the independent full WalletVault backup. Windows 0.3.32 remains compatible with Phone 0.3.16; no phone reinstall is required for these interface changes."
+      }
+    ]
+  },
+  {
+    "id": "create",
+    "group": "WalletVault guide",
+    "title": "Create key",
+    "sections": [
+      {
+        "heading": "Offline generation",
+        "text": "Open Wallets → Create key. All network and asset checkboxes start empty. Choose an existing wallet or New wallet, enter its name when requested, and set Key label. Select any supported combinations in the matrix: Bitcoin, Ethereum, Solana, Monero, Tron, Base and Arbitrum, with native coins and supported USDC/USDT assets. Unavailable pairs show a dash. Keys quantity offers 1–10, 15, 20 and 30 for EACH selected asset/network pair. For example, two selected pairs and quantity 3 create six independent keys. The profile limit is 512 keys; the complete matrix can request up to 420 in one batch. The OS creates financial key material locally; it is never displayed during creation and no blockchain RPC is needed to generate it."
+      },
+      {
+        "heading": "Common password",
+        "text": "Use the existing common PC password. Its field and the Create keys action align left. The Monero restore-height field appears only when XMR is selected. Use 0 if the earliest possible transaction height is unknown; never choose a later height to skip owned history. The button shows the exact requested key count. A batch saves one key at a time; cancellation or failure retains already saved records and does not silently rerun the batch. After successful saving the app can check the new keys through their configured network. An SFTP working profile needs its server to save records, even though generation itself is local."
+      },
+      {
+        "heading": "Protection",
+        "text": "A random vault secret is wrapped by the common PC password using Argon2id and authenticated encryption. Every record’s inner encryption derives from that secret with its own random salt. A fresh per-record K2 protects the outer layer and is sealed to the phone public recipient. Separate internal encryption keys do not mean separate user passwords."
+      }
+    ]
+  },
+  {
+    "id": "import",
+    "group": "WalletVault guide",
+    "title": "Add keys",
+    "sections": [
+      {
+        "heading": "Import",
+        "text": "Select the network and the supported input format: raw private key, supported BIP39 derivation, or Monero key JSON / 25 English legacy words. A BIP39 passphrase is part of the external key derivation, not a new PC password. Check the resulting public address before depositing funds."
+      },
+      {
+        "heading": "Authorization",
+        "text": "Set the PC password in Security first. Add keys asks for that existing common password, including the first imported key. Choose an existing wallet or New wallet; only New wallet shows the Name input. Key source controls which secret fields appear. A wrong password shows a specific modal and retains the live form for correction; Cancel, navigation and lock clear secret inputs. The record is saved only after the required protection and approval succeed; no separate record password/PIN is created."
+      },
+      {
+        "heading": "Secret input",
+        "text": "Imported secrets are not logged. A failed password attempt keeps the live fields so you can correct it; successful submission, navigation, cancellation and lock clear owned inputs. Clipboard, managed runtime and OS copies cannot be guaranteed erased. New-key generation avoids manual private-key entry and never displays the key during creation."
+      }
+    ]
+  },
+  {
+    "id": "pair",
+    "group": "WalletVault guide",
+    "title": "Pair phone",
+    "sections": [
+      {
+        "heading": "Step 1",
+        "text": "Set the common PC password first, then open Security → Phone → Pairing type (gear). USB is the default setup transport; follow Start USB setup on Android and select the connected device in Windows. If you explicitly select QR setup, scan all initial QR parts and compare the grouped PC identity on both screens. Create/repeat the phone PIN and approve Android screen-lock authentication on the phone only. Initial TPM protection uses the encrypted USB setup exchange; daily operations can then use encrypted USB approval or the one-QR, 12-character response."
+      },
+      {
+        "heading": "Typing rules",
+        "text": "Skip the grey WV3C label: Windows adds it. Type every group after it using A–Z and digits 2–7. Never use digits 0, 1, 8 or 9; O and I are letters. Characters stay visible and are grouped in fours. A checksum catches transcription mistakes without consuming the session; it is not cryptographic authentication."
+      },
+      {
+        "heading": "Step 2 and phrase",
+        "text": "Press Back on the phone and scan the NEW confirmation QR. Compare the code with Windows; do not type this comparison code. Confirm in Windows only when both match. The phone then shows the 24-word WalletVault recovery phrase automatically once. Record it privately with its original app PIN; never photograph or publish private responses or the phrase."
+      }
+    ]
+  },
+  {
+    "id": "phone",
+    "group": "WalletVault guide",
+    "title": "Security",
+    "sections": [
+      {
+        "heading": "Incomplete setup",
+        "text": "Complete initial phone setup from Pairing type before adding financial records. If a setup was interrupted, resume its live exchange or start a fresh request after cancellation/expiry. Do not restart pairing or reset a populated phone to solve a file permission error. Phone PIN, root and protection are retained unless the explicit workflow says otherwise."
+      },
+      {
+        "heading": "Change PC password",
+        "text": "Change PC password changes the ONE common credential for all records. Enter the current password and repeat the new password on PC, then approve the whole-vault action on the phone. Financial keys are not opened for this change. With an empty vault there is no financial factor to unlock. Existing backup files retain their old password; create a new full backup."
+      },
+      {
+        "heading": "Change app PIN",
+        "text": "Open Security → Phone → PIN code → Change, then select Start. Enter the current PIN and the new PIN twice on your paired phone and approve Android security. Record the new phrase with its matching new PIN, then confirm on the phone. USB returns an encrypted receipt automatically. QR requires the full completion code displayed on the phone. After Windows verifies the receipt, enter the PC password to finish. If you leave after the phone saved the new PIN, use the new PIN on the phone and keep the new phrase. Earlier recovery phrases still work with their own matching PINs."
+      },
+      {
+        "heading": "PC and Phone panels",
+        "text": "The PC card contains PC password, Profile location and Application lock. The Phone card contains Pairing type, PIN code and Paired phone. Select the gear on a row to open its settings. Select Show recovery phrase in the Recovery card beneath PC and Phone. Security shows the current connection method for a paired phone. In a wizard, use the back arrow or press Esc to return to Security. Configure the PC password before connecting the phone or adding keys. Setting the PC password automatically enables Application lock. To edit it, select Change on the Application lock row."
+      },
+      {
+        "heading": "Change phone",
+        "text": "Use Phone → Change phone with the selected QR or automatic USB utility. On the replacement phone enter the current 24-word WalletVault recovery phrase and its original PIN. This restores the same protection root and retains the existing PC identity and encrypted records. It does not revoke the old phone or erase copies. A phone containing a different root is not silently overwritten. Lost-PC recovery is a separate full-backup procedure."
+      }
+    ]
+  },
+  {
+    "id": "phrase",
+    "group": "WalletVault guide",
+    "title": "Recovery phrase",
+    "sections": [
+      {
+        "heading": "What it is",
+        "text": "These 24 English words are a WalletVault-specific encoding of the phone root combined with its original app PIN. It is not a cryptocurrency seed and cannot be imported into another wallet as a seed. The phone reconstructs the root only when phrase and associated original PIN agree with the backup recipient."
+      },
+      {
+        "heading": "Display",
+        "text": "Open Security → Phone → Show recovery phrase. Follow the selected QR or automatic USB utility and authenticate on the phone. The phrase remains on the phone; it is never returned to Windows. The Backups page does not duplicate this action. The phone suppresses screenshots, saved state, autofill and clipboard in secret views; a camera on another device cannot be prevented."
+      },
+      {
+        "heading": "Save an encrypted phrase file",
+        "text": "On the phone’s recovery screen select Save recovery phrase to a file. Choose a separate password of at least 16 characters and select a file location in Android Files. Use phone Settings → Open encrypted recovery phrase to read the file offline. Store its password separately. The file holds only the recovery phrase. Full recovery still requires its matching original PIN and your archive-time PC password."
+      },
+      {
+        "heading": "All three credentials",
+        "text": "Full recovery requires the phrase, its ORIGINAL WalletVault PIN and the PC password used by the backup. Store these separately. An old phrase/PIN pair is not revoked by a later PIN change because the underlying root stays the same; protect every recorded pair."
+      },
+      {
+        "heading": "Reset-only exception",
+        "text": "Normal pairing, viewing the phrase, replacement-phone recovery and full financial recovery keep the phone PIN and phrase on the phone. The only PC phrase-entry exception is Settings → Reset application → Phone lost: it checks the exact phrase against a previously phone-enrolled deletion-only verifier plus PC password. It cannot decrypt financial keys and cannot erase a missing phone. Do not enter the phone PIN on the PC."
+      }
+    ]
+  },
+  {
+    "id": "backups",
+    "group": "WalletVault guide",
+    "title": "Full WalletVault backup",
+    "sections": [
+      {
+        "heading": "One complete archive",
+        "text": "Only whole-WalletVault export is offered. It includes the common vault credential, every active encrypted key, transaction history, Monero view state, provider settings and appearance. It is double-encrypted and portable. No selected-currency or selected-wallet archive is offered."
+      },
+      {
+        "heading": "Create",
+        "text": "Use Backups → Create full backup. Choose Local file, SFTP server, or Both. For Local choose a new .wvbackup filename outside the application folder. For SFTP enter an existing directory, account and password or existing SSH private key. Verify the server fingerprint independently; a blank fingerprint requires explicit first-key confirmation before authentication. Enter the existing common PC password. Create encrypted backup stays disabled until you enter it. Editing or clearing a rejected password dismisses the field error. Archives are never overwritten. Server uploads use unique names and are read back with SHA-256 verification. Creating a backup does not expose financial private keys."
+      },
+      {
+        "heading": "Check structure",
+        "text": "Check backup structure verifies the supported envelope format only. It does not prove that credentials are correct or that decryption succeeds. Keep more than one copy on separate storage and update it after adding keys or changing the PC password."
+      },
+      {
+        "heading": "Independent storage and failures",
+        "text": "An archive on the same SFTP server/account as the active profile does not protect against server loss or account deletion. Keep an independent copy and matching recovery phrase/PIN pair separately. If upload is not confirmed, the complete encrypted local archive is retained and its path is shown. Check the remote destination before retrying: a lost acknowledgement may leave a valid uploaded archive. Structure checks and checksums do not prove successful credential-based recovery."
+      },
+      {
+        "heading": "QA update — 0.3.43",
+        "text": "Use Backups to store independent encrypted .wvbackup archives on a server while the active profile remains Local. Both saves a local archive and an independently verified remote copy; SFTP server saves the remote archive without switching active working storage. A structure check cannot verify the password, PIN, phrase, decryption or full recovery. Invalid/unsupported files and missing files produce backup-specific errors."
+      }
+    ]
+  },
+  {
+    "id": "restore",
+    "group": "WalletVault guide",
+    "title": "Restore full WalletVault",
+    "sections": [
+      {
+        "heading": "New PC",
+        "text": "Install the matching Windows app into an empty, unpaired profile. Use Backups → Restore full backup, select the independent .wvbackup and enter its archive-time PC password. Continue to phone recovery is available after you enter the password. A rejected password can be corrected on the same step. A detectable archive integrity error is reported separately. Existing populated profiles are not overwritten. For a TPM-protected archive, connect the secured replacement phone by USB and start USB setup; the primary transfer is automatic, not manual file shuffling."
+      },
+      {
+        "heading": "New or existing phone",
+        "text": "TPM backups require encrypted USB recovery files. On the phone open the recovery request and compare the PC identity/file code. Enter the 24-word recovery phrase and its ORIGINAL WalletVault PIN only on the phone. Android screen-lock confirmation is separate. An unrelated existing phone root is never overwritten."
+      },
+      {
+        "heading": "Finish",
+        "text": "Windows checks the archive-time PC password. For newly created backups it also checks the encrypted contents before contacting the phone. On the phone enter the recovery words and then their original WalletVault PIN. If the words fail the checksum, correct them in the same live request before entering a PIN. Complete Android authentication and compare the file code for first trust. The phone reports that it sent the encrypted response. Wait for Recovery complete in Windows before using the restored profile. Windows renews TPM protection and pairing, then reloads the restored wallets and settings. If Windows reports Recovery saved and asks for a restart, reopen WalletVault to finish loading the profile."
+      },
+      {
+        "heading": "Restore directly from SFTP",
+        "text": "On a new PC use an empty, unpaired Local profile and Backups → Restore full backup from SFTP. Supply existing backup-server authentication (password or SSH key); a lost PC’s saved SSH key is not reconstructed from the WalletVault recovery phrase. Verify/pin the host key, list full archives, select one and download it. Only the portable .wvbackup archive is accepted, not current.wvs or a same-PC .wvsbackup. Checksum and structure are checked before the usual archive PC password and phone USB recovery. The phone receives the matching phrase/PIN. A changed or populated destination is rejected. The archive is not a source of trusted executable paths, URLs or commands."
+      }
+    ]
+  },
+  {
+    "id": "payment",
+    "group": "WalletVault guide",
+    "title": "Send Crypto",
+    "sections": [
+      {
+        "heading": "Preparation",
+        "text": "Everyday sending uses your regular Windows PC and the offline phone. A second Windows PC is optional. Select a wallet key → Send Crypto. The left form contains the source wallet, recipient, amount, a crypto/fiat unit selector, Security signals and Review transaction. The right Transaction overview shows network, asset, source, recipient, balance, amount, estimated fee/limit, estimated received. Balance, amount, fee and received include your Settings fiat currency when a rate is known; unavailable rates remain —. A token transfer pays its fee in the network native asset, never falsely in the token. Fees are additional to the entered recipient amount. A fiat entry is an estimate of crypto units, not a fiat transfer or swap."
+      },
+      {
+        "heading": "Max, quotes and checks",
+        "text": "Enter a valid recipient, then select Max. WalletVault checks the fee and verifies the maximum before it fills Amount. The form shows “Checking network fee…” during Max. Max and Review are disabled during this check. For a native asset it reserves the estimated fee. A token can use its full balance only if the wallet can cover the fee separately in the native asset. A provider failure leaves the amount you entered in place and hides the unconfirmed balance. Use Retry to get a current balance or open Networks & providers. Back returns to the same draft. A last known amount is not a current spendability guarantee. Quotes update automatically; there is no separate conversion/refresh row. Max preserves the selected crypto/fiat unit, including after fee refinement. Security signals are neutral while pending and green only after their corresponding successful checks. A valid address format does not prove recipient ownership; independently verify the full address."
+      },
+      {
+        "heading": "Phone approval",
+        "text": "The phone scans one PC QR and shows the network, recipient, crypto amount and fee/limit. Compare details independently, then approve with the phone PIN and Android authentication. Type all three groups (12 characters) into Windows. Select Submit below the response field. To cancel, use the back arrow beside the title. The PC password is also required. This authorizes the TPM to release a full random 256-bit factor; it is not a truncated financial key or an OTP bypass."
+      },
+      {
+        "heading": "Signature and broadcast",
+        "text": "Enter the common PC password. The short-lived Rust process verifies session/freshness, resolves the common vault secret, opens the selected key just before signing and drops/zeroizes owned plaintext before returning the signature. Broadcast sends only the signed transaction. Submission uncertainty is not success or permission to resubmit blindly."
+      },
+      {
+        "heading": "Optional offline signing: purpose and prerequisites",
+        "text": "Choose this only if you want the financial signature made while the Windows signing PC is disconnected. Normal Send Crypto with the offline phone does not require a second PC. You may disconnect the same Local PC after preparation, or use an additional offline Windows PC.\nFor two PCs, first securely restore the matching wallet address and asset on both. Each needs its own working protected profile, PC password and phone pairing. The online preparer/broadcaster may use Local or SFTP; the disconnected signer must use Local. The phone remains offline and authorizes the exact payment; its PIN stays on the phone. An SFTP working profile cannot be opened while disconnected."
+      },
+      {
+        "heading": "Review, Back and Max",
+        "text": "The source wallet and transaction overview remain visible together. Security signals check the mainnet connection, recipient address format, and amount plus fee separately as inputs change. Green address format does not prove ownership. Select Max after the recipient and balance are checked. Max checks the fee and verifies the maximum before updating the amount. It keeps the selected crypto or display-fiat unit. Back or Cancel on the prepared-payment review returns to the exact entered amount, selected unit and recipient. After the network accepts a payment, WalletVault refreshes the affected wallet balances and Transactions. The confirmation shows the transaction ID. Cancelling review never signs or sends. Messages use a prompt with an error, warning or success icon."
+      },
+      {
+        "heading": "Offline files: supported networks and validity",
+        "text": "Public .wvunsigned → .wvsigned files support the reviewed Bitcoin and EVM transaction forms, TRON, and SOL/classic SPL with a pre-existing initialized durable nonce account whose authority is this wallet. Enter that nonce account before preparing SOL offline signing; ordinary recent-blockhash SOL files are rejected. Do not advance or reuse the nonce while that payment is pending. TRON expires 10 minutes after preparation, so signing and online submission must finish before that deadline. Inputs, balances, fees and nonces can also become stale. Rejection requires fresh preparation and authorization; no automatic re-signing occurs.\nSettings → Offline payment files accepts files up to 1 MiB. The core checks the selected wallet and typed transaction and derives the displayed recipient, amount and fee. These files contain readable public transaction data, not a private key. Monero is not supported by this generic public-file format; use the separate encrypted exchange described in Help → Monero for a second signing PC."
+      },
+      {
+        "heading": "Offline files: which PC does each step",
+        "text": "1. Online PC: open the matching key in Send Crypto, enter the recipient/amount, select Sign offline / export payment file and review the prepared details. For SOL, enter the existing durable nonce account. Choose Export unsigned payment for another PC and save the .wvunsigned file.\n2. Move that file to the disconnected Local signing PC. Open Settings → Offline payment files, select the matching wallet, choose the file and select Inspect payment. Compare the full network, sender, recipient, amount and fee. Inspection does not sign or send.\n3. Offline PC: choose Continue to disconnected signing, disconnect all network adapters if not already disconnected, then Sign while disconnected. Compare the exact payment on the offline phone, approve there and enter the PC password only on Windows.\n4. Offline PC: at Signed — not sent, choose Save signed transaction to create the .wvsigned file. Nothing has been broadcast.\n5. Online PC: import the .wvsigned file in Settings → Offline payment files and inspect it with the matching wallet. Choose Validate and broadcast original transaction only when ready to send. The core checks the signature and current chain state before submitting the original bytes.\n6. Online PC: follow Transactions for confirmation. If submission is uncertain, check its transaction ID before trying again; Signed, Submitted and Confirmed are different states."
+      },
+      {
+        "heading": "Using one Local PC instead",
+        "text": "Prepare online, choose Sign while disconnected after physically disconnecting that PC, then reconnect and explicitly broadcast the original signed transaction. Keep the signed-result page open until you have saved a supported signed file or completed publication. For Monero on the same PC, Send Crypto uses that PC’s authenticated prepared view state and does not offer a generic public export. Keep the page open through reconnecting and publication. A separate Monero signing PC instead uses Settings → Monero offline exchange and encrypted .wvxmr files."
+      },
+      {
+        "heading": "QA update — 0.3.43",
+        "text": "When using QR for daily approval, scan one stationary QR and enter the 12-character phone response. The enlarged QR opens first. Scan it, then select Enter response below the QR. Select Show QR code to scan again without clearing your entry. The phone keeps the approved code encrypted until the local countdown ends or you dismiss it. If the phone restarts or locks, select Show approval code and authenticate with Android security. The PC enforces its own deadline. Camera reliability requires device testing; bitmap decode alone is not acceptance. Recipient paste warns if it differs from a known last WalletVault copy; compare the full address independently."
+      }
+    ]
+  },
+  {
+    "id": "balance",
+    "group": "WalletVault guide",
+    "title": "Refresh balance",
+    "sections": [
+      {
+        "heading": "Provider",
+        "text": "After profile access at startup, WalletVault checks configured balances once in the background when a network interface is available. Settings → Networks & providers → Auto check period controls recurring checks; default is 20 min. Do not check disables recurring checks. Refresh balance checks the selected key and other keys on that same network; Refresh totals checks configured networks. Navigation reuses the session state and does not start another scan. An active Monero scan is joined rather than restarted by Refresh or the periodic timer. Stop scan, locking, profile changes and protected mutations can stop it safely; saved checkpoints are retained. Refresh totals is limited to one request every 30 seconds across page navigation. This manual cooldown does not cancel Monero or change the Auto check period."
+      },
+      {
+        "heading": "States",
+        "text": "A dash means no numeric result is available; Unavailable means the read failed. Neither is a zero balance. Only a successful numeric response can show zero. Wallets no longer appends saved to balances. Older numeric balances are slightly dimmed; they do not gain an approximation sign or timestamp suffix. Fiat values can use the last available rate. The detail panel exposes the last successful balance time. Total uses known balances and available rates, counts duplicate address/asset pairs once, and excludes unknown values, so it can be incomplete. Refresh checks the current state. An unfinished Monero wallet scan or local-node synchronization never becomes 0 XMR."
+      },
+      {
+        "heading": "Provider limits",
+        "text": "HTTP 429 means the provider refused a request because of its rate/quota policy. Some providers return a rate-limit error inside an HTTP 200 JSON body. Existing successful balances are retained when refresh fails. Wait for the limit to clear, use your provider API credentials, or select your own endpoint. A public service is not guaranteed unlimited. TRC-20 reads require both balance and token-metadata validation; failed requests must not be interpreted as an empty account."
+      },
+      {
+        "heading": "Older balance values",
+        "text": "Wallet balance cells show the last known numeric amount without an approximation sign, saved label or timestamp suffix. Older values become slightly dimmer; a successful refresh restores the normal text color. Last checked time is available in the tooltip. Unknown values and incomplete Monero scans are not zero."
+      }
+    ]
+  },
+  {
+    "id": "more",
+    "group": "WalletVault guide",
+    "title": "More menu and details",
+    "sections": [
+      {
+        "heading": "Verify unlock",
+        "text": "Verify unlock is inside More. It requests the selected record’s phone factor and the SAME common PC password, checks that the key can decrypt and derive its address, then clears it. In Wallets, Verify all checks up to 32 eligible native TPM records with one approval on the paired phone over USB. The Verify all page shows request delivery, phone approval and PC password confirmation. Use Manual USB fallback if you need to move the exchange files yourself. Review each full address on the phone. Confirm becomes available after entering the PC password. Any addresses still unchecked can use Verify unlock individually, including in QR mode."
+      },
+      {
+        "heading": "Check TPM record binding",
+        "text": "For a TPM-protected key, More → Check TPM record binding reads the TPM storage key and its current authorization-attempt budget. It uses no phone approval or PC password and does not unlock the key. If the binding fails, keep the current profile and its independent full backup. Check the reported TPM or record error before starting another Verify."
+      },
+      {
+        "heading": "Show or export private key",
+        "text": "Choose one record, then More → Export private key → Unlock private key. Phone 0.3.15 or later explicitly asks to reveal the key on PC. Approve with your phone PIN and Android authentication, then enter the same PC password on Windows. Show/Hide controls visibility; Save plaintext key writes a new unencrypted text file without overwriting existing files. The view clears after sixty seconds or navigation/lock. Saved files and manually copied text remain outside WalletVault. Verify remains a separate non-exporting action."
+      },
+      {
+        "heading": "Other actions",
+        "text": "Copy public address copies only the public address. Record details shows full public metadata. Network settings opens provider configuration inside Content. Monero offers its supported local subaddress action. Currency-specific backups and per-record password changes are absent."
+      },
+      {
+        "heading": "Edit or delete a record",
+        "text": "More → Edit record changes the record name or moves the key into another existing wallet after PC password verification. More → Delete key shows the last checked balance when available. Type DELETE and enter the PC password to remove the active record. Without a usable independent backup, deleting your only copy may permanently remove access to the funds. Independent backups and historical SFTP revisions keep their copies."
+      },
+      {
+        "heading": "Receive crypto",
+        "text": "Select a key in Wallets → More → Receive crypto. The public address input is selectable and Copy address copies only that address. The initial QR contains the raw address. Change the optional positive amount to place a 30% white layer and a centered Generate button over the previous QR. Generate creates the new network-specific request locally and removes the layer; no separate Generate button appears beside the fields. Invalid precision, negative or excessive amounts are rejected in a modal without rounding. The generated request is not a transaction and sends no funds."
+      }
+    ]
+  },
+  {
+    "id": "monero",
+    "group": "WalletVault guide",
+    "title": "Monero",
+    "sections": [
+      {
+        "heading": "Local privacy",
+        "text": "Official Monero wallet2 is the local view-only wallet engine, not a remote provider. In the default mode WalletVault starts its bundled, verified official monerod on loopback and synchronizes a pruned public blockchain directly with Monero peers. It configures no third-party RPC bootstrap or fallback. WalletVault checks the bundled daemon against the release fingerprint and starts it from a stable location for this Windows account. Install WalletVault updates to receive the bundled daemon updates. The daemon accepts only loopback connections. If Windows might show a firewall prompt, WalletVault waits for you to open Activity & Status → Status → Monero node and choose Start node while the screen is active. If Windows asks, choose Cancel to keep access from other computers blocked. Later releases reuse the same daemon path when the Monero binary is unchanged. A custom daemon is contacted only after you explicitly select it. View and spend keys are not sent to a daemon, and the native scanning helper receives no spend key. View/cache state remains protected in the active profile; an SFTP profile holds it in RAM and commits encrypted checkpoints to its server. The public local-node database and bounded node logs live separately under this Windows account and contain no wallet view/spend material."
+      },
+      {
+        "heading": "Scan and send",
+        "text": "There are two separate stages: Syncing node downloads/verifies the public blockchain; Scanning checks that synchronized chain for the selected wallet. Initial pruned-node synchronization needs substantial disk space, network bandwidth and time. Waiting for Monero peers is not a completed scan or a zero balance. Once synchronized, official wallet2 resumes the encrypted wallet checkpoint. Pages and other networks remain usable; Refresh and recurring checks never duplicate a running job. Scans use adaptive batches to bound checkpoint gaps on dense/slow history, while keeping fast reads batched. Saved progress is acknowledged only after its protected checkpoint is written. Stop scan keeps that progress. Locks, profile changes and protected operations can safely cancel the job. First view-state initialization and outputs with unknown spent status require phone approval. Do not alter restore height to hide historical blocks. Throughput depends on chain density, CPU, storage and the selected node; a live progress percentage alone is not a speed benchmark."
+      },
+      {
+        "heading": "Local node and troubleshooting",
+        "text": "The managed node listens only on 127.0.0.1:18089; it is separate from your existing external daemon. Its public block data is stored in the WalletVault monero/blocks folder under Windows LocalApplicationData. Keep ample free disk space and allow outbound Monero P2P traffic. The app does not silently change to a public RPC if local startup or synchronization fails. A missing/modified binary, occupied port or unavailable storage produces an error. Start another WalletVault instance only after closing the first. A custom remote node must be synchronized mainnet over HTTPS; HTTP is allowed only on loopback. Changing another network does not stop Monero. Reset can optionally remove only WalletVault-managed public blocks; external node databases are retained."
+      },
+      {
+        "heading": "Optional encrypted Monero exchange: purpose and prerequisites",
+        "text": "This is for an additional Windows PC that stays disconnected while it signs. Everyday Monero Send Crypto with the offline phone does not require this exchange. Both PCs must already hold the matching XMR wallet record, with their own PC password and working phone pairing. Use Phone 0.3.19 or newer. The offline signer must use Local storage; the online preparer/broadcaster may use Local or SFTP. The signer uses its own protected view state to check ownership; a transfer file never supplies its private view or spend key. Complete the online wallet scan before exporting outputs.\nOne exchange session is for one payment and lasts 24 hours. A prepared payment has a separate 15-minute deadline; the longer session does not extend it."
+      },
+      {
+        "heading": "Set up the two PCs",
+        "text": "1. Both PCs: open Settings → Monero offline exchange, choose the PC role, and select the matching XMR record. Keep the signing PC physically disconnected. On that PC, choose Prepare this PC first. If the view is missing, authorize initialization with the phone and PC password. The offline PC opens no node connection. If the PC is connected, this step stops before pausing existing network work.\n2. Online PC: choose Start session…. Keep the generated strong exchange passphrase privately for the other PC; it is separate from the PC password and phone PIN. Choose Save public setup file to create a .wvxmr-session setup file.\n3. Offline PC: choose Join from a session file…, select that public .wvxmr-session file and enter the exact separate exchange passphrase. Never put the passphrase in the descriptor or an exchange file."
+      },
+      {
+        "heading": "Transfer the encrypted files: which PC does each step",
+        "text": "Each file below uses .wvxmr encryption under the separate exchange passphrase. The public .wvxmr-session file only sets up the session; it is not a payment or the passphrase.\n1. Online PC: choose Load eligible outputs, select up to 64, then Export selected encrypted outputs. Save the encrypted output-information file and move it to the offline PC. Large witnesses may require fewer outputs.\n2. Offline PC: choose Check outputs and approve disclosure and import that file. The core independently re-scans the output information with its own protected view state. Compare the full session ID, encrypted-request digest and output count on PC and phone. This separate phone approval discloses one-time key images (spend-status proofs), which can reveal whether those outputs were spent; it does not approve a payment. Save the encrypted proof file and return it to the online PC.\n3. Online PC: choose Import encrypted key-image proof. After verification, enter the full recipient and XMR amount and choose Prepare encrypted payment. Save that encrypted payment file and move it offline. Its 15-minute deadline starts at preparation.\n4. Offline PC: choose Inspect encrypted payment while disconnected and compare the core-derived full recipient, amount, fee and expiry. Then choose Authorize and sign this payment and compare the same payment on the phone before approving. Enter only the PC password on Windows. Save the encrypted signature file and return it online.\n5. Online PC: choose Import and validate encrypted signature, then review the validated payment and explicitly confirm broadcast of the original bytes. Import or signature recovery alone does not send it. Follow Transactions for confirmation. Expired, stale or spent inputs and changed ring data fail closed; the app does not refresh or sign a replacement automatically.\nEncrypted transfer files are limited to 1,800,000 bytes. Signed is not Submitted or Confirmed."
+      },
+      {
+        "heading": "Interrupted exchange and remaining limits",
+        "text": "Choose Unlock saved sessions… and enter the PC password to read saved sessions. Select Resume to continue from the recorded stage. Unreadable session files are retained. The app marks partial results in Activity, and valid sessions can still be resumed. Recover last encrypted file returns the same saved ciphertext without signing again; after signed import, Review signed payment for broadcast rechecks and returns the original transaction for explicit publication. Aborting erases the local session key/private context and keeps a replay tombstone until session expiry. Starting or joining a session removes only authenticated, well-formed expired session state. At most 1024 unexpired sessions can be retained per profile; a full registry rejects creation of new session state while retaining all unexpired or unknown entries. Correct PC time is required; OS/profile rollback is outside this protection. It cannot revoke copied files, an exported signature or a blockchain payment. Physically disconnect the signer; the app pauses background reads and the managed node during offline operations, but cannot prove an untrusted OS has no network access. Synthetic denied-network tests are separate from a physical PC/phone acceptance test. This is an unaudited development protocol, not independent certification."
+      },
+      {
+        "heading": "QA update — 0.3.43",
+        "text": "A healthy local node catching up shows Syncing node …%, even after an unrelated protected operation. Monitoring resumes after that operation or after unlock; Refresh joins existing work. Explicit Stop scan remains paused. Once the node is synchronized, wallet scanning resumes from its encrypted checkpoint. Unavailable is reserved for an actual read/RPC failure with a reason; neither incomplete stage is 0 XMR. Restricted RPC can hide peer counters, so zero reported peers does not establish a disconnected node."
+      }
+    ]
+  },
+  {
+    "id": "settings",
+    "group": "WalletVault guide",
+    "title": "Settings, themes and providers",
+    "sections": [
+      {
+        "heading": "Appearance",
+        "text": "App theme offers Light, Dark and Windows/system directly in the form, without an enclosing selector card. Text scale (100/110/125/150%), separate Page, Navigation and Tables font-family/font-size pairs (each pair shares one row) update immediately and save automatically. Windows accessibility scaling also applies; the combined text multiplier is limited to 225% to keep supported layouts usable. Icon fonts are excluded from the text-font picker. Reset appearance returns Light, Segoe UI, 14 DIP for Page/Tables, 12 DIP for Navigation and 100% app text scale. Settings belong to the active local or encrypted SFTP profile; no plaintext local appearance copy is made for SFTP changes. Date format and Time format share a row. Choose Windows regional settings, an explicit date pattern, or a 12/24-hour time with optional seconds. These affect displayed timestamps immediately and persist in the active profile; reset restores Windows regional formats."
+      },
+      {
+        "heading": "Provider credentials",
+        "text": "Provider settings use current-user DPAPI. A full backup encrypts their portable representation under both archive layers and re-protects it on restore. Loading settings does not broadcast transactions or automatically approve payments. Saving a changed provider refreshes only that network and its fiat values. Other saved balances and ongoing Monero scans are preserved. Public balance/history reads run independently of a long Monero scan; signing and profile writes retain their exclusive protection. Auto check period and provider selections are saved with the active Local or encrypted SFTP profile. Changing the interval alone does not restart an ongoing Monero scan. The default Monero selection is Official Monero wallet2 with the bundled local monerod, not a third-party public RPC service. My local Monero node uses an already running local daemon; My provider / node allows an explicit custom endpoint. Custom choices survive startup, Refresh and changes to another network. Legacy forced 0xRPC selections migrate to the local default; explicit custom endpoints are retained. Saved credentials are remembered separately for each provider in the same encrypted profile. Test connection shows a specific result for rate limits, oversized replies and other failures. The connection test displays its progress and result in the current step."
+      },
+      {
+        "heading": "History",
+        "text": "History starts in the background after startup or unlock, before you open Transactions. Completed key histories appear progressively; the table remains usable without a page-wide loading overlay, and navigation does not discard completed rows. Different networks load independently, while history reads for the same provider are serialized to avoid a request burst. The local transaction journal can load in parallel with provider history. Each source has a three-minute budget; a slow or failed source does not erase completed rows.\nThe Transactions page and optional new-transaction notifications share recent history and an in-flight read for each key/source. Notification checks prefer a result at most 30 seconds old. Opening the page, returning to it or a notification check can reuse that work. Filter by wallet key or Direction without network requests. Refresh explicitly reloads the selected scope. Load older shows progress and the number of added rows, and requests earlier pages only for keys that can continue. Protected operations pause reads and retain completed rows for resuming. An actual lock or a changed profile, provider or record clears the affected session history.\nTime is an ordinary unfrozen column: it scrolls horizontally with the others, is wide enough for the full formatted value, and can be hidden or reordered in the gear menu. Its format follows App theme; the tooltip and details panel also retain the full time. Fiat value uses only the required width. Toggle right-hand details with the list button or a row double-click without changing the window size. The footer hides Total when no recorded fiat values exist.\nA key history unavailable warning identifies each wallet/key/network and its concrete source problem; it does not mean funds are missing. Fiat at submission stays frozen; missing historical fiat values remain unknown. Provider quotas, archival retention, network support and token-account indexing still limit history coverage. For a SOL transaction, Provider history unavailable means no archived status was returned. WalletVault checks saved submission signatures even if the transfer is from today or filtered out. If the built-in PublicNode endpoint does not have a usable archived result, WalletVault can query the Solana mainnet RPC with the public transaction signature. Custom endpoints keep their own history lookups. An older finalized SOL entry can be filled from mainnet even when its original journal did not record the asset or amount. Confirmed SOL receipts are kept with the journal for restart and full restore. For a finalized SOL transfer with a saved receipt, Sent and Received use the same block time, confirmed status and on-chain SOL amount. A missing result cannot prove that a transfer failed or expired. WalletVault also refreshes saved TRON submissions from solidified on-chain receipts. Individual wallet history failures appear in Activity and in the Transactions history warning."
+      },
+      {
+        "heading": "Display currency",
+        "text": "Choose one fiat currency in Settings → Display currency; USD is the default. The same code is used in portfolio totals and Send Crypto amount/conversion controls. Quotes are indicative, not guaranteed or a promise that every code always has an available fresh rate. No live quote is replaced with an assumed stablecoin parity. CoinGecko is queried only for USD, EUR and your chosen fiat currency. Recognized assets can use Coinbase exchange rates when the primary feed fails. Sources, response times and five-minute freshness are checked; no stablecoin parity is assumed. Older estimates use an approximate sign; missing data is shown as a dash. Fiat entry requires a fresh rate; crypto entry does not depend on fiat availability."
+      },
+      {
+        "heading": "Provider fields and authentication",
+        "text": "TRON defaults to PublicNode — TRON. Explicit saved selections are retained. Public providers need no endpoint input; URL-key providers such as Alchemy, Ankr and Helius ask for your API key. QuickNode, Chainstack and Infura require their complete mainnet HTTPS URL, which is editable. My provider / node accepts your explicit endpoint. A saved API key remains masked in the input after Save and is encrypted with the settings. It is cleared when leaving the page or locking the app. A provider plan, wrong network, expired key or dashboard IP/referrer restrictions can still reject requests. Public service rate limits vary. If the built-in PublicNode Solana endpoint rejects access to SPL token balances, WalletVault can send the public wallet address and token mint to the public Solana mainnet RPC to check the balance. Explicit custom endpoints keep their own balance lookups."
+      },
+      {
+        "heading": "System tray and transaction notifications",
+        "text": "Settings offers Close to system tray and Notify about new transactions. Both are off by default and save with the active profile. Closing to the tray keeps background work running; choose Exit WalletVault from the tray menu to close the app and release an active SFTP profile lock. Transaction checks run every 2 minutes while the app is open or hidden, and pause when the profile is locked, unavailable, during protected operations or offline signing. The first successful history read establishes a baseline; existing history does not generate alerts. Later positive confirmed mainnet transactions are deduplicated across restarts. WalletVault records new confirmed payments in Activity and Log, even when Windows alerts are off. Activity opens the corresponding wallet in Transactions. When Windows alerts are enabled, they show the wallet label, network and amount. Click the notification to open Transactions. If Windows rejects the notification request, WalletVault can retry on a subsequent check without repeating its Activity entry. Windows notification settings and Do not disturb can suppress banners. The app must remain running; there is no startup service. Provider history coverage, connectivity and rate limits still apply."
+      },
+      {
+        "heading": "Offline payment files",
+        "text": "An optional two-PC workflow for readable public .wvunsigned → .wvsigned transaction files: 1. Online PC prepares and exports; 2. disconnected Local PC inspects, obtains phone authorization and signs; 3. online PC validates the returned signature/current chain and explicitly broadcasts. Both PCs need the matching protected wallet and their own PC password/phone pairing. Online Local or SFTP is supported; the signer is Local. Supported forms are Bitcoin, EVM, TRON (10-minute expiry) and SOL/classic SPL with an existing suitable durable nonce account. Everyday Send Crypto with an offline phone does not require another PC. See Help → Send Crypto for the numbered instructions. Monero uses the separate encrypted exchange below."
+      },
+      {
+        "heading": "Monero offline exchange",
+        "text": "Optional signing on a second, disconnected Local Windows PC; the online PC may use Local or SFTP. Both need the matching XMR record and independent password/phone protection. Start online, join the public .wvxmr-session descriptor offline with the separate strong passphrase, then transfer encrypted .wvxmr output information → spend-status proof → payment → signature. The privacy approval for disclosing spend-status proofs is separate from the final payment-signing approval. Sessions last 24 hours; prepared payments last 15 minutes. The core verifies imported stages and economic details. Passphrase reveal is explicit, clears after 60 seconds/cancellation and never automatically copies or writes it into a transfer file. See Help → Monero for both-PC prerequisites and each numbered step."
+      },
+      {
+        "heading": "QA update — 0.3.43",
+        "text": "Reset appearance restores typography, scale and date/time formats while keeping the selected Light or Dark theme. The interface is currently English-only."
+      }
+    ]
+  },
+  {
+    "id": "lost-phone",
+    "group": "WalletVault guide",
+    "title": "Lost phone",
+    "sections": [
+      {
+        "heading": "Recovery",
+        "text": "If only the phone is lost and the PC still works, use Security → Change phone and restore the same root on a replacement phone using the 24-word phrase and its original PIN. If the PC/TPM is also lost, restore an independent full .wvbackup into a new empty profile using its PC password plus phrase/original PIN on the phone. The optional .wvsbackup local SFTP copy is not a replacement for portable new-PC recovery."
+      },
+      {
+        "heading": "Security",
+        "text": "A replacement phone alone or a new pairing does not reconstruct a missing root. If the lost phone may be compromised, recovering your data does not revoke old copies of factors or credentials. Moving funds to new addresses is the way to replace the blockchain keys."
+      }
+    ]
+  },
+  {
+    "id": "lost-pc",
+    "group": "WalletVault guide",
+    "title": "Lost PC",
+    "sections": [
+      {
+        "heading": "Recovery",
+        "text": "Restore the independent full .wvbackup on an empty, unpaired new PC using its PC password and the recovery phrase/original PIN on the replacement phone. TPM recovery uses the automatic USB exchange and new protection on the new PC. Data added after that archive is absent. A same-PC .wvsbackup copy cannot replace this portable archive."
+      },
+      {
+        "heading": "Suspected compromise",
+        "text": "A standalone signer is not isolated from a compromised administrator or kernel. An encrypted disk copy is different from an already unlocked live system. Use a trusted destination and assess whether financial addresses must be replaced."
+      }
+    ]
+  },
+  {
+    "id": "forgot",
+    "group": "WalletVault guide",
+    "title": "Forgotten password, PIN or phrase",
+    "sections": [
+      {
+        "heading": "PC password",
+        "text": "There is no reset that decrypts the vault. A known password for an older full backup can recover that backup’s data using its phrase and original PIN; it does not magically supply later missing records. The same PC password is used for all records in that snapshot. Reset application removes the active profile after its required authorization; it does not recover forgotten credentials or decrypt financial keys."
+      },
+      {
+        "heading": "WalletVault PIN",
+        "text": "The app PIN is distinct from Android screen lock. The recovery phrase alone is insufficient; it needs its original WalletVault PIN. A currently working app PIN can protect local access but does not replace a forgotten PIN for a separately recorded old recovery phrase."
+      },
+      {
+        "heading": "Phrase",
+        "text": "If the original phone still works and you know its current app PIN, request Show recovery phrase and record the displayed words with that PIN. If the root and all valid phrase/PIN pairs are lost, a PC backup and password alone cannot decrypt financial keys."
+      }
+    ]
+  },
+  {
+    "id": "errors",
+    "group": "WalletVault guide",
+    "title": "Errors, timeout and cancellation",
+    "sections": [
+      {
+        "heading": "Ten minutes",
+        "text": "The PC enforces a monotonic ten-minute live-session limit. Expiry or cancellation clears its session/input references; the phone independently clears its local flow. Copied ciphertext does not mathematically disappear after ten minutes. Start a new QR session after expiry."
+      },
+      {
+        "heading": "Transcription",
+        "text": "Wrong length, invalid alphabet or CRC mismatch is shown next to the PC field while that session remains active. Correct the text against the phone. Do not guess whether a character is 0 or O: zero is never used. A cryptographic mismatch aborts the backend operation and preserves an explanatory failure message."
+      },
+      {
+        "heading": "Android security",
+        "text": "Enable secure Android screen lock before using the hardware Keystore. WalletVault PIN is entered only in the app; system screen credentials only in the Android prompt. Cancelling does not approve an action. Safe WV-K stage codes can help diagnose provider failures without exposing exception contents or secrets."
+      },
+      {
+        "heading": "Uncertain backup uploads and payment submissions",
+        "text": "Do not assume a timeout means the remote write or transaction failed. Backup upload failures preserve the complete encrypted local archive and show its location; check the server before retrying. Signed payment submission must be checked by transaction ID before another attempt. A stale or modified signed payment is rejected, not silently changed."
+      },
+      {
+        "heading": "QA update — 0.3.43",
+        "text": "Failures are shown with the current operation and reason. A backup structure check never submits a payment. Activity shows the specific code, reason and next step; transaction-status advice is limited to an uncertain broadcast. Before you select Broadcast payment, Back or Cancel returns to the payment draft and shows Nothing was sent. Cancel or Escape closes authorization and returns to the previous form; an enlarged QR closes first. Rejected daily codes use the existing native TPM check before the subsequent PC-password prompt. A wrong code can consume a native TPM anti-hammering attempt; create a new request rather than guessing. No financial key is decrypted without the PC password."
+      }
+    ]
+  },
+  {
+    "id": "limits",
+    "group": "WalletVault guide",
+    "title": "Security and current limits",
+    "sections": [
+      {
+        "heading": "Memory",
+        "text": "The application limits the financial plaintext interval and zeroizes owned Rust buffers. It cannot guarantee erasure of every compiler, library, swap, managed runtime, debugger or OS copy. There is no VBS/VM/TEE claim. Keep PC and phone trustworthy."
+      },
+      {
+        "heading": "Quantum",
+        "text": "X-Wing combines X25519 and ML-KEM-768 for USB and new QR enrollment response files and TPM phone capsules. A new TPM record uses an ECC P-256 storage parent and an additional Argon2id and XChaCha20-Poly1305 envelope. Secret PSKs and authenticated encryption protect the stated channels. This is an unaudited development composition, not an unconditional future-security guarantee. TPM 2.0 storage algorithms and blockchain ECC signatures are not made post-quantum; neither are compromised endpoints protected by transport encryption."
+      },
+      {
+        "heading": "Testing",
+        "text": "This is a development release. Automated native UI, crypto/CLI and authorization-enforcing Keystore models are useful but do not prove a physical two-device workflow or constitute an independent security audit. WalletVault cannot guarantee that Windows paging, crash dumps, a debugger or other operating-system facilities retain no secret copies. Synthetic/regtest throughput measurements are distinct from your real mainnet wallet and node synchronization time."
+      },
+      {
+        "heading": "Offline generation",
+        "text": "A physically disconnected local PC can generate keys after initial protection setup, without asking a blockchain provider or QR service. Offline operation blocks ordinary network transfer, but does not prove compromised software chose an unpredictable key: malware could choose a key already known to an attacker. SFTP working profiles require the server to save changes; choose local storage for a fully offline working PC."
+      },
+      {
+        "heading": "Encrypted Monero transfer files",
+        "text": "Outputs, amounts, spend-status proofs and the transaction outgoing-view seed remain privacy-sensitive even though these files contain no reusable financial spend key. They are encrypted under the separate exchange key; weak human passphrases remain vulnerable to offline guessing, so keep the generated strong default. Signature secret nonces come from the offline signer’s own CSPRNG, not the online outgoing seed. There is no anti-klepto or compromised-OS guarantee. Physical new-TPM/phone cycles, a comparable mainnet Cake benchmark, Apple clients and an external independent audit remain unqualified."
+      },
+      {
+        "heading": "QA update — 0.3.43",
+        "text": "Sensitive Windows surfaces request exclusion from supported screen-capture APIs. This is best-effort OS capture hygiene, not a guarantee against photographs, privileged software or every capture method. Android keeps secure-window protection. Public copied addresses expire after 60 seconds only if the clipboard still contains the owned unchanged entry; another application’s copy is preserved. Clipboard history and external copies are not erased."
+      }
+    ]
+  },
+  {
+    "id": "receive",
+    "group": "WalletVault guide",
+    "title": "Receive crypto and payment QR",
+    "sections": [
+      {
+        "heading": "Address or amount",
+        "text": "Select a key in Wallets → More → Receive crypto. The public address input is selectable and Copy address copies only that address. The initial QR contains the raw address. Change the optional positive amount to place a 30% white layer and a centered Generate button over the previous QR. Generate creates the new network-specific request locally and removes the layer; no separate Generate button appears beside the fields. Invalid precision, negative or excessive amounts are rejected in a modal without rounding. The generated request is not a transaction and sends no funds."
+      },
+      {
+        "heading": "Wallet compatibility",
+        "text": "BTC uses bitcoin: amount requests, ETH and ERC-20 use EIP-681 with an explicit chain ID and atomic units, SOL/SPL use Solana Pay with a mint for tokens, and XMR uses monero:tx_amount. A compatible wallet must understand the request to prefill its amount. TRON amount requests use a Trust Wallet-specific HTTPS link; other wallets may not read it. Clear Amount for the most widely compatible raw-address QR. Opening a TRON link on the phone may contact the Trust Wallet service with its public payment data. WalletVault does not open that link or contact an external QR service."
+      }
+    ]
+  },
+  {
+    "id": "storage",
+    "group": "WalletVault guide",
+    "title": "Local or SFTP profile storage",
+    "sections": [
+      {
+        "heading": "Where to configure",
+        "text": "From first run or an empty Wallets page, choose Connect existing SFTP to reconnect an encrypted working profile on this Windows PC/account. Verify the host fingerprint, sign in, and review the authenticated revision, date and size using the existing PC password. For another PC, choose Restore from backup and use a portable .wvbackup file. On Connect existing SFTP, enter the server host, user and SFTP password. Verify its displayed host key against your server console. Enter the port and choose Password or SSH key in the server section. Advanced contains the optional classical key exchange setting and a link to the server setup guide. Open Security → PC → Profile location. Choose This PC or SFTP server in the Profile storage dialog. Test connection verifies the server identity and writes a temporary probe. Use saved connection loads the last connection after confirming the PC password. Reconnect saved SFTP profile opens the saved server profile without replacing it. To update the same server folder, review the verified copy and confirm Update server copy. The app matches the saved connection and the authenticated profile before writing. WalletVault copies and verifies the active profile before switching. The source copy stays in its original location. Choose an empty destination folder when moving to a new location. When returning from SFTP to the original local folder, WalletVault can replace the matching retained profile after confirmation. It keeps one previous local copy at the path shown in the result. Confirm replacement before reusing the previous-copy folder. If it contains other files, WalletVault preserves that folder and shows its new path after the move. Keep a full backup for longer retention. Select OK on the result after reviewing the verified destination and retained copies. SFTP keeps the active working profile on your server and in RAM while connected. If Windows was interrupted and leaves a server lock, select the gear in the profile badge on the unlock screen. Use Clear stale lock after confirming every other session is closed. This requires the PC password and a verified server lock at least 10 minutes old. The Windows application lock hides the interface. Hold the eye button to check what you typed. Release it to mask the password again. On the lock screen, select the gear next to the profile name or press Ctrl+, for server connection, recovery and theme options. Enter the PC password when testing or saving the SFTP connection. To restore a local SFTP backup to another server, enter the intended server details before starting recovery. Reset local data removes only the local encrypted SFTP cache. Protect local public metadata with your Windows account and disk encryption."
+      },
+      {
+        "heading": "Server identity and access",
+        "text": "Enter the SFTP host, port and dedicated non-root username. Use the account password or choose an authorized SSH private key. Use Browse to choose a server folder, or allow WalletVault to create the last folder under an existing parent. Test connection verifies access before you move the profile. Compare the first host-key fingerprint with your server console; WalletVault remembers a confirmed key for the working profile. Hybrid SSH key exchange is required by default. On an older server, classical exchange can be allowed explicitly for the same verified host, port and key."
+      },
+      {
+        "heading": "Profile saves and Activity",
+        "text": "SFTP replaces the current encrypted revision when wallet records or saved profile settings change. It removes older verified revisions after publishing the current revision. Signing counters and the transaction journal are updated separately to protect approvals and payments. Routine balance checks, Monero scanning and viewing Activity do not create profile revisions. Open Activity or Log to see each Local or SFTP profile save, including its time, cause, size and result. In an unlocked Activity entry, choose Show storage location to see the configured folder or server. Copy details and redacted exports keep this location private."
+      },
+      {
+        "heading": "Optional local SFTP copy",
+        "text": "In Profile storage, expand Server setup & local backup. Open setup guide offers an English Full guide. Select Also save an encrypted backup on this PC, then Save local backup settings and choose a folder. WalletVault creates a .wvsbackup immediately and updates it after each verified SFTP save. To stop creating local copies, clear the checkbox and select Turn off local backup. The latest and previous copies are retained. Enabling it means encrypted profile copies remain on this PC after closing the app; disabling it does not delete old files. A local-copy failure leaves a verified server copy intact but marks the profile state red and shows a prompt. This copy is tied to the original Windows PC/account and is not portable full new-PC/TPM recovery."
+      },
+      {
+        "heading": "Loss of PC or server",
+        "text": "Keep an independent full .wvbackup away from both active PC and server. On the same surviving PC/account, Connection settings and server-loss recovery can restore an optional .wvsbackup into a new empty SFTP destination. On a new PC, restore the portable full archive with its PC password and phrase/original phone PIN. Reconnecting a surviving encrypted SFTP store requires the PC password and working SSH authentication: IP, port and user alone are insufficient. If an SSH private key was lost, install a newly generated public key through your provider console or use the authorized SFTP password; do not replace an existing remote profile blindly."
+      },
+      {
+        "heading": "QA update — 0.3.43",
+        "text": "Fresh server order: create a dedicated restricted account using the server instructions, configure key or account-password authentication, compare the server fingerprint through a trusted channel, then create an independent archive backup. The app remote directory is /profile inside the recommended chroot; /srv/walletvault/profile is the server filesystem path. Root is only for server administration, never the saved SFTP account. A populated profile can be moved to an empty destination after verification. Restore from an independent recovery archive still requires an empty profile. Generated SSH keys can be explicitly saved to a new owner-restricted file and loaded by the backup form. They are temporary until explicitly saved; never share the private key. The optional password recipe changes only the dedicated account."
+      }
+    ]
+  },
+  {
+    "id": "app-lock",
+    "group": "WalletVault guide",
+    "title": "Application lock",
+    "sections": [
+      {
+        "heading": "Configure",
+        "text": "Security → PC → Application lock. It enables automatically when you create the PC password. Choose 1, 3, 5, 10, 15, 30 or 60 minutes; the default is 3. The inactivity timer checks every 15 seconds. Select Save and enter the current PC password to change the setting. Lock now locks immediately without saving the open form. Select the lock timer in the status bar to lock directly. Ctrl+Shift+L, Windows session lock/disconnect and suspend also lock the app. Enter the common PC password and press Enter or Unlock to resume."
+      },
+      {
+        "heading": "Scope",
+        "text": "The lock hides wallet names, addresses and balances in the app. In local mode it does not encrypt public metadata on disk, replace Windows access controls or protect a compromised OS. Disabling it does not remove payment password/phone approval. An SFTP working profile still requires the PC password to decrypt its connection/profile and cannot be used offline without its server."
+      },
+      {
+        "heading": "QA update — 0.3.43",
+        "text": "A rejected PC password does not by itself prove credential corruption. The unlock screen adds a non-destructive delay after three failed attempts: 2 seconds, then increasing delays capped at 30 seconds, with a countdown. Success resets the delay. No data is wiped and no permanent lock is added. This is application-UI pacing, not protection against offline guessing or a replacement for native TPM anti-hammering. Your chosen inactivity timeout is retained."
+      }
+    ]
+  },
+  {
+    "id": "about",
+    "group": "WalletVault guide",
+    "title": "About and optional donations",
+    "sections": [
+      {
+        "heading": "About WalletVault",
+        "text": "About sits above Help in the left navigation. It summarizes the purpose, main features and Windows C#/.NET WPF, Rust and Android companion architecture. Donate opens a native modal with a selectable Bitcoin address, an address-only QR and Close. The QR matches the displayed address. Opening it does not create or broadcast a payment. Donations are optional and do not unlock features or change key protection."
+      }
+    ]
+  },
+  {
+    "id": "profile-location-reset",
+    "group": "WalletVault guide",
+    "title": "Local folders and application reset",
+    "sections": [
+      {
+        "heading": "Choose a local or USB folder",
+        "text": "Security → Profile location → Local storage. Default location starts checked. To move the active profile, clear it, choose a dedicated empty folder, then Save profile location. WalletVault copies and hashes the files before switching locations and removing copied originals. Keep a separate full recovery backup. The same Windows account and TPM are still needed."
+      },
+      {
+        "heading": "USB drive letter changed or files missing",
+        "text": "Connect the drive. At startup WalletVault shows the exact missing location and never silently starts an empty profile. Choose Locate existing profile and select its new folder, for example D:\\WalletVault instead of E:\\WalletVault. Profile and credential identities and expected records must match. Retry configured location after reconnecting the original drive."
+      },
+      {
+        "heading": "Reset with the paired phone",
+        "text": "Settings → Reset application. Enter the PC password, choose whether to remove app-managed public Monero blocks, type RESET and start. Approve the paired request on the phone with its PIN and Android security, then complete the final QR/USB commit. The phone deletes its protected store and device key before returning the receipt; Windows finishes active-profile cleanup. Keep USB connected. Resume approved PC reset can finish interrupted PC cleanup after first consent."
+      },
+      {
+        "heading": "Lost-phone reset",
+        "text": "Enable / update lost-phone reset once while the paired phone is available. This enrolls a machine-protected deletion-only verifier of its current phrase. Later choose Phone lost and enter the PC password and that exact 24-word phrase in the masked Reset-only field. Never enter the phone PIN on the PC. This resets only the PC, cannot unlock a financial key, and cannot erase an unreachable phone. Re-enroll after the phone PIN/phrase changes. An older already-lost profile without a verifier must first restore a replacement phone through the existing recovery process."
+      },
+      {
+        "heading": "What remains",
+        "text": "SFTP Reset only this PC keeps the server profile and the phone. Also delete the server profile requires typing its server folder and the current protection approval. An active Local profile is removed during Local reset. Independent backups, exported keys, inactive profiles and external node databases remain. Wallet-specific watch/view caches are always removed. Turning off Keep Monero blockchain data removes only the recognized WalletVault-managed public local-node directory after stopping its owned daemon; leaving it unchecked keeps public blocks for future setup. Reset restores the recurring check period to 20 min. Navigation does not restart balances; startup checks once and new keys refresh their configured network."
+      }
+    ]
+  },
+  {
+    "id": "activity-status",
+    "group": "Settings and troubleshooting",
+    "title": "Activity & Status",
+    "sections": [
+      {
+        "heading": "Open and keep working",
+        "text": "Ctrl+L or Activity opens a non-blocking panel. The Activity button in the status bar opens the Activity tab. Ctrl+L reopens the last tab. In Activity, choose All, Running, Failed, Warnings or Completed from the list next to the search box. Status shows the same live values as the bottom bar. Log has level, source and search filters. Opening it does not stop balances, history, Monero sync or navigation. Escape closes an open filter list first. Press Escape again to close the focused panel. Ctrl+Shift+L locks WalletVault; F6 cycles between the workspace, status bar and panel."
+      },
+      {
+        "heading": "Specific failures and cancellation",
+        "text": "A failed operation has a stable code, a short reason and a What to do hint. The Activity badge counts unread failures from the current session. Earlier failures and their details remain in Activity after restart. Details opens that operation. Cancelled actions are neutral. Completed payment submission is distinct from blockchain confirmation. A backup structure check never verifies a PC password, decrypts an archive or sends a payment. The JSON backup format has no declared archive byte count; the app reports the checks it can actually prove."
+      },
+      {
+        "heading": "Layout and shortcuts",
+        "text": "The bottom bar stays on one line, collapsing healthy secondary items into More status. Alt+M opens that menu. Ctrl+Alt+M previews the menu by temporarily narrowing the status bar. Press Ctrl+Alt+M again to restore the normal width. A new profile shows Setup needed. Tooltips preserve full values. Warnings and errors stay visible. Below 1200 DIP the panel is a non-blocking overlay and Pin is disabled; a pinned panel re-docks when enough width returns. Pop out opens a separate resizable native window. The last tab, filters, mode and bounds are saved for this Windows user."
+      },
+      {
+        "heading": "Status meanings",
+        "text": "Profile saved means confirmed storage completion; a saving or failed state is separate. TPM device discovery is read-only and does not provision a TPM or bypass its protection. XMR node synchronization is distinct from wallet scanning. RPC duration includes local process and validation overhead. Verified counts keys successfully unlocked in this session, not recipient ownership or Starter guide progress; click it to filter records not verified this session. No backup schedule is claimed when none is configured. Backups shows the last confirmed full archive, including a verified SFTP-only copy. A later unsuccessful attempt appears in Activity and leaves the confirmed date in place."
+      },
+      {
+        "heading": "Privacy and support exports",
+        "text": "The logging API accepts controlled event codes, not arbitrary requests or exception text. Passwords, PINs, recovery phrases, private keys, TPM blobs, QR and USB payloads and phone response codes are never logged. Personal file or wallet references stay in RAM while unlocked and are stored encrypted with the profile. Locked views hide them. Copy details and Export redacted always omit or mask personal context, even when the view mask is disabled. No log is uploaded automatically."
+      },
+      {
+        "heading": "Retention and physical validation",
+        "text": "While WalletVault is locked, the gear beside SFTP or Local opens Settings in the same window. Back to unlock or Esc returns to the password. Theme changes apply and save when selected. Saved server details stay hidden. Change connection starts with empty fields. If this PC can confirm its previous session ended, WalletVault resumes its own SFTP lock after checking the server profile. If a lock cannot be confirmed, choose Settings → Recover and inspect it with the PC password. Completed operations stay in Activity and Log. The operation hint shows current actions. Background history checks do not occupy that hint. The Activity badge flags new failures. Show storage location reveals the server and folder in the app. Redacted exports omit them. Select Clear all, then Clear to remove finished entries, including failures and warnings, from the Activity view. Select Cancel to keep the entries. Wallet addresses in Activity are always abbreviated, including when the Log mask is off. Copy details and redacted exports exclude wallet addresses. Running operations and diagnostic logs remain available. Incoming payment details can be reopened after unlocking the same profile. WalletVault saves them encrypted for the current Windows user. WalletVault checks Notification Center for its payment alert. Windows can retain that alert for up to three days. If Windows does not confirm the toast, WalletVault tries a system tray alert. If neither route delivers, a warning appears in Activity. The incoming payment is available in Activity even when alerts are off. If USB authorization for an online payment is interrupted, reconnect the phone in File transfer mode, tap Start USB setup on the phone and select Retry approval in Windows. Windows can wait for the phone if you select Retry first. The same request stays active until its original deadline. Once it expires, the payment draft can be reviewed again. When encrypted Activity details reach the storage limit, WalletVault keeps the most recent details that fit and reports a warning. Activity retains at most 500 operations or 30 days. Log files rotate up to five files of 10 MiB, with a 14-day retention limit. Diagnostic recording cannot grant authorization. Use Windows 0.4.31-dev and Phone 0.3.49-dev together for USB daily approvals, including PC password changes. Select Security → Pairing type → USB connection and press Start USB setup on the phone. The idle lock waits while the phone approval is open. Manual lock, Windows session lock and the approval deadline still apply. If a restored record requires re-binding, use Wallets → More → Check TPM record binding → Re-bind records. Connect USB and enter your PC password on Windows and the matching recovery phrase and original PIN on the phone. Security → Change phone uses this process when native TPM records are present. Verify keeps the normal native TPM protection. Re-binding preserves wallet addresses and does not revoke the previous phone."
+      }
+    ]
+  }
+]

@@ -1,0 +1,1546 @@
+package lt.walletvault.phone
+
+import android.Manifest
+import android.app.KeyguardManager
+import android.app.admin.DevicePolicyManager
+import android.content.Intent
+import android.provider.Settings
+import android.text.method.PasswordTransformationMethod
+import android.content.pm.PackageManager
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.os.SystemClock
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyInfo
+import android.security.keystore.KeyProperties
+import android.text.InputFilter
+import android.text.InputType
+import android.util.AtomicFile
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.widget.*
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
+import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.fragment.app.FragmentActivity
+import com.google.zxing.BarcodeFormat
+import com.journeyapps.barcodescanner.*
+import org.json.JSONObject
+import java.io.File
+import java.security.KeyStore
+import java.util.concurrent.Executors
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.SecretKeyFactory
+import uniffi.wv_phone_bridge.*
+
+/** Offline factor only. One scan entry, explicit PIN approval, no financial key input. */
+class MainActivity : FragmentActivity() {
+    private val alias = "WalletVault.DeviceEnvelope.v1"
+    private val worker = Executors.newSingleThreadExecutor()
+    private val storeFile by lazy { AtomicFile(File(filesDir, "phone-store.device")) }
+    private val approvalFile by lazy { AtomicFile(File(noBackupFilesDir, "optical-approval.device")) }
+    private val approvalStorage by lazy { DeviceStorage(approvalFile, ::key, approvalOnly = true) { cipher, reason, done -> authenticate(cipher, reason, done) } }
+    private var approvalDeadline = 0L
+    private var resumeApprovalAuthentication = false
+    private val approvalCountdown = android.os.Handler(android.os.Looper.getMainLooper())
+    private val frames = mutableListOf<String>()
+    private val seenFrames = mutableSetOf<String>()
+    private var camera: DecoratedBarcodeView? = null
+    private var activeManual: ManualSession? = null
+    private var activeTpm: TpmSession? = null
+    private var recoveryFlow = false
+    private val deviceStorage by lazy { DeviceStorage(storeFile, ::key) { cipher, reason, done -> authenticate(cipher, reason, done) } }
+    private val authentication by lazy { AuthenticationFlow(
+        post = { action -> flowExpiry.post { action() }; Unit },
+        after = { delay, action -> flowExpiry.postDelayed({ action() }, delay); Unit },
+        ready = { !isDestroyed && !isFinishing && lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED) && window.decorView.hasWindowFocus() },
+        launch = ::launchSystemAuthentication,
+        busyChanged = { busy -> if (::scan.isInitialized) scan.isEnabled = jobs == 0 && !busy },
+        error = { message ->
+            if (resumeApprovalAuthentication) {
+                resumeApprovalAuthentication = false
+                approvalStorage.close()
+                showRetainedApproval()
+                status("The code remains hidden. Authenticate again or dismiss this approval.")
+            } else fail(message)
+        }
+    ) }
+    private val authInProgress get() = authentication.isBusy
+    private val flowExpiry = android.os.Handler(android.os.Looper.getMainLooper())
+    private val expireFlow = Runnable { clearFlow(); showMessage("Session expired", "Create a new request in Windows and open it again."); status("Temporary session cleared.") }
+    private val hideImportedPhrase = Runnable { clearFlow(); showPhoneSettings(); status("Recovery words hidden.") }
+    @Volatile private var generation = 0
+    private var activePinChange: PhonePinChangeSession? = null
+    private val workerGeneration = ThreadLocal<Int>()
+    private var jobs = 0
+    private lateinit var root: LinearLayout
+    private lateinit var brand: LinearLayout
+    private lateinit var surfaceCard: LinearLayout
+    private lateinit var settingsVersion: TextView
+    private var homeVisible = false
+    private var readOnlyRecovery = false
+    private var protectedPhraseWords: ViewGroup? = null
+    private var phrasePasswordDialog: android.app.AlertDialog? = null
+    private var pendingPhraseFile: ByteArray? = null
+    private var compactApproval = false
+    private var approvalDetails: android.app.AlertDialog? = null
+    private var lastInsets = WindowInsetsCompat.Builder().build()
+    private var scanDiagnostics = ScanDiagnostics()
+    private var diagnosticsVisible = false
+    private var scanStartedAt = 0L
+    private var scanHelpShown = false
+    private val diagnosticsRefresh = object : Runnable {
+        override fun run() {
+            if (camera == null) return
+            if (!scanHelpShown && android.os.SystemClock.elapsedRealtime() - scanStartedAt >= 12_000L) {
+                scanHelpShown = true
+                camera?.statusView?.text = "Still waiting to scan. Keep the normal-size QR steady. If it stays unreadable, cancel on both devices and try USB approval."
+            }
+            if (diagnosticsVisible) status(scanDiagnostics.summary())
+            flowExpiry.postDelayed(this, 1000)
+        }
+    }
+    private lateinit var content: FrameLayout
+    private lateinit var body: LinearLayout
+    private lateinit var footer: TextView
+    private lateinit var settingsButton: ImageButton
+    private lateinit var openRequest: Button
+    private var mailbox: UsbMailbox? = null
+    private var usbPolling = false
+    private var usbApprovalActive = false
+    private var usbFolderPrepared = false
+    private var usbFlow = false
+    private var pinSubmitted = false
+    private val usbPoll: Runnable = object : Runnable {
+        override fun run() {
+            val current=mailbox ?: return
+            if(!usbPolling) {
+                usbPolling=true
+                worker.execute {
+                    try {
+                        val packet=current.poll()
+                        runOnUiThread {
+                            if(mailbox===current) {
+                                usbPolling=false
+                                if(packet!=null) {
+                                    usbApprovalActive=true
+                                    usbInterruptionMarker(true)
+                                    connectOptical(packet)
+                                }
+                            }
+                        }
+                    }
+                    catch (error: Exception) { runOnUiThread { if (mailbox === current) recoverUsbExchange(error) } }
+                }
+            }
+            flowExpiry.postDelayed(this,1500)
+        }
+    }
+    private var pickerOpen = false
+    private var pendingResponse: String? = null
+    private lateinit var scan: Button
+    private var input: EditText? = null
+    private var repeated: EditText? = null
+    private var pendingBackup: String? = null
+    private var backupAcknowledgment: CheckBox? = null
+    private var saveGeneration = -1
+    private var cameraPermissionGeneration = -1
+    private var showingResponse = false
+    private var primaryAction: () -> Unit = { beginScan() }
+    private var securityResume: (() -> Unit)? = null
+    private var securityGeneration = -1
+    private val secureLockSettings = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val resume = securityResume; securityResume = null
+        if (securityGeneration != generation) return@registerForActivityResult
+        if (deviceSecure()) resume?.invoke()
+        else { showMessage("Screen lock required", "Android secure screen lock is not enabled. Your WalletVault PIN is separate and cannot replace it."); resetScanAction(); status("Set up Android screen lock, then scan a new QR code.") }
+    }
+    private class AlwaysMaskedPassword : PasswordTransformationMethod() {
+        override fun getTransformation(source: CharSequence, view: View): CharSequence = object : CharSequence {
+            override val length: Int get() = source.length
+            override fun get(index: Int): Char { if (index !in 0 until length) throw IndexOutOfBoundsException(); return '\u2022' }
+            override fun subSequence(startIndex: Int, endIndex: Int): CharSequence { if (startIndex < 0 || endIndex > length || startIndex > endIndex) throw IndexOutOfBoundsException(); return "•".repeat(endIndex - startIndex) }
+            override fun toString(): String = "•".repeat(length)
+        }
+    }
+    private fun deviceSecure() = (getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isDeviceSecure
+    private fun resetScanAction() { primaryAction = { beginScan() }; scan.setText(R.string.scan_qr); scan.contentDescription = "Scan the computer QR code"; scan.visibility = View.VISIBLE; if (::openRequest.isInitialized) { openRequest.text="Start USB setup";openRequest.setOnClickListener{if(jobs==0 && !authInProgress)startUsbProcess()};openRequest.visibility = View.VISIBLE } }
+    private fun requireSecureDevice(packet: String): Boolean {
+        if (deviceSecure()) return true
+        showMessage("Screen lock required", "Set up an Android screen PIN, pattern or password before continuing. Your WalletVault PIN is separate. Pairing will resume when you return from Settings.")
+        securityGeneration = generation; securityResume = { connectOptical(packet) }
+        if (::openRequest.isInitialized) openRequest.visibility = View.GONE; scan.setText(R.string.configure_screen_lock); scan.contentDescription = scan.text; scan.visibility = View.VISIBLE
+        primaryAction = {
+            try { secureLockSettings.launch(Intent(DevicePolicyManager.ACTION_SET_NEW_PASSWORD)) }
+            catch (_: android.content.ActivityNotFoundException) { secureLockSettings.launch(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
+        }
+        status("Android screen lock is required for hardware Keystore protection.")
+        return false
+    }
+    private fun formatIdentity(publicKey: String): String = publicKey.uppercase(java.util.Locale.ROOT).chunked(8).chunked(4).joinToString("\n") { it.joinToString(" ") }
+    private val ink = Color.rgb(231, 239, 248)
+    private val muted = Color.rgb(163, 183, 202)
+    private val accent = Color.rgb(0, 211, 236)
+    private val background = Color.rgb(11, 20, 30)
+    private val surface = Color.rgb(18, 32, 47)
+    private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (cameraPermissionGeneration != generation) return@registerForActivityResult
+        if (granted) startCamera() else { showIdle(); status("Allow camera access and try again.") }
+    }
+    private val chooseExchange = registerForActivityResult(object : ActivityResultContracts.OpenDocumentTree() {
+        override fun createIntent(context: android.content.Context, input: android.net.Uri?): Intent =
+            super.createIntent(context, input).putExtra(Intent.EXTRA_LOCAL_ONLY, true)
+    }) { uri ->
+        pickerOpen=false
+        if (uri == null) {
+            showUsbFolderSetup("Folder selection was cancelled. You can try again.")
+        } else if (!UsbFolderSetup.accepts(uri)) {
+            showUsbFolderSetup("Selected: ${UsbFolderSetup.selectedLabel(uri)}. Select WalletVault inside your phone's Internal storage → Download.")
+        } else try {
+            contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            getSharedPreferences("usb-exchange",MODE_PRIVATE).edit().putString("tree",uri.toString()).apply()
+            startUsbProcess()
+        } catch (_: SecurityException) {
+            showUsbFolderSetup("Android did not grant folder access. Open WalletVault and tap Use this folder, then Allow.")
+        } catch (_: Exception) {
+            showUsbFolderSetup("The folder could not be opened. Choose the local WalletVault folder again.")
+        }
+    }
+    private fun showUsbFolderSetup(note: String? = null, prepared: Boolean = usbFolderPrepared) {
+        showMessage("Allow the USB folder", (note?.let { "$it\n\n" } ?: "") +
+            if (prepared) "WalletVault created its USB folder.\n\nTap Choose folder, then Use this folder → Allow.\n\nInternal storage / Download / WalletVault"
+            else "Choose WalletVault inside Internal storage / Download, then tap Use this folder → Allow. If the folder is missing, retry preparation below.")
+        openRequest.visibility = View.GONE
+        scan.text = "Choose folder"; scan.contentDescription = scan.text; scan.visibility = View.VISIBLE
+        primaryAction = { pickerOpen = true; chooseExchange.launch(UsbFolderSetup.initialUri) }
+        if (!prepared) body.addView(Button(this).apply { text = "Retry folder preparation"; isAllCaps = false; setOnClickListener { if (jobs == 0) prepareUsbFolder() } }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
+        status("Allow this folder once per installation. Android asks again after app data is cleared or the folder changes. This grants access only to Download / WalletVault for USB exchange.")
+    }
+    private fun prepareUsbFolder(note: String? = null) {
+        clearFlow(); usbFlow = true
+        showMessage("Preparing the USB folder", "Preparing Internal storage → Download → WalletVault.")
+        scan.visibility = View.GONE; openRequest.visibility = View.GONE
+        backgroundWork("Preparing the local USB exchange folder…") {
+            val prepared = UsbFolderSetup.prepare(contentResolver)
+            ui { usbFolderPrepared = prepared; showUsbFolderSetup(note, prepared) }
+        }
+    }
+    private fun recoverUsbExchange(error: Exception) {
+        if (error is SecurityException || error is java.io.FileNotFoundException) {
+            // A listed persisted grant can be stale or point to a deleted folder.
+            // Forget only the exchange location, never the encrypted phone store.
+            val preferences = getSharedPreferences("usb-exchange", MODE_PRIVATE)
+            val previous = preferences.getString("tree", null)?.let(android.net.Uri::parse)
+            preferences.edit().remove("tree").apply()
+            if (previous != null && UsbFolderSetup.accepts(previous)) runCatching {
+                contentResolver.releasePersistableUriPermission(previous, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            }
+            prepareUsbFolder("Folder access needs approval again.")
+        } else {
+            clearFlow(); usbFlow = true
+            showMessage("USB transfer paused", if (error is org.json.JSONException || error is IllegalArgumentException) "The incoming USB request could not be read. Start a fresh request in Windows." else "The shared folder could not be read or written. Retry USB, or choose the folder again.")
+            wizardAction("Retry USB") { startUsbProcess() }
+            body.addView(Button(this).apply { text = "Choose folder"; isAllCaps = false; setOnClickListener { if (jobs == 0) { clearFlow(); usbFlow = true; showUsbFolderSetup(); pickerOpen = true; chooseExchange.launch(UsbFolderSetup.initialUri) } } }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
+            status("Phone data is unchanged. No action was approved.")
+        }
+    }
+    private fun startUsbProcess(): Unit {
+        clearFlow(); usbFlow = true
+        val saved=getSharedPreferences("usb-exchange",MODE_PRIVATE).getString("tree",null)?.let { android.net.Uri.parse(it) }
+        if(saved==null || !UsbFolderSetup.accepts(saved) || contentResolver.persistedUriPermissions.none{it.uri==saved && it.isReadPermission && it.isWritePermission}) {
+            prepareUsbFolder()
+            return
+        }
+        mailbox=UsbMailbox(SafExchangeFolder(contentResolver,saved));usbPolling=false
+        showUsbWaiting()
+        flowExpiry.post(usbPoll);status("Checking for a request from Windows…")
+    }
+    private fun showUsbWaiting() {
+        showMessage("Checking for request…", "Connect USB and enable Android File transfer (MTP). Select this phone in the Windows authorization page. Requests and encrypted responses transfer automatically. Keep WalletVault open. Your PIN and Android security approval remain required.")
+        scan.visibility=View.GONE;openRequest.text="Stop process";openRequest.visibility=View.VISIBLE
+        openRequest.setOnClickListener{clearFlow();showIdle()}
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        actions.addView(Button(this).apply{
+            text="Open a request file manually";isAllCaps=false;minHeight=dp(48);setTextColor(ink)
+            background=panel(surface,12)
+            setOnClickListener{clearFlow();pickerOpen=true;loadRequest.launch(arrayOf("application/octet-stream","*/*"))}
+        }, LinearLayout.LayoutParams(-1,-2))
+        (openRequest.parent as ViewGroup).removeView(openRequest)
+        openRequest.background=panel(surface,12)
+        openRequest.minHeight=dp(48)
+        actions.addView(openRequest,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(8)})
+        body.addView(actions,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(20)})
+    }
+    private val loadRequest = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        pickerOpen = false
+        if (uri != null) try {
+            val rawPacket = contentResolver.openInputStream(uri)!!.use { readLimited(it, 2 * 1024 * 1024).toString(Charsets.UTF_8) }
+            val packet = if(JSONObject(rawPacket).optString("protocol")=="WalletVault/USBMailbox/1") JSONObject(rawPacket).getString("request") else rawPacket
+            require(JSONObject(packet).optString("protocol") in listOf("WalletVault/USBRequest/1", "WalletVault/PhoneAction/1")) { "Select the .wvrequest file saved by Windows in USB mode." }
+            connectOptical(packet)
+        } catch (e: Exception) { fail(e.message ?: "Could not read the PC request file.") }
+        else status("Request selection cancelled.")
+    }
+    private val saveResponse = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        pickerOpen = false
+        val file = pendingResponse
+        if (uri != null && file != null) try {
+            contentResolver.openOutputStream(uri, "wt")!!.use { it.write(file.toByteArray(Charsets.UTF_8)) }
+            status("Response saved. Copy it to Windows by USB, import it and compare the file code. No code typing is needed.")
+        } catch (_: Exception) { status("Could not save the response. Choose another local folder and try again.") }
+        else status("Save cancelled. You can save the encrypted response again while the session is active.")
+    }
+    private val saveBackup = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val backup = pendingBackup; pendingBackup = null
+        if (saveGeneration != generation) return@registerForActivityResult
+        if (uri != null && backup != null) {
+            try { contentResolver.openOutputStream(uri, "wt")!!.use { it.write(backup.toByteArray(Charsets.UTF_8)) }; showMessage("Backup saved", "Keep R separately. Recovery still requires the original PIN and your PC password."); backupAcknowledgment = null; status("Factor backup saved.") }
+            catch (_: Exception) { fail("Could not save the factor backup.") }
+        } else { backupAcknowledgment?.isEnabled = true; backupAcknowledgment?.isChecked = false; status("Save cancelled. Confirm that you recorded R and try again.") }
+    }
+    private val savePhraseFile = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        pickerOpen = false
+        val file = pendingPhraseFile ?: return@registerForActivityResult
+        pendingPhraseFile = null
+        protectedPhraseWords?.visibility = View.VISIBLE
+        if (uri == null) status("Save cancelled.")
+        else try {
+            requireNotNull(contentResolver.openOutputStream(uri, "wt")).use { it.write(file) }
+            status("Encrypted recovery phrase saved. Keep its export password separately.")
+        } catch (_: Exception) {
+            status("The recovery phrase file could not be saved completely. Choose another location and try again.")
+        } finally { file.fill(0) }
+    }
+    private val choosePhraseFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        pickerOpen = false
+        if (uri != null) try {
+            val file=requireNotNull(contentResolver.openInputStream(uri)).use { readLimited(it,256) }
+            promptPhrasePassword(false) { password ->
+                backgroundWork("Opening encrypted recovery phrase…") {
+                    val words = runCatching { openRecoveryPhraseFile(file,password) }.getOrNull()
+                    ui {
+                        if(words==null)status("Unable to open the recovery phrase file. Check the file and its export password.")
+                        else {
+                            showMessage("Recovery phrase opened", "Use these words on the recovery phone with the PIN that matches this phrase.")
+                            compactApprovalLayout(true)
+                            showRecoveryPhrase(words,false,true,allowExport=false)
+                            wizardAction("Hide recovery phrase") { clearFlow(); showPhoneSettings() }
+                            showingResponse=true
+                            flowExpiry.postDelayed(hideImportedPhrase,60_000)
+                        }
+                    }
+                }
+            }
+        } catch (_: Exception) { status("This file could not be read as a WalletVault recovery phrase.") }
+    }
+    private val openBackup = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) try {
+            val backup = contentResolver.openInputStream(uri)!!.use { readLimited(it, 6 * 1024 * 1024).toString(Charsets.UTF_8) }
+            promptSecret("Recovery key R", false) { recovery -> promptSecret("Original backup PIN", true) { oldPin ->
+                unlockStore { current -> showPin("Restore phone factors", "Enter your WalletVault PIN. The original backup PIN and R cannot replace your PC password.") { currentPin -> backgroundWork("Restoring factors…") {
+                        val restored = importFactorBackup(current, backup, recovery, oldPin, currentPin)
+                        ui { encryptStore(restored) { showMessage("Factors restored", "Now pair this phone again in Windows. You still need the wallet backup and PC password."); status("Phone factors restored.") } }
+                    } }
+                }
+            } }
+        } catch (_: Exception) { fail("Invalid or oversized factor backup.") }
+    }
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+    private fun panel(fill: Int = surface, radius: Int = 16) = GradientDrawable().apply {
+        setColor(fill); cornerRadius = dp(radius).toFloat(); setStroke(dp(1), Color.rgb(36, 57, 76))
+    }
+    private fun label(value: CharSequence, size: Float = 15f, color: Int = ink, strong: Boolean = false) = TextView(this).apply {
+        text = value; textSize = size; setTextColor(color); if (strong) setTypeface(typeface, Typeface.BOLD)
+        setLineSpacing(dp(3).toFloat(), 1f); isSaveEnabled = false
+    }
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        if (android.os.Build.VERSION.SDK_INT >= 31) window.setHideOverlayWindows(true)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = background; window.navigationBarColor = background
+        WindowCompat.getInsetsController(window, window.decorView).apply { isAppearanceLightStatusBars = false; isAppearanceLightNavigationBars = false }
+        root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(this@MainActivity.background); filterTouchesWhenObscured = true }
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            lastInsets = insets
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            val bottom=if(readOnlyRecovery)bars.bottom else maxOf(bars.bottom,ime.bottom)
+            view.setPadding(dp(if (compactApproval) 12 else 20) + bars.left, bars.top + dp(if (compactApproval) 8 else 20), dp(if (compactApproval) 12 else 20) + bars.right,bottom)
+            insets
+        }
+        brand = LinearLayout(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
+        brand.addView(ImageView(this).apply { setImageResource(R.drawable.ic_walletvault); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }, LinearLayout.LayoutParams(dp(36), dp(40)))
+        brand.addView(label("WalletVault", 25f, ink, true), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(12) })
+        settingsButton = ImageButton(this).apply {
+            contentDescription = "Settings"
+            setImageResource(R.drawable.ic_settings)
+            imageTintList = ColorStateList.valueOf(ink)
+            background = panel()
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+            setOnClickListener { showPhoneSettings() }
+        }
+        brand.addView(settingsButton, LinearLayout.LayoutParams(dp(48), dp(48)))
+        brand.minimumHeight = dp(52)
+        root.addView(brand, LinearLayout.LayoutParams(-1, -2))
+        content = FrameLayout(this)
+        surfaceCard=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; background=panel() }
+        surfaceCard.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(surfaceCard, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(20); bottomMargin = dp(16) })
+        scan = Button(this).apply {
+            id = View.generateViewId(); setText(R.string.scan_qr); isAllCaps = false; textSize = 17f
+            setTextColor(this@MainActivity.background); background = panel(accent, 12); backgroundTintList = ColorStateList.valueOf(accent); setPadding(dp(16), dp(8), dp(16), dp(8)); minHeight = dp(56)
+            filterTouchesWhenObscured = true; setOnClickListener { if (jobs == 0) primaryAction() }
+            contentDescription = "Scan the computer QR code"
+        }
+        surfaceCard.addView(scan, cardActionParams())
+        openRequest = Button(this).apply { text = "Start USB setup"; isAllCaps = false; textSize = 15f; setTextColor(ink); backgroundTintList = ColorStateList.valueOf(surface); filterTouchesWhenObscured = true; setOnClickListener { if (jobs == 0 && !authInProgress) startUsbProcess() } }
+        surfaceCard.addView(openRequest, cardActionParams())
+        footer = label("", 12f, muted).apply { gravity = android.view.Gravity.CENTER_VERTICAL; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
+        surfaceCard.addView(footer, LinearLayout.LayoutParams(-1, -2))
+        settingsVersion = label("", 12f, muted).apply {
+            visibility = View.GONE
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+        }
+        root.addView(settingsVersion, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        setContentView(root)
+        if (approvalFile.baseFile.exists()) showRetainedApproval()
+        else if(getSharedPreferences("usb-exchange",MODE_PRIVATE).getBoolean("approval_pending",false)) showUsbInterrupted()
+        else showIdle()
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() { if(usbApprovalActive) showUsbInterrupted() else {clearFlow();showIdle()} }
+        })
+    }
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        // Reject full and partial overlays at the activity boundary, including
+        // dynamically-created confirmation/settings buttons and the PIN field.
+        if (event.flags and (MotionEvent.FLAG_WINDOW_IS_OBSCURED or MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED) != 0) return false
+        return super.dispatchTouchEvent(event)
+    }
+    private fun compactApprovalLayout(compact: Boolean) {
+        compactApproval = compact
+        brand.visibility = if (compact) View.GONE else View.VISIBLE
+        footer.setPadding(dp(16), dp(if (compact) 4 else 8), dp(16), dp(if (compact) 8 else 14))
+        footer.textSize = if (compact) 11f else 12f
+        (surfaceCard.layoutParams as LinearLayout.LayoutParams).apply { topMargin = dp(if (compact) 0 else 20); bottomMargin = dp(if (compact) 4 else 16); surfaceCard.layoutParams = this }
+        ViewCompat.dispatchApplyWindowInsets(root, lastInsets)
+    }
+    private fun newBody(center: Boolean = false) {
+        protectedPhraseWords?.removeAllViews()
+        protectedPhraseWords=null
+        homeVisible = false
+        readOnlyRecovery=false
+        settingsVersion.visibility = View.GONE
+        settingsVersion.text = ""
+        surfaceCard.background=panel()
+        status("")
+        compactApprovalLayout(false)
+        if(::settingsButton.isInitialized)settingsButton.visibility=View.GONE
+        restoreActionButtons()
+        content.removeAllViews()
+        body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(24), dp(20), dp(24)); if (center) gravity = android.view.Gravity.CENTER_VERTICAL }
+        content.addView(ScrollView(this).apply { isFillViewport = true; clipToPadding = false; addView(body) }, FrameLayout.LayoutParams(-1, -1))
+    }
+    private fun showIdle() {
+        resetScanAction()
+        newBody(); homeVisible = true; surfaceCard.background = null; body.setPadding(0, 0, 0, 0)
+        fun method(title: String, description: String, button: Button, note: String? = null): LinearLayout {
+            val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = panel(); setPadding(dp(20), dp(24), dp(20), dp(24)); minimumHeight = dp(228) }
+            card.addView(label(title, 23f, ink, true))
+            card.addView(label(description, 15f, muted), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+            if (note != null) card.addView(label(note, 12f, muted), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+            card.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
+            (button.parent as? ViewGroup)?.removeView(button)
+            button.background = panel(accent, 12); button.backgroundTintList = ColorStateList.valueOf(accent); button.setTextColor(background); button.textSize = 17f
+            card.addView(button, LinearLayout.LayoutParams(-1, dp(56)).apply { topMargin = dp(20) })
+            return card
+        }
+        val pairingNote = if (hasPhoneStore()) "First-time phone setup and full TPM recovery use USB."
+            else "Restoring a profile? Start USB setup. Windows will guide you. For an existing pairing, choose Security → Change phone in Windows."
+        body.addView(method("Connect with QR", "Scan the Windows QR, enter your WalletVault PIN and type the phone's response on the PC.", scan, pairingNote), LinearLayout.LayoutParams(-1, 0, 1f))
+        body.addView(method("Connect with USB", "Connect the cable and enable File transfer. Windows and this phone exchange the setup files automatically.", openRequest), LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(16) })
+        settingsButton.visibility=View.VISIBLE
+        status("")
+    }
+    private fun showPhoneSettings() {
+        showMessage("Settings", "Reset is started from Windows → Settings → Reset application. A paired request, WalletVault PIN and Android security approval are required.")
+        settingsVersion.text = getString(R.string.app_release_info, BuildConfig.VERSION_NAME, BuildConfig.RELEASE_DATE)
+        settingsVersion.visibility = View.VISIBLE
+        body.addView(Button(this).apply {
+            text="Open encrypted recovery phrase"; isAllCaps=false; filterTouchesWhenObscured=true
+            setOnClickListener {
+                pickerOpen=true
+                try { choosePhraseFile.launch(arrayOf("application/octet-stream","*/*")) }
+                catch (_: android.content.ActivityNotFoundException) {
+                    pickerOpen=false
+                    status("Android Files is unavailable on this device.")
+                }
+            }
+        })
+        body.addView(Button(this).apply {
+            text="Reset application"; isAllCaps=false
+            setOnClickListener {
+                showMessage("Reset from the PC","On Windows open Settings → Reset application. Scan or receive the paired reset request here, review it, then approve. For USB, keep File transfer enabled. A lost phone cannot be erased remotely.")
+                wizardAction("Back") { showPhoneSettings() }
+            }
+        })
+        wizardAction("Back") { clearFlow(); showIdle() }
+    }
+    private var resetTreeUri:String?=null
+    private fun erasePhoneForReset(){
+        approvalFile.delete(); deviceStorage.close();activeManual?.close();activeManual=null;activeTpm?.close();activeTpm=null
+        val preferences=getSharedPreferences("usb-exchange",MODE_PRIVATE);resetTreeUri=preferences.getString("tree",null)
+        ResetStorage.erase(storeFile,{
+            val keys=KeyStore.getInstance("AndroidKeyStore").apply {load(null)}
+            if(keys.containsAlias(alias))keys.deleteEntry(alias)
+            check(!keys.containsAlias(alias)){"The Android device key was not removed. No completion receipt was sent."}
+        },{preferences.edit().clear().commit()})
+        cacheDir.listFiles()?.forEach {it.deleteRecursively()};input?.text?.clear();repeated?.text?.clear();frames.clear();seenFrames.clear()
+    }
+    private fun releaseResetFolder(){val saved=resetTreeUri;resetTreeUri=null;if(saved!=null)runCatching {val uri=android.net.Uri.parse(saved);val grant=contentResolver.persistedUriPermissions.firstOrNull {it.uri==uri};if(grant!=null)contentResolver.releasePersistableUriPermission(uri,(if(grant.isReadPermission)Intent.FLAG_GRANT_READ_URI_PERMISSION else 0) or (if(grant.isWritePermission)Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0))}}
+
+    private fun cardActionParams() = LinearLayout.LayoutParams(-1,-2).apply {
+        marginStart=dp(16); marginEnd=dp(16); topMargin=dp(4); bottomMargin=dp(8)
+    }
+    private fun restoreActionButtons() {
+        if (!::footer.isInitialized) return
+        for (button in listOf(scan, openRequest)) if (button.parent !== surfaceCard) {
+            (button.parent as? ViewGroup)?.removeView(button)
+            surfaceCard.addView(button, surfaceCard.indexOfChild(footer), cardActionParams())
+        }
+        openRequest.backgroundTintList = ColorStateList.valueOf(surface); openRequest.setTextColor(ink)
+    }
+    private fun showMessage(title: String, message: String) {
+        newBody(); body.addView(label(title, 24f, ink, true).apply { setSingleLine(false); setHorizontallyScrolling(false) }, LinearLayout.LayoutParams(-1, -2)); body.addView(label(message, 15f, muted), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
+    }
+    private fun status(text: String) {
+        footer.text = if (homeVisible) "" else text
+        footer.visibility = if (footer.text.isEmpty()) View.GONE else View.VISIBLE
+    }
+    private fun hasPhoneStore() = storeFile.baseFile.exists() || File(storeFile.baseFile.path + ".bak").exists()
+    private fun requirePhoneStore(): Boolean {
+        if (hasPhoneStore()) return true
+        val waiting = mailbox
+        backgroundWork("Reporting the phone setup state…") {
+            if (waiting != null) runCatching { waiting.reportMissingPhoneStore() }
+            ui {
+                clearFlow(); usbFlow = waiting != null
+                showMessage("This phone is not paired", "In WalletVault for Windows, use Security → Change phone for an existing profile, or start pairing for a new profile.")
+                wizardAction("Wait for Windows") { startUsbProcess() }
+                status("Keep USB connected. No PIN was checked and no action was approved.")
+            }
+        }
+        return false
+    }
+    private fun ui(block: () -> Unit) { val token = workerGeneration.get() ?: generation; runOnUiThread { if (token == generation && !isDestroyed && !isFinishing) block() } }
+    private fun fail(message: String) { ui { val recovering = recoveryFlow; val wasUsb = usbFlow; val checkedPin = pinSubmitted
+        val recoveryError = if (!recovering) null else when {
+            message.contains("valid checksum") -> "RECOVERY_PHRASE_INVALID"
+            message.contains("original WalletVault PIN do not match this profile") -> "RECOVERY_CREDENTIALS_MISMATCH"
+            else -> null
+        }
+        val pendingMailbox = mailbox
+        val wrongProfile = message.contains("requires an authenticated phone", true)
+        val approvalError = recoveryError ?: if (wrongProfile) "PHONE_PROFILE_MISMATCH" else if (!recovering && checkedPin && message.contains("Authentication failed", true)) "PHONE_PIN_NOT_ACCEPTED" else null
+        if (approvalError != null && pendingMailbox != null)
+            worker.execute { runCatching { pendingMailbox.reportApprovalFailure(approvalError) } }
+        clearFlow(); val explanation = when {
+        wrongProfile -> "This phone is not paired with this profile. In Windows, open Security → Change phone and use the recovery phrase and its original PIN."
+        recoveryError == "RECOVERY_PHRASE_INVALID" -> "Recovery phrase checksum is invalid. Check the 24 words and their order."
+        recoveryError == "RECOVERY_CREDENTIALS_MISMATCH" -> "The recovery phrase and its original WalletVault PIN do not match this profile."
+        message.contains("Authentication failed", true) && recovering -> "The recovery phrase, its original WalletVault PIN, or the recovery QR did not match. No response was created. Existing phone data was retained."
+        message.contains("Authentication failed", true) && checkedPin -> "Incorrect WalletVault PIN or modified protected data. No response was created and no action was approved. Start a new request in Windows."
+        message.contains("Authentication failed", true) -> "The PC request could not be verified before checking your WalletVault PIN. Start a fresh request in Windows."
+        message.contains("secure lock screen", true) -> "Enable secure Android screen lock. Your WalletVault PIN cannot replace it."
+        message.contains("permanently invalidated", true) || message.contains("KeyPermanentlyInvalidated", true) -> "The phone hardware key is no longer valid. Restore a full WalletVault backup using your recovery phrase, its original WalletVault PIN and PC password. Legacy backups still need their original factor recovery kit."
+        message.contains("java.") || message.contains("android.security.") -> "The phone security operation failed. Check Android screen lock and hardware Keystore availability."
+        else -> message
+    }; showMessage("Action failed", explanation); if (wasUsb) { openRequest.visibility = View.GONE; scan.text = "Retry USB setup"; scan.contentDescription=scan.text; scan.visibility = View.VISIBLE; primaryAction = { startUsbProcess() }; status("Restart this step in Windows, then retry here.") } else status("Scan a new QR code and try again.") } }
+    private fun backgroundWork(message: String, action: () -> Unit) {
+        val token = generation; jobs++; scan.isEnabled = false; status(message)
+        worker.execute {
+            try { workerGeneration.set(token); if (token == generation) action() } catch (e: Exception) { if (token == generation) fail(e.message ?: "Operation failed.") }
+            finally { workerGeneration.remove(); runOnUiThread { if (!isDestroyed) { jobs = (jobs - 1).coerceAtLeast(0); scan.isEnabled = jobs == 0 && !authInProgress } } }
+        }
+    }
+    private fun usbInterruptionMarker(pending: Boolean) {
+        getSharedPreferences("usb-exchange",MODE_PRIVATE).edit().putBoolean("approval_pending",pending).apply()
+    }
+    private fun showUsbInterrupted() {
+        clearFlow()
+        usbInterruptionMarker(false)
+        showMessage("Approval interrupted", "Tap Start USB setup, then press Retry approval in Windows. If Windows has closed or expired the request, start it again there.")
+        wizardAction("Start USB setup") { startUsbProcess() }
+    }
+    private fun clearFlow(preserveApproval: Boolean = false) {
+        if(usbApprovalActive && !preserveApproval)usbInterruptionMarker(false)
+        usbApprovalActive=false
+        flowExpiry.removeCallbacks(hideImportedPhrase)
+        phrasePasswordDialog?.dismiss()
+        phrasePasswordDialog=null
+        protectedPhraseWords?.removeAllViews()
+        protectedPhraseWords=null
+        pendingPhraseFile?.fill(0)
+        pendingPhraseFile=null
+        approvalCountdown.removeCallbacksAndMessages(null)
+        approvalStorage.close()
+        if (!preserveApproval) approvalFile.delete()
+        approvalDeadline = 0L
+        resumeApprovalAuthentication = false
+        flowExpiry.removeCallbacks(diagnosticsRefresh)
+        val previousMailbox=mailbox;mailbox=null;usbPolling=false;flowExpiry.removeCallbacks(usbPoll);if(previousMailbox!=null)worker.execute{try{previousMailbox.stop()}catch(_:Exception){}}
+        generation++; authentication.close(); flowExpiry.removeCallbacks(expireFlow); deviceStorage.close(); securityResume = null; securityGeneration = -1; if (::scan.isInitialized) resetScanAction(); showingResponse = false; pendingBackup = null; pendingResponse = null; pickerOpen = false; backupAcknowledgment = null; usbFlow = false; pinSubmitted = false; camera?.pause(); camera = null; frames.clear(); seenFrames.clear()
+        approvalDetails?.dismiss(); approvalDetails = null
+        input?.text?.clear(); repeated?.text?.clear(); input = null; repeated = null
+        runCatching { activeManual?.close() }; activeManual = null
+        runCatching { activeTpm?.close() }; activeTpm = null
+        runCatching { activePinChange?.cancel() }; runCatching { activePinChange?.close() }; activePinChange = null
+        WindowCompat.getInsetsController(window, root).hide(WindowInsetsCompat.Type.ime())
+    }
+    private fun beginScan() {
+        clearFlow(); cameraPermissionGeneration = generation; status("Daily approval uses one stationary QR. Keep all four corners in view at a comfortable distance.")
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startCamera()
+        else cameraPermission.launch(Manifest.permission.CAMERA)
+    }
+    private fun startCamera() {
+        scan.visibility = View.GONE; if (::openRequest.isInitialized) openRequest.visibility = View.GONE
+        newBody(); content.removeAllViews()
+        val view = DecoratedBarcodeView(this); camera = view
+        view.statusView.text = "Keep all four QR corners inside the frame. Try the normal-size PC QR first."
+        scanDiagnostics = ScanDiagnostics(); diagnosticsVisible = false
+        scanStartedAt = android.os.SystemClock.elapsedRealtime(); scanHelpShown = false
+        view.barcodeView.cameraSettings = com.journeyapps.barcodescanner.camera.CameraSettings().apply { isAutoFocusEnabled = true; focusMode = com.journeyapps.barcodescanner.camera.CameraSettings.FocusMode.CONTINUOUS }
+        view.barcodeView.previewScalingStrategy = QrScanner.previewStrategy()
+        view.barcodeView.marginFraction = .05
+        view.barcodeView.decoderFactory = QrScanner.decoder(scanDiagnostics)
+        content.addView(view, FrameLayout.LayoutParams(-1, -1))
+        content.addView(Button(this).apply {
+            text = "Scan diagnostics"; isAllCaps = false; textSize = 12f; minHeight = dp(40)
+            setOnClickListener { diagnosticsVisible = !diagnosticsVisible; status(if (diagnosticsVisible) scanDiagnostics.summary() else "Keep the normal-size QR steady; move slightly farther away if focus is soft.") }
+        }, FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP or android.view.Gravity.END))
+        flowExpiry.removeCallbacks(diagnosticsRefresh); flowExpiry.postDelayed(diagnosticsRefresh, 1000)
+        view.decodeContinuous(object : BarcodeCallback {
+            override fun barcodeResult(result: BarcodeResult) { if (camera === view && jobs == 0) collectResult(result.result) }
+        }); view.resume()
+    }
+    private fun collectResult(result: com.google.zxing.Result) {
+        val binary = QrScanner.compactPacket(result)
+        if (binary == null) { collectFrame(result.text); return }
+        camera?.pause(); camera = null; frames.clear(); seenFrames.clear()
+        status("Scanned 1 of 1 QR · 0 remaining. Preparing approval…")
+        connectOptical(JSONObject().put("protocol", "WalletVault/TPMCompact/1").put("packet", android.util.Base64.encodeToString(binary, android.util.Base64.NO_WRAP)).toString())
+    }
+    private fun collectFrame(text: String) {
+        try {
+            if (text.startsWith("{") && text.length <= 1200 && JSONObject(text).optString("protocol") == "WalletVault/PhoneAction/1") { camera?.pause(); camera = null; connectOptical(text); return }
+            require(text.length <= 1200 && frames.size < 360) { "QR packet is too large." }
+            if (!seenFrames.add(text)) return
+            frames.add(text)
+            val result = JSONObject(collectOptical(frames.toList()))
+            if (!result.getBoolean("complete")) {
+                val received = result.getInt("received"); val total = result.getInt("total")
+                status("Scanned $received of $total QR parts · ${total - received} remaining. Scanning automatically…")
+                camera?.statusView?.text = "Scanned $received / $total · ${total - received} remaining\nKeep the camera steady. No more taps needed."
+                return
+            }
+            camera?.pause(); camera = null; frames.clear(); seenFrames.clear()
+            connectOptical(result.getString("text"))
+        } catch (e: Exception) { fail(e.message ?: "Invalid QR packet.") }
+    }
+    private fun showPin(title: String, message: String, create: Boolean = false, changingPin: Boolean = false, done: (String) -> Unit) {
+        pinSubmitted = false
+        showMessage(title, message)
+        scan.visibility = View.GONE; if (::openRequest.isInitialized) openRequest.visibility = View.GONE
+        pinInputs(create, false, changingPin, done)
+    }
+    private fun pinInputs(create: Boolean, compact: Boolean, changingPin: Boolean, done: (String) -> Unit) {
+        val first = pinField(if (create) "New WalletVault PIN" else "WalletVault PIN")
+        input = first; body.addView(first, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(if (compact) 8 else 24) })
+        val second = if (create) pinField("Repeat new WalletVault PIN") else null
+        repeated = second
+        if (second != null) { body.addView(second, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) }); first.imeOptions = EditorInfo.IME_ACTION_NEXT or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING }
+        if (!compact) body.addView(label(if (create) "WalletVault PIN: 4–8 digits; 8 random digits recommended. It is separate from Android screen lock. A forgotten PIN cannot be reset." else "Review the action. Approve using the keyboard ✓ key.", 12f, muted), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        fun submit(): Boolean {
+            if (jobs != 0) return true
+            val pin = first.text.toString()
+            if (pin.length !in 4..8 || pin.any { it !in '0'..'9' }) { first.error = "Enter a 4–8 digit PIN"; focusPin(first); return true }
+            if (second != null && second.text.toString() != pin) { second.text.clear(); second.error = "PINs do not match"; focusPin(second); return true }
+            first.text.clear(); second?.text?.clear(); first.isEnabled = false; second?.isEnabled = false
+            WindowCompat.getInsetsController(window, first).hide(WindowInsetsCompat.Type.ime())
+            pinSubmitted = true; done(pin); return true
+        }
+        if (second != null) first.setOnEditorActionListener { _, action, _ -> if (action == EditorInfo.IME_ACTION_NEXT) { focusPin(second); true } else false }
+        (second ?: first).setOnEditorActionListener { _, action, event -> if (action == EditorInfo.IME_ACTION_DONE || event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_UP) submit() else false }
+        status(if (changingPin) "Choose a new WalletVault PIN and repeat it." else if (create) "First use · create and repeat your WalletVault PIN. This is not your Android screen PIN." else "Waiting for WalletVault PIN. Do not enter your PC password here.")
+        focusPin(first)
+    }
+    private fun showPaymentPin(transfer: JSONObject, allowRecentBlockhashRefresh: Boolean, done: (String) -> Unit) {
+        pinSubmitted = false
+        newBody(); content.removeAllViews(); compactApprovalLayout(true)
+        scan.visibility = View.GONE; openRequest.visibility = View.GONE
+        body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12)); tag = "payment_approval" }
+        content.addView(body, FrameLayout.LayoutParams(-1, -1))
+        body.addView(label("Approve payment", 20f, ink, true))
+        fun summaryRow(name: String, value: String, strong: Boolean = false) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
+            row.addView(label(name, 13f, muted), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
+            row.addView(label(value, 15f, ink, strong).apply { gravity = android.view.Gravity.END }, LinearLayout.LayoutParams(0, -2, 1f))
+            body.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        }
+        summaryRow("Network", transfer.getString("network"))
+        summaryRow("Amount", "${transfer.getString("amount")} ${transfer.getString("symbol")}", true)
+        summaryRow("Fee / limit", "${transfer.getString("fee")} ${transfer.getString("fee_symbol")}")
+        if (transfer.has("rent") && transfer.optString("rent") != "0") summaryRow("Account deposit", "${transfer.optString("rent")} SOL")
+        val recipient = transfer.getString("recipient")
+        val shortened = if (recipient.length > 24) recipient.take(10) + "…" + recipient.takeLast(10) else recipient
+        summaryRow("Recipient", shortened)
+        val fullDetails = describeTransfer(transfer) + if (allowRecentBlockhashRefresh) "\n\nYou also approve refreshing only the recent Solana blockhash immediately before signing. The recipient, amount, instructions and approved fee must stay unchanged." else ""
+        body.addView(Button(this).apply {
+            text = "Verify full address and details"; isAllCaps = false; textSize = 13f; minHeight = dp(40)
+            setOnClickListener {
+                if (jobs != 0 || pinSubmitted) return@setOnClickListener
+                val requestedGeneration = generation
+                val details = label(fullDetails, 14f).apply { setPadding(dp(16), dp(12), dp(16), dp(12)); isSaveEnabled = false }
+                val scroll = ScrollView(this@MainActivity).apply { addView(details) }
+                android.app.AlertDialog.Builder(this@MainActivity).setTitle("Verify payment details").setView(scroll).setPositiveButton("Back to approval", null).show().also { dialog ->
+                    approvalDetails = dialog
+                    dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    if (android.os.Build.VERSION.SDK_INT >= 31) dialog.window?.setHideOverlayWindows(true)
+                    dialog.setOnDismissListener { if (approvalDetails === dialog) approvalDetails = null; if (generation == requestedGeneration && compactApproval) input?.takeIf { it.isAttachedToWindow && it.isEnabled }?.let(::focusPin) }
+                }
+            }
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        val note = when {
+            transfer.optBoolean("valid_until_nonce_changes") -> "Durable nonce: its value advances and the network fee is charged even if payment fails. Verify nonce details above."
+            allowRecentBlockhashRefresh -> "Only the recent Solana blockhash may refresh. Recipient, amount, instructions and approved fee stay unchanged."
+            transfer.optBoolean("tron_fees_estimated") -> "TRON fees are estimated. Energy limit: ${transfer.optString("energy_limit")} TRX."
+            transfer.optBoolean("rollup_l1_fee_additional") -> "Additional L1 / operator fees are not included."
+            else -> "The phone stays offline. Windows signs only the payment you approve."
+        }
+        body.addView(label(note, 12f, muted), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        body.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
+        pinInputs(false, true, false, done)
+    }
+    private fun showApprovalPin(title: String, message: String, transfer: JSONObject?, allowRecentBlockhashRefresh: Boolean = false, done: (String) -> Unit) {
+        if (transfer == null) showPin(title, message, done = done)
+        else showPaymentPin(transfer, allowRecentBlockhashRefresh, done)
+    }
+    private fun pinField(hintText: String) = EditText(this).apply {
+        minHeight = dp(60); backgroundTintList = null; hint = hintText; contentDescription = hintText; textSize = 20f; setTextColor(ink); setHintTextColor(muted)
+        setPadding(dp(16), dp(8), dp(16), dp(8)); background = panel(this@MainActivity.background, 8)
+        inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        typeface = Typeface.DEFAULT
+        setSingleLine(true); filters = arrayOf(InputFilter.LengthFilter(8)); isSaveEnabled = false
+        importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+        imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+        showSoftInputOnFocus = true; filterTouchesWhenObscured = true
+        transformationMethod = AlwaysMaskedPassword()
+    }
+    private fun focusPin(edit: EditText) {
+        edit.isFocusableInTouchMode = true; edit.requestFocus()
+        edit.post {
+            if (edit.isAttachedToWindow && edit.hasFocus() && !isDestroyed) {
+                // Request IME only after attachment. Some OEMs ignore insets-only requests.
+                val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                keyboard.showSoftInput(edit, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                WindowCompat.getInsetsController(window, edit).show(WindowInsetsCompat.Type.ime())
+            }
+        }
+    }
+    private fun connectOptical(packet: String) {
+        try {
+            usbFlow = JSONObject(packet).optString("protocol") == "WalletVault/USBRequest/1"
+            recoveryFlow = false
+            val inner = if (JSONObject(packet).optString("protocol") == "WalletVault/USBRequest/1") usbRequestText(packet) else packet
+            val parsed = JSONObject(inner)
+            // Compact optical timestamps are inside binary bytes, not the IPC JSON.
+            // The native session authenticates them and enforces absolute expiry on
+            // both opening and approval. This UI timer only limits screen lifetime.
+            val lifetime = if (parsed.optString("protocol") in setOf("WalletVault/PhoneAction/1", "WalletVault/TPMCompact/1")) 600_000L else {
+                val issued = parsed.getLong("issued_ms"); val expires = parsed.getLong("expires_ms")
+                require(expires > issued && expires - issued <= 600_000) { "Invalid QR session lifetime." }
+                expires - issued
+            }
+            val expiresAt = SystemClock.elapsedRealtime() + lifetime
+            flowExpiry.removeCallbacks(expireFlow); flowExpiry.postDelayed(expireFlow, lifetime)
+            scan.visibility = View.GONE; if (::openRequest.isInitialized) openRequest.visibility = View.GONE
+            when (parsed.optString("protocol")) {
+                "WalletVault/ManualPair/3", "WalletVault/ManualPair/4", "WalletVault/ManualPair/5", "WalletVault/ManualPair/6" -> {
+                    require(parsed.optString("protocol") != "WalletVault/ManualPair/6" || usbFlow) { "Complete setup uses encrypted USB files." }
+                    val publicKey = parsed.getString("desktop_public")
+                    require(publicKey.matches(Regex("[0-9a-f]{64}"))) { "Invalid PC identity." }
+                    if (!requireSecureDevice(packet)) return
+                    val create = !hasPhoneStore()
+                    fun requestPin(existing: String?) {
+                        showPin(if (usbFlow) "Step 1 of 3 · WalletVault PIN" else if (create) "First pairing" else "Pair computer", if (usbFlow) "${if (create) "Create an app PIN." else "Enter your existing WalletVault PIN."} Android screen lock is separate. You will compare a setup code with Windows next." else "PC identity — must match Windows:\n${formatIdentity(publicKey)}\n\nCompare both identities before continuing. Then enter your WalletVault app PIN.", create) { pin ->
+                            backgroundWork("Checking WalletVault PIN and preparing pairing…") {
+                                val store = existing ?: newPhoneStore(pin)
+                                val result = JSONObject(pairManual(packet, store, pin))
+                                ui { encryptStore(result.getString("store")) { result.remove("store"); showResponse(result, true) } }
+                            }
+                        }
+                    }
+                    if (create) requestPin(null) else unlockStore { requestPin(it) }
+                }
+                "WalletVault/RecoverFull/1" -> {
+                    recoveryFlow = true
+                    if (!requireSecureDevice(packet)) return
+                    val rebinding = parsed.optBoolean("rebind_records")
+                    val switchToStandard = parsed.optBoolean("switch_to_standard")
+                    val purpose = when {
+                        parsed.optBoolean("maximum_delay") -> "Confirm Maximum protection delay"
+                        parsed.optBoolean("switch_to_standard") -> "Switch to Standard protection"
+                        rebinding -> "Re-bind TPM records"
+                        else -> "Restore full WalletVault"
+                    }
+                    val archive = if (rebinding) "" else "\n\nBackup: ${parsed.getJSONObject("header").getString("id")}"
+                    fun recover(existing: String?, warning: String? = null, correction: String = "") {
+                        promptSecret("24-word WalletVault recovery phrase", false, warning, correction) { phrase ->
+                            backgroundWork("Checking recovery phrase checksum…") {
+                                try {
+                                    validateRecoveryPhrase(phrase)
+                                } catch (_: PhoneException.Failed) {
+                                    mailbox?.let { active -> runCatching { active.reportRecoveryPhraseRetry() } }
+                                    val detail = "Recovery phrase checksum is invalid. Check the 24 words and their order."
+                                    ui { status(""); recover(existing, detail, phrase) }
+                                    return@backgroundWork
+                                }
+                                mailbox?.let { active -> runCatching { active.resumeRecoveryPhrase() } }
+                                ui {
+                                    showPin(purpose, "PC identity — must match Windows:\n${formatIdentity(parsed.getString("desktop_public"))}$archive\n\nEnter the ORIGINAL WalletVault PIN associated with this phrase. Your PC password stays on Windows.") { pin ->
+                                        backgroundWork("Verifying recovery phrase, original PIN and PC challenge…") {
+                                            val result = JSONObject(recoverFull(packet, phrase, pin, existing))
+                                            ui { encryptStore(result.getString("store")) {
+                                                result.remove("store")
+                                                if (switchToStandard) result.put("protection_switch", true)
+                                                showResponse(result, false)
+                                            } }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    val explanation = if (switchToStandard)
+                        "\n\nEnter your 24 WalletVault recovery words and their original PIN here. They let WalletVault verify the protected factor for each key before moving approval to Standard."
+                        else ""
+                    showMessage(purpose, "PC identity — must match Windows:\n${formatIdentity(parsed.getString("desktop_public"))}$archive$explanation")
+                    wizardAction("Identity matches") {
+                        if (hasPhoneStore()) unlockStore { recover(it) } else recover(null)
+                    }
+                    recoveryCancelButton()
+                }
+                "WalletVault/ReplacePhone/1" -> {
+                    if (!requireSecureDevice(packet)) return
+                    val pc = parsed.getString("desktop_public")
+                    require(pc.matches(Regex("[0-9a-f]{64}"))) { "Invalid PC identity." }
+                    fun restore(existing: String?) {
+                        promptSecret("Replacement phone: 24-word recovery phrase", false) { words ->
+                            showPin("Original WalletVault PIN", "Enter the PIN belonging to this phrase. PC identity: ${formatIdentity(pc)}. Existing PC wallets will be retained.") { pin ->
+                                backgroundWork("Verifying phone protection…") {
+                                    val result=JSONObject(replacePhone(packet, words, pin, existing))
+                                    val restored=result.getString("store")
+                                    ui { encryptStore(restored) { result.remove("store");showResponse(result,false);status("Replacement phone restored. Verify the response in Windows before erasing the old phone.") } }
+                                }
+                            }
+                        }
+                    }
+                    showMessage("Change phone", "PC identity — must match Windows:\n${formatIdentity(pc)}")
+                    wizardAction("Identity matches") {
+                        if(hasPhoneStore()) unlockStore { restore(it) } else restore(null)
+                    }
+                    recoveryCancelButton()
+                }
+                "WalletVault/Manual/3" -> {
+                    require(hasPhoneStore()) { "First select Pair phone in Windows and scan its first-step QR code." }
+                    if (!requireSecureDevice(packet)) return
+                    unlockStore { store -> backgroundWork("Authenticating the request…") {
+                        val session = ManualSession.open(packet, store); activeManual = session
+                        val description = JSONObject(session.describe()); val op = description.getString("operation")
+                        val title = when (op) { "confirm_pair" -> "Complete pairing"; "seal" -> "Protect PC record"; "sign_transfer" -> "Approve payment"; "rotate_pc" -> "Change PC protection"; "migrate_pc" -> "Migrate PC record"; "monero_view" -> "Update XMR view"; "monero_exchange_images" -> "Disclose XMR spend status"; "prepare_recovery" -> "Prepare full recovery"; "change_vault_password" -> "Change PC password"; "import_key" -> "Import key into WalletVault"; "export_private_key" -> "Reveal private key on PC"; else -> "Verify unlock" }
+                        val t = description.optJSONObject("transfer")
+                        val message = when {
+                            op == "confirm_pair" -> "Compare this code with Windows:\n${description.getString("comparison_code")}\n\nIf they match, approve with your WalletVault PIN."
+                            op == "monero_exchange_images" -> describeMoneroExchange(description)
+                            op == "change_vault_password" -> "Approve changing the ONE common PC password for all records. Your WalletVault PIN stays the same; no financial key will be opened for this change."
+                            op == "export_private_key" -> describeMetadata(description.optJSONObject("metadata")) + "\n\nAllow Windows to reveal this private key and save an unencrypted copy. Anyone holding that copy can use the key without WalletVault approval."
+                            op == "import_key" -> describeMetadata(description.optJSONObject("metadata")) + "\n\nApprove this encrypted import into your WalletVault. It uses the same PC password and WalletVault PIN as all other records."
+                            t != null -> describeTransfer(t)
+                            else -> describeMetadata(description.optJSONObject("metadata")) + "\n\nOnly the phone factor will be used. Your PC password is not entered here."
+                        }
+                        ui { showApprovalPin(title, message, t) { pin -> backgroundWork("Checking PIN and preparing the factor…") {
+                            val updated = session.prepare(pin)
+                            ui { encryptStore(updated) { backgroundWork("Preparing response…") {
+                                val reply = JSONObject(session.responseText()); session.close(); activeManual = null
+                                ui { showResponse(reply, false, op == "confirm_pair") }
+                            } } }
+                        } } }
+                    } }
+                }
+                "WalletVault/TPMProvision/1" -> {
+                    if (!requirePhoneStore()) return
+                    if (!requireSecureDevice(packet)) return
+                    unlockStore { store -> backgroundWork("Authenticating secure approval setup…") {
+                        describeTpmProvision(packet, store)
+                        ui { showPin("Finish phone setup", "Enter your existing WalletVault PIN. Windows will complete protection in this process.") { pin -> backgroundWork("Preparing public encryption keys…") {
+                            val result = JSONObject(provisionTpm(packet, store, pin))
+                            ui { encryptStore(result.getString("store")) { result.remove("store"); showResponse(result, false) } }
+                        } } }
+                    } }
+                }
+                "WalletVault/VerifyBatch/1" -> {
+                    require(JSONObject(packet).optString("protocol")=="WalletVault/USBRequest/1") { "Batch verification requires paired USB approval." }
+                    if (!requirePhoneStore() || !requireSecureDevice(packet)) return
+                    unlockStore { store ->
+                        backgroundWork("Authenticating wallet addresses…") {
+                            val members=org.json.JSONArray(describeVerifyBatch(packet,store))
+                            ui {
+                                showMessage("Verify ${members.length()} wallet addresses",
+                                    "Review the full addresses below. This authorizes address verification on the paired PC only.")
+                                for(i in 0 until members.length()) {
+                                    val record=members.getJSONObject(i).getJSONObject("metadata").getJSONArray("records").getJSONObject(0)
+                                    val asset=record.getJSONObject("asset")
+                                    val description="${i+1}. ${record.getString("label")} · ${asset.getString("symbol")} · ${networkLabel(asset.getString("network"))}\n${record.getString("address")}"
+                                    body.addView(label(description,14f).apply { setTextIsSelectable(false) },
+                                        LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(10) })
+                                }
+                                wizardAction("Review complete · enter PIN") {
+                                    showPin("Approve address verification","Verify these ${members.length()} wallet addresses. Your PC password stays on Windows.") { pin ->
+                                        backgroundWork("Verifying PIN and preparing encrypted USB response…") {
+                                            val response=JSONObject(approveVerifyBatch(packet,store,pin))
+                                            ui {
+                                                encryptStore(response.getString("store")) {
+                                                    response.remove("store")
+                                                    showResponse(response,false)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                "WalletVault/TPMRequest/1", "WalletVault/TPMCompact/1" -> {
+                    if (!requirePhoneStore()) return
+                    if (!requireSecureDevice(packet)) return
+                    unlockStore { store -> backgroundWork("Authenticating the payment request…") {
+                        val session = TpmSession.open(packet, store); activeTpm = session
+                        val description = JSONObject(session.describe())
+                        val transfer = description.optJSONObject("transfer")
+                        val title = if (transfer != null) "Approve payment" else if (description.getString("operation") == "monero_exchange_images") "Disclose XMR spend status" else if (description.getString("operation") == "export_private_key") "Reveal private key on PC" else "Approve WalletVault action"
+                        val message = if (transfer != null) describeTransfer(transfer) + (if (description.optBoolean("allow_recent_blockhash_refresh")) "\n\nYou also approve refreshing only the recent Solana blockhash immediately before signing. The recipient, amount, instructions and approved fee must stay unchanged." else "") else when (description.getString("operation")) {
+                            "change_vault_password" -> "Approve changing the ONE common PC password for all records. Your WalletVault PIN stays the same."
+                            "export_private_key" -> describeMetadata(description.optJSONObject("metadata")) + "\n\nAllow Windows to reveal this private key and save an unencrypted copy. Anyone holding that copy can use the key without WalletVault approval."
+                            "import_key" -> describeMetadata(description.optJSONObject("metadata")) + "\n\nApprove importing this encrypted record. It uses your common PC password and phone protection."
+                            "monero_exchange_images" -> describeMoneroExchange(description)
+                            "monero_view" -> describeMetadata(description.optJSONObject("metadata")) + "\n\nApprove updating the local Monero view and key images."
+                            else -> describeMetadata(description.optJSONObject("metadata")) + "\n\nApprove verifying this record. Your PC password stays on Windows."
+                        }
+                        ui { showApprovalPin(title, message, transfer, description.optBoolean("allow_recent_blockhash_refresh")) { pin -> backgroundWork(if (usbFlow) "Verifying PIN and preparing encrypted USB response…" else "Verifying PIN and preparing 12-character response…") {
+                            val updated = session.prepare(pin)
+                            ui {
+                                if (usbFlow) {
+                                    encryptStore(updated) { backgroundWork("Preparing one-time response…") {
+                                        val reply = JSONObject(session.responseText()); session.close(); activeTpm = null
+                                        ui { showResponse(reply, false) }
+                                    } }
+                                } else saveOpticalApproval(updated, session, expiresAt)
+                            }
+                        } } }
+                    } }
+                }
+                "WalletVault/AppReset/1" -> {
+                    if (!requirePhoneStore() || !requireSecureDevice(packet)) return
+                    val operation=parsed.getString("mode")
+                    val serverOnly=parsed.optBoolean("server_only")
+                    val title=if(serverOnly) "Approve server profile deletion" else if(operation=="enroll") "Enable lost-phone reset" else if(operation=="prepare") "Approve Reset" else "Erase WalletVault phone data"
+                    val message=if(serverOnly) "Authorize Windows to delete the working profile from your SFTP server and reset that PC. WalletVault data on this phone and independent backup archives are retained." else if(operation=="enroll") "Allow Windows to verify the current 24-word phrase for data deletion only. No data is removed now. This does not unlock financial keys. Re-enroll after a PIN/phrase change." else if(operation=="prepare") "Approve removing the active PC profile and this phone's WalletVault data. Existing backups/exports are not revoked. Windows will send a final commit before deletion. Monero downloaded blocks: "+(if(parsed.optBoolean("delete_monero")) "delete app-managed blocks" else "keep public blocks") else "This is the final paired-PC reset commit. Your WalletVault PIN, factors, trust and app data will be erased before the completion receipt is returned. Existing backups remain usable."
+                    unlockStore { store -> showPin(title,message) { pin -> backgroundWork("Verifying reset authorization…") {
+                        val reply=JSONObject(appReset(packet,store,pin))
+                        ui {
+                            if(reply.optBoolean("erase_phone")) {
+                                erasePhoneForReset()
+                                if(!reply.has("response_file"))releaseResetFolder()
+                                reply.remove("store")
+                                showResponse(reply,false)
+                            } else encryptStore(reply.getString("store")) {reply.remove("store");showResponse(reply,false)}
+                        }
+                    } } }
+                }
+                "WalletVault/PhonePinChange/1" -> {
+                    if (!requirePhoneStore()) return
+                    if (!requireSecureDevice(packet)) return
+                    unlockStore { store -> showPin("Change WalletVault PIN", "Enter your current WalletVault PIN. The paired PC will receive only an authenticated completion receipt, never your PIN or recovery phrase.") { old ->
+                        backgroundWork("Authenticating the PIN change request…") {
+                            val session = PhonePinChangeSession.open(packet, store, old)
+                            ui {
+                                activePinChange = session
+                                showPin("New WalletVault PIN", "Create and repeat a new PIN. Record the new matching recovery phrase after the change. Old matching pairs remain valid.", true, changingPin = true) { changed ->
+                                    backgroundWork("Changing WalletVault PIN…") {
+                                        val updated = changePhonePin(session.pendingStore(), old, changed)
+                                        val phrase = recoveryPhrase(updated, changed)
+                                        ui {
+                                            try {
+                                                deviceStorage.rotateAfterPinChange(updated) {
+                                                    finishPinChange(phrase)
+                                                    wizardAction("I saved the new phrase · confirm on PC") {
+                                                        backgroundWork("Preparing the PIN change receipt…") {
+                                                            try {
+                                                                val reply = JSONObject(session.complete(updated)).apply { put("phone_pin_change_receipt", true) }
+                                                                session.close()
+                                                                ui { activePinChange = null; val remaining=reply.optLong("remaining_ms",60_000L); require(remaining in 1..600_000L) { "The completion receipt expired." }; flowExpiry.removeCallbacks(expireFlow); flowExpiry.postDelayed(expireFlow,remaining); showResponse(reply, false); status("PIN changed. Return only this completion receipt to the paired PC.") }
+                                                            } catch (_: Exception) {
+                                                                session.close()
+                                                                ui { activePinChange = null; showMessage("PIN changed on this phone", "The new protected store was saved, but a valid PC completion receipt could not be created. Use the NEW PIN. Windows may show an unconfirmed result. Request the recovery phrase again if needed."); status("PIN changed; PC confirmation unavailable.") }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            } catch (e: Exception) { session.close(); activePinChange = null; fail(e.message ?: "PIN change was not committed. No completion receipt was created.") }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } }
+                }
+                "WalletVault/PhoneAction/1" -> {
+                    // Public local utility request, never a financial approval or factor response.
+                    require(parsed.length() == 2) { "Invalid phone maintenance request." }
+                    if (parsed.getString("action") != "licenses" && !requireSecureDevice(packet)) return
+                    when (parsed.getString("action")) {
+                        "licenses" -> showLicenses()
+                        "backup" -> backupFactors()
+                        "restore" -> ensureStore { status("Select a phone-factor backup."); openBackup.launch(arrayOf("*/*")) }
+                        "change_pin" -> changePin()
+                        "recovery_phrase" -> unlockStore { store -> showPin("WalletVault recovery phrase", "Enter your WalletVault PIN. Record the phrase privately, separately from your backup and PC password.") { pin -> backgroundWork("Preparing recovery phrase…") {
+                            val phrase = recoveryPhrase(store, pin)
+                            val waiting = mailbox
+                            ui {
+                                deviceStorage.close(); showRecoveryPhrase(phrase)
+                                status("Record all 24 words in order. Your original WalletVault PIN and PC password are also required.")
+                                if (waiting != null) worker.execute { runCatching { waiting.reportPhraseDisplayed() } }
+                            }
+                        } } }
+                        else -> throw IllegalArgumentException("Unknown phone action.")
+                    }
+                }
+                else -> throw IllegalArgumentException("Unsupported QR protocol. Use a compatible Windows version.")
+            }
+        } catch (e: Exception) { fail(e.message ?: "Invalid QR code.") }
+    }
+    private fun describeMoneroExchange(description: JSONObject): String {
+        val exchange = description.getJSONObject("exchange")
+        val session = exchange.getString("exchange_session")
+        val hash = exchange.getString("encrypted_request_hash")
+        val count = exchange.getInt("output_count")
+        require(session.matches(Regex("[0-9a-fA-F-]{36}")) && hash.matches(Regex("[0-9a-f]{64}")) && count in 1..64) { "Invalid Monero disclosure summary." }
+        return describeMetadata(description.optJSONObject("metadata")) +
+            "\n\nDisclose spend-status key images for $count outputs to the online PC. This does not approve a payment. View and spend keys remain on the disconnected PC.\n\nExchange session:\n$session\n\nEncrypted request SHA-256:\n$hash\n\nCompare the session and digest with the disconnected PC before approving."
+    }
+    private fun describeTransfer(t: JSONObject): String = "Network: ${t.getString("network")}\n\nRecipient:\n${t.getString("recipient")}\n\nAmount: ${t.getString("amount")} ${t.getString("symbol")}\nEstimated fee / limit: ${t.getString("fee")} ${t.getString("fee_symbol")}\n" + (if (!t.isNull("contract")) "Contract: ${t.optString("contract")}\n" else "") + (if (t.has("rent") && t.optString("rent") != "0") "Recipient account deposit: ${t.optString("rent")} SOL\n" else "") + (if (t.optBoolean("tron_fees_estimated")) "TRON bandwidth and activation estimates may change. Energy limit: ${t.optString("energy_limit")} TRX.\n" else "") + (if (t.optBoolean("rollup_l1_fee_additional")) "Additional L1 / operator fees are not included.\n" else "") + (if (t.optBoolean("valid_until_nonce_changes")) "\nDurable nonce account:\n${t.getString("durable_nonce_account")}\nNonce value:\n${t.getString("durable_nonce_value")}\nNonce authority:\n${t.getString("nonce_authority")}\nValid until this nonce is consumed. The nonce advances and the network fee is charged even if payment execution fails.\n" else "") + "\nThe phone is offline. The PC will sign the financial transaction."
+    private fun describeMetadata(metadata: JSONObject?): String {
+        if (metadata == null) return "Review the record selected on the PC."
+        val rows = metadata.optJSONArray("records")
+        val record = rows?.optJSONObject(0)
+        val asset = record?.optJSONObject("asset")
+        val network = asset?.optString("network")?.takeIf { it.isNotBlank() }?.let(::networkLabel)
+        return listOfNotNull(
+            metadata.optString("name").takeIf { it.isNotBlank() }?.let { "Wallet: $it" },
+            record?.optString("label")?.takeIf { it.isNotBlank() }?.let { "Record: $it" },
+            network?.let { "Network: $it" },
+            asset?.optString("symbol")?.takeIf { it.isNotBlank() }?.let { "Asset: $it" },
+            record?.optString("address")?.takeIf { it.isNotBlank() }?.let { "Address: $it" }
+        ).joinToString("\n")
+    }
+    private fun bootCount() = Settings.Global.getInt(contentResolver, Settings.Global.BOOT_COUNT, -1)
+
+    private fun saveOpticalApproval(store: String, session: TpmSession, deadline: Long) {
+        try {
+            var code = ""
+            deviceStorage.writeWithApproval(store, approvalFile, {
+                val boot = bootCount()
+                val now = SystemClock.elapsedRealtime()
+                require(now < deadline) { "The approval session expired." }
+                val reply = JSONObject(session.responseText())
+                code = reply.getString("code")
+                require(SHORT_APPROVAL.matches(code))
+                JSONObject().put("code", code).put("boot", boot).put("deadline", deadline).toString()
+            }) {
+                session.close(); activeTpm = null
+                showOpticalApproval(code, deadline)
+            }
+        } catch (e: Exception) {
+            fail(e.message ?: "Could not protect the approval response.")
+        }
+    }
+
+    private fun showRetainedApproval() {
+        showMessage("Resume phone approval", "Unlock with Android security to show the same approved response. Check that the Windows session is still open.")
+        scan.visibility = View.GONE; openRequest.visibility = View.GONE
+        val resume = Button(this).apply {
+            text = "Show approval code"; isAllCaps = false
+            setOnClickListener {
+                if (authInProgress || resumeApprovalAuthentication) return@setOnClickListener
+                try {
+                    resumeApprovalAuthentication = true
+                    approvalStorage.open { saved ->
+                        resumeApprovalAuthentication = false
+                        approvalStorage.close()
+                        val record = JSONObject(saved)
+                        val expiresAt = record.getLong("deadline")
+                        val now = SystemClock.elapsedRealtime()
+                        val boot = bootCount()
+                        if (boot < 0 || record.getInt("boot") != boot || expiresAt - now !in 1L..600_000L) {
+                            expireFlow.run()
+                        } else {
+                            showOpticalApproval(record.getString("code"), expiresAt)
+                        }
+                    }
+                } catch (_: Exception) {
+                    fail("The saved approval could not be opened. Start a new request in Windows.")
+                }
+            }
+        }
+        body.addView(resume)
+        wizardAction("Dismiss") { clearFlow(); showIdle() }
+    }
+
+    private fun showOpticalApproval(code: String, deadline: Long) {
+        require(SHORT_APPROVAL.matches(code)) { "Invalid short response." }
+        deviceStorage.close()
+        approvalDeadline = deadline
+        showingResponse = true
+        showMessage("12-character response", "Enter all three groups in Windows. There is no prefix to skip. Dismiss the response once Windows accepts it.")
+        scan.visibility = View.GONE; openRequest.visibility = View.GONE
+        body.addView(label(ResponsePresentation.shortDisplay(code), 25f).apply {
+            typeface = Typeface.MONOSPACE; isSaveEnabled = false; setTextIsSelectable(false); setPadding(0, dp(24), 0, 0)
+        })
+        val remaining = label("", 14f, muted)
+        body.addView(remaining)
+        wizardAction("Dismiss") { clearFlow(); showIdle() }
+        val update = object : Runnable {
+            override fun run() {
+                val left = approvalDeadline - SystemClock.elapsedRealtime()
+                if (left <= 0) { expireFlow.run(); return }
+                val seconds = (left + 999) / 1000
+                remaining.text = "Phone time remaining: %d:%02d".format(java.util.Locale.ROOT, seconds / 60, seconds % 60)
+                approvalCountdown.postDelayed(this, minOf(1000, left))
+            }
+        }
+        flowExpiry.removeCallbacks(expireFlow)
+        approvalCountdown.removeCallbacksAndMessages(null)
+        update.run()
+        status("Use A–Z and 2–7. O and I are letters. Windows enforces its own session deadline.")
+    }
+
+    private fun showResponse(reply: JSONObject, enrollment: Boolean) = showResponse(reply, enrollment, false)
+    private fun showResponse(reply: JSONObject, enrollment: Boolean, confirmation: Boolean) {
+        deviceStorage.close()
+        showingResponse = true
+        scan.visibility = View.GONE; if (::openRequest.isInitialized) openRequest.visibility = View.GONE
+        if (reply.has("response_file") && mailbox != null) {
+            showUsbResponseWizard(reply, enrollment)
+            return
+        }
+        if (reply.has("response_file")) {
+            val automatic=mailbox
+            pendingResponse = reply.getString("response_file")
+            val comparison = reply.getString("comparison_code")
+            showMessage("Encrypted response ready", if(automatic!=null) "Your encrypted response returns to Windows automatically. First pairing or new-device recovery needs one code comparison; later paired operations verify automatically. No file copying or code typing is required. If a recovery phrase is shown, record it before continuing." else "Save this session response to a LOCAL folder on this phone. Copy the .wvresponse file to Windows by USB, import it and compare the file code below. It is not a private wallet key or a recovery phrase. No characters need to be typed.")
+            body.addView(label(comparison.split(" ").chunked(4).joinToString("\n") { it.joinToString(" ") }, 18f).apply { typeface = Typeface.MONOSPACE; setPadding(0, dp(20), 0, dp(16)) })
+            val phrase = reply.optString("recovery_phrase")
+            var recorded: CheckBox? = null
+            if (phrase.isNotEmpty() && phrase != "null") {
+                showRecoveryPhrase(phrase, false)
+                recorded = CheckBox(this).apply { text = "I recorded the recovery phrase separately"; setTextColor(ink); isSaveEnabled = false }
+                body.addView(recorded)
+            }
+            if(automatic!=null) {
+                val deliver: () -> Unit = { backgroundWork("Sending encrypted response to Windows…") {
+                    try { automatic.respond(pendingResponse ?: error("No pending response"));ui { status("Encrypted response sent automatically. Windows verifies and completes the operation. Press Back, then Start USB setup for the next operation.") } }
+                    catch (_: Exception) { ui { status("Automatic USB response could not be saved. Keep this session open and use manual export.") } }
+                } }
+                if(recorded==null) deliver() else recorded.setOnCheckedChangeListener { _,checked -> if(checked) { recorded.isEnabled=false;deliver() } }
+            }
+            val save = Button(this).apply { text = "Save encrypted response file"; isAllCaps = false; textSize = 16f; minHeight = dp(56); setTextColor(this@MainActivity.background); background = panel(accent, 12); backgroundTintList = ColorStateList.valueOf(accent); isEnabled = recorded == null; alpha = if (isEnabled) 1f else .45f; setOnClickListener { if (pendingResponse != null) { pickerOpen = true; saveResponse.launch("WalletVault-${java.util.UUID.randomUUID()}.wvresponse") } } }
+            if(automatic==null) recorded?.setOnCheckedChangeListener { _, checked -> save.isEnabled = checked; save.alpha = if (checked) 1f else .45f }
+            if(automatic==null) body.addView(save)
+            reply.remove("recovery_phrase"); reply.remove("response_file")
+            status(if(automatic!=null) "Windows verifies the automatic reply. First setup still requires recording the recovery phrase and comparing the code." else "Windows completes the action only after importing this file and checking its code. Session limit: 10 minutes.")
+            return
+        }
+        if (reply.optBoolean("short_code")) {
+            val code = reply.getString("code")
+            require(code.matches(Regex("[A-Z2-7]{12}"))) { "Invalid short response." }
+            showMessage("12-character response", "Enter ALL THREE groups in Windows. There is no prefix to skip. This is not your PIN or a recovery phrase.")
+            body.addView(label(ResponsePresentation.shortDisplay(code), 25f).apply { typeface = Typeface.MONOSPACE; setTextIsSelectable(false); setPadding(0, dp(24), 0, 0) })
+            reply.remove("code")
+            status("Use A–Z and 2–7. Never digits 0, 1, 8 or 9. O and I are letters. Windows confirms the result. Press Back for a new QR.")
+            return
+        }
+        val code = reply.optString("code"); val words = reply.optString("words")
+        val pinReceipt = reply.optBoolean("phone_pin_change_receipt")
+        showMessage(if (pinReceipt) "PIN change completion receipt" else if (confirmation) "Comparison code" else if (enrollment) "Private pairing response" else "Response for computer", if (pinReceipt) "The new PIN store was saved. Enter the FULL completion code in the paired PC. This confirms only the PIN change; it cannot authorize a payment or reveal a private key." else if (confirmation) "Compare this code with Windows pairing step 2. Do not type this comparison code. Only press the Windows confirmation button if both codes match." else if (enrollment) "Enter the response privately in Windows. Do not photograph or share it. This is not a PIN or a wallet seed phrase." else "Enter the response in Windows. The PC handles transaction submission and status.")
+        if (!confirmation) body.addView(label("Skip the grey WV3C label — Windows adds it automatically. Enter only the groups after it. Use A–Z and 2–7; never digits 0, 1, 8 or 9. O and I are letters. Do not guess or replace characters.", 13f, muted), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
+        body.addView(label(ResponsePresentation.display(if (code.isNotEmpty()) code else words, muted, confirmation), 19f).apply { typeface = Typeface.MONOSPACE; setTextIsSelectable(false); setPadding(0, dp(24), 0, 0); setSingleLine(false); setHorizontallyScrolling(false) }, LinearLayout.LayoutParams(-1, -2))
+        val recovery = reply.optString("recovery_phrase")
+        if (recovery.isNotEmpty() && recovery != "null") showRecoveryPhrase(recovery, false)
+        reply.remove("recovery_phrase"); reply.remove("words"); reply.remove("code")
+        status(if(reply.optBoolean("erase_phone")) "Phone reset complete. Enter the receipt in Windows to finish PC cleanup, then press Back to start fresh." else if(reply.optBoolean("reset_continue")) "Enter this response in Windows, then press Back and scan the final reset QR." else if (confirmation) "If the codes match, complete pairing in Windows. Windows must confirm success." else if (enrollment) "Enter the response in Windows, skipping WV3C. Then press Back and scan the NEW Windows confirmation QR." else "Enter the response in Windows, skipping WV3C. Press Back for the next request.")
+    }
+    private fun recoveryCancelButton() {
+        body.addView(Button(this).apply {
+            text = "Cancel"; isAllCaps = false
+            filterTouchesWhenObscured = true
+            setOnClickListener { clearFlow(); showIdle() }
+        })
+    }
+
+    private fun wizardAction(text: String, action: () -> Unit) {
+        openRequest.visibility = View.GONE
+        scan.text = text; scan.contentDescription = text; scan.visibility = View.VISIBLE
+        primaryAction = action
+    }
+    private fun showUsbResponseWizard(reply: JSONObject, enrollment: Boolean) {
+        val automatic = requireNotNull(mailbox)
+        pendingResponse = reply.getString("response_file")
+        val comparison = reply.getString("comparison_code")
+        val phrase = reply.optString("recovery_phrase")
+        val compare = enrollment || recoveryFlow
+        val unified = reply.optBoolean("unified_setup")
+        val finalRecovery = recoveryFlow
+        val protectionSwitch = reply.optBoolean("protection_switch")
+        reply.remove("recovery_phrase"); reply.remove("response_file")
+        fun sent() {
+            usbApprovalActive=false
+            usbInterruptionMarker(false)
+            flowExpiry.removeCallbacks(usbPoll)
+            if(reply.optBoolean("reset_continue")){startUsbProcess();status("Reset approved. Waiting for the final PC commit over USB.");return}
+            if(reply.optBoolean("erase_phone")){resetTreeUri?.let { saved -> worker.execute {
+                runCatching { SafExchangeFolder(contentResolver, android.net.Uri.parse(saved)).pruneExpiredTransports("") }
+                runOnUiThread { releaseResetFolder() }
+            } };showMessage("Phone reset complete","WalletVault PIN, factors and trust were removed. Windows must confirm its own cleanup. Existing backups and exports were not revoked.");wizardAction("Start fresh") {clearFlow();showIdle()};status("Phone reset complete.");return}
+            if (compare) {
+                showMessage(when {
+                    protectionSwitch -> "Protection switch approval sent"
+                    finalRecovery -> "Recovery response sent"
+                    else -> "Step 3 of 3 · Compare code"
+                }, when {
+                    protectionSwitch -> "Compare every group and confirm the match in Windows. Check the result in Windows to see which protection mode is active."
+                    finalRecovery -> "Compare every group and confirm the match in Windows. Windows will report the recovery result."
+                    else -> "Compare every group with Windows. Confirm the match on the PC, then continue here."
+                })
+                body.addView(label(comparison.split(" ").chunked(4).joinToString("\n") { it.joinToString(" ") }, 20f).apply { typeface = Typeface.MONOSPACE; setPadding(0, dp(24), 0, 0) })
+                wizardAction(if (protectionSwitch) "Return to home" else if (unified || finalRecovery) "Done" else "Continue setup") {
+                    if (unified || finalRecovery) { clearFlow(); showIdle(); status("Response sent. Check the result in Windows.") }
+                    else startUsbProcess()
+                }
+                status(when {
+                    protectionSwitch -> ""
+                    finalRecovery -> "Confirm the matching code and wait for the recovery result in Windows."
+                    unified -> "Confirm the match in Windows to finish setup."
+                    else -> "Keep USB connected. Windows will send the next step automatically."
+                })
+            } else {
+                showMessage("Response sent", "Return to Windows to finish the operation. Your phone's private factor stays here.")
+                wizardAction("Done") { clearFlow(); showIdle(); status("Ready for a PC QR or USB request.") }
+                status("Windows must confirm the result.")
+            }
+        }
+        fun send() {
+            scan.visibility = View.GONE
+            backgroundWork("Sending encrypted response…") {
+                try {
+                    automatic.respond(pendingResponse ?: error("No pending response"))
+                    ui { sent() }
+                } catch (_: Exception) {
+                    ui { showMessage("USB transfer paused", "Keep the cable connected and unlock File transfer on the phone."); wizardAction("Retry transfer") { send() }; status("The response stays protected while this session is open.") }
+                }
+            }
+        }
+        if (phrase.isNotEmpty() && phrase != "null") {
+            showMessage("Step 2 of 3 · Save recovery phrase", "Write these 24 words down in order. Keep them private.")
+            showRecoveryPhrase(phrase, false, true)
+            wizardAction("I saved these words") { send() }
+            status("Recovery also requires your original WalletVault PIN and PC password.")
+        } else send()
+    }
+    private fun showRecoveryPhrase(phrase: String, replace: Boolean = true, compact: Boolean = false, allowExport: Boolean = true, explain: Boolean = true) {
+        if (replace) showMessage("Record your recovery phrase", "This is a WalletVault recovery phrase, not a cryptocurrency seed. Keep it offline and separately from your full backup.")
+        if (!compact) body.addView(label("Recovery phrase — keep this matching phrase / PIN pair private", 18f), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(28) })
+        val table = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; isSaveEnabled=false }
+        protectedPhraseWords=table
+        phrase.split(" ").chunked(2).forEachIndexed { rowIndex, words ->
+            val row=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL }
+            words.forEachIndexed { column,word ->
+                val index=rowIndex*2+column+1
+                val cell=label("$index. $word",if(compact)13f else 15f).apply {
+                    typeface=Typeface.MONOSPACE
+                    setTextIsSelectable(false)
+                    setSingleLine(true)
+                    includeFontPadding=!compact
+                    gravity=android.view.Gravity.CENTER_VERTICAL
+                }
+                val height=if(compact)maxOf(dp(18),kotlin.math.ceil(cell.textSize*1.4f).toInt()) else -2
+                row.addView(cell,LinearLayout.LayoutParams(0,height,1f).apply {
+                    marginEnd=dp(8)
+                    topMargin=dp(if(compact)1 else 3)
+                    bottomMargin=topMargin
+                })
+            }
+            table.addView(row,LinearLayout.LayoutParams(-1,-2))
+        }
+        body.addView(table, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(if(compact) 8 else 16) })
+        if(explain)body.addView(label(if (compact) "Recovery needs these words, the ORIGINAL WalletVault PIN and the PC password." else "Full recovery requires ALL THREE: these 24 words, the ORIGINAL WalletVault PIN for this phrase, and the PC password. Losing one prevents recovery. Changing the WalletVault PIN changes the displayed phrase; record it again. An old phrase/PIN pair still reconstructs the same recovery root, including for later backups. Protect every recorded pair. You can request the phrase again from Windows while this phone still works.", 13f, muted), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(if(compact) 8 else 16) })
+        if (allowExport) body.addView(Button(this).apply {
+            text="Save recovery phrase to a file"; isAllCaps=false; filterTouchesWhenObscured=true
+            setOnClickListener {
+                if(jobs!=0||pickerOpen)return@setOnClickListener
+                promptPhrasePassword(true) { password ->
+                    backgroundWork("Encrypting recovery phrase…") {
+                        val file=runCatching { sealRecoveryPhraseFile(phrase,password) }.getOrNull()
+                        ui {
+                            if(file==null)status("Unable to encrypt the recovery phrase. Try again.")
+                            else {
+                                pendingPhraseFile=file
+                                table.visibility=View.INVISIBLE
+                                pickerOpen=true
+                                try { savePhraseFile.launch("WalletVault-Recovery.wvphrase") }
+                                catch (_: android.content.ActivityNotFoundException) {
+                                    pickerOpen=false
+                                    pendingPhraseFile=null
+                                    file.fill(0)
+                                    table.visibility=View.VISIBLE
+                                    status("Android Files is unavailable on this device.")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        })
+        if (replace) {
+            showingResponse=true
+            flowExpiry.removeCallbacks(expireFlow)
+            flowExpiry.postDelayed(expireFlow,60_000)
+            wizardAction("Hide recovery phrase") { clearFlow(); showIdle() }
+        }
+    }
+    private fun promptPhrasePassword(saving: Boolean, usePassword: (String) -> Unit) {
+        val fields=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(24),0,dp(24),0) }
+        fun field(caption: String) = EditText(this).apply {
+            hint=caption; inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            transformationMethod=AlwaysMaskedPassword(); isSaveEnabled=false
+            filterTouchesWhenObscured=true; filters=arrayOf(InputFilter.LengthFilter(256))
+            fields.addView(this)
+        }
+        val password=field("Independent export password")
+        val confirmation=if(saving)field("Repeat export password") else null
+        val dialog=android.app.AlertDialog.Builder(this)
+            .setTitle(if(saving)"Protect recovery phrase file" else "Open recovery phrase file")
+            .setMessage(if(saving)
+                "Choose a separate password of at least 16 characters. Keep the file and password apart from your WalletVault PIN and PC password. The file grants access to your recovery words if its password is learned."
+                else "Enter the password chosen when saving this file. Your WalletVault PIN is still required for actual recovery.")
+            .setView(fields).setNegativeButton("Cancel",null).setPositiveButton(if(saving)"Choose file location" else "Open",null).create()
+        phrasePasswordDialog=dialog
+        dialog.setOnDismissListener {
+            password.text.clear(); confirmation?.text?.clear()
+            if(phrasePasswordDialog===dialog)phrasePasswordDialog=null
+        }
+        dialog.show()
+        dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).apply {
+            filterTouchesWhenObscured=true
+            setOnClickListener {
+                val value=password.text.toString()
+                if (value.codePointCount(0,value.length)<16 || (saving && value!=confirmation?.text?.toString())) {
+                    password.error=if(saving)"Use at least 16 matching characters." else "Enter the export password."
+                    return@setOnClickListener
+                }
+                dialog.dismiss()
+                usePassword(value)
+            }
+        }
+    }
+    private fun key(): SecretKey {
+        require(deviceSecure()) { "First enable secure Android screen lock. Your WalletVault PIN cannot replace it." }
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        if (!store.containsAlias(alias)) {
+            val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+            val specification = KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setKeySize(256)
+                .setUserAuthenticationRequired(true).setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG or KeyProperties.AUTH_DEVICE_CREDENTIAL)
+            if (packageManager.hasSystemFeature(PackageManager.FEATURE_STRONGBOX_KEYSTORE)) specification.setIsStrongBoxBacked(true)
+            generator.init(specification.build()); generator.generateKey()
+        }
+        val key = store.getKey(alias, null) as SecretKey
+        val info = SecretKeyFactory.getInstance(key.algorithm, "AndroidKeyStore").getKeySpec(key, KeyInfo::class.java) as KeyInfo
+        val hardware = if (android.os.Build.VERSION.SDK_INT >= 31) info.securityLevel == KeyProperties.SECURITY_LEVEL_TRUSTED_ENVIRONMENT || info.securityLevel == KeyProperties.SECURITY_LEVEL_STRONGBOX else { @Suppress("DEPRECATION") info.isInsideSecureHardware }
+        require(hardware && info.isUserAuthenticationRequired && info.userAuthenticationValidityDurationSeconds <= 0 && info.isUserAuthenticationRequirementEnforcedBySecureHardware) { "Hardware Keystore with system authentication is required. Enable secure Android screen lock. Software protection will not be substituted." }
+        return key
+    }
+    private fun authenticate(cipher: Cipher, reason: String, done: (Cipher) -> Unit) {
+        val token = generation
+        status("Waiting for Android authentication. This is not your WalletVault PIN.")
+        authentication.authenticate(cipher, reason) { approved -> if (token == generation) done(approved) }
+    }
+    private fun launchSystemAuthentication(cipher: Cipher, reason: String, success: (Cipher) -> Unit, error: (String) -> Unit): () -> Unit {
+        val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        val manager = getSystemService(BiometricManager::class.java)
+        require(manager.canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_SUCCESS) { "Enable secure Android screen lock or strong biometrics." }
+        val signal = android.os.CancellationSignal()
+        val prompt = BiometricPrompt.Builder(this).setTitle("Android screen lock")
+            .setSubtitle("Android screen PIN or biometrics — not WalletVault PIN")
+            .setDescription(reason).setAllowedAuthenticators(authenticators).build()
+        prompt.authenticate(BiometricPrompt.CryptoObject(cipher), signal, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                val approved = result.cryptoObject?.cipher
+                if (approved != null) success(approved) else error("Android did not return the approved cipher. Security checks were not bypassed.")
+            }
+            override fun onAuthenticationError(code: Int, message: CharSequence) { error("Android authentication did not complete: $message") }
+        })
+        return { signal.cancel() }
+    }
+    private fun unlockStore(done: (String) -> Unit) {
+        // Replace the paused camera surface before handing focus to Android.
+        showMessage("Phone storage protection", "Android will first verify your screen PIN or biometrics. When you return, enter your separate WalletVault PIN. Never enter your Android screen PIN in the app.")
+        scan.visibility = View.GONE; if (::openRequest.isInitialized) openRequest.visibility = View.GONE
+        try { deviceStorage.open(done) }
+        catch (e: Exception) { fail("Phone storage is unavailable. ${e.message ?: "A lost OS key requires a previously prepared factor recovery kit."}") }
+    }
+    private fun encryptStore(store: String, done: () -> Unit) {
+        try { deviceStorage.write(store, done) }
+        catch (e: Exception) { fail(e.message ?: "Could not protect the phone state.") }
+    }
+    private fun backupFactors() {
+        require(hasPhoneStore()) { "Pair this phone first." }
+        unlockStore { store -> showPin("Phone-factor backup", "This public QR only opens a local action. Enter your WalletVault PIN. The backup stays in the file you choose on this phone; it is not sent to the PC.") { pin -> backgroundWork("Preparing factor backup…") {
+            val result = JSONObject(exportFactorBackup(store, pin)); val backup = result.getString("backup"); val recovery = result.getString("recovery_key")
+            ui { deviceStorage.close(); showMessage("Record recovery key R", "$recovery\n\nKeep R separate from the backup. You still need the original PIN and PC password."); val acknowledge = CheckBox(this).apply { text = "I recorded recovery key R separately"; setTextColor(ink); filterTouchesWhenObscured = true }
+                backupAcknowledgment = acknowledge; body.addView(acknowledge)
+                acknowledge.setOnCheckedChangeListener { _, checked -> if (checked) { acknowledge.isEnabled = false; pendingBackup = backup; saveGeneration = generation; saveBackup.launch("WalletVault-FactorBackup.wvfactor") } }
+                status("Record R and check the confirmation. Then choose a backup file.") }
+        } } }
+    }
+    private fun ensureStore(done: () -> Unit) {
+        if (hasPhoneStore()) { done(); return }
+        showPin("Prepare recovery", "Set a WalletVault PIN for this installation. The original backup PIN will be requested separately.", true) { pin ->
+            backgroundWork("Preparing local storage…") { val store = newPhoneStore(pin); ui { encryptStore(store, done) } }
+        }
+    }
+    private fun changePin() {
+        require(hasPhoneStore()) { "Pair this phone first." }
+        unlockStore { store -> showPin("Change WalletVault PIN", "Enter your current WalletVault PIN.") { old ->
+            showPin("New WalletVault PIN", "Create and repeat a new PIN. Recovery requires a matching phrase and PIN pair. Old recorded pairs remain valid.", true, changingPin = true) { changed -> backgroundWork("Changing WalletVault PIN…") {
+                val updated = changePhonePin(store, old, changed)
+                val phrase = recoveryPhrase(updated, changed)
+                ui { try { deviceStorage.rotateAfterPinChange(updated) { finishPinChange(phrase) } } catch (e: Exception) { fail(e.message ?: "PIN was not changed. The original storage file was retained.") } }
+            } }
+        } }
+    }
+    private fun finishPinChange(phrase: String) {
+        newBody()
+        readOnlyRecovery=true
+        root.isFocusableInTouchMode=true
+        root.requestFocus()
+        WindowCompat.getInsetsController(window,root).hide(WindowInsetsCompat.Type.ime())
+        compactApprovalLayout(true)
+        scan.visibility=View.GONE
+        openRequest.visibility=View.GONE
+        body.setPadding(dp(16),dp(8),dp(16),dp(4))
+        body.addView(label("PIN changed",20f,ink,true))
+        body.addView(label("Recovery requires the matching PIN and PC password. Old matching phrase / PIN pairs remain valid.",13f,muted),
+            LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(4) })
+        showRecoveryPhrase(phrase, false, true, explain=false)
+        showingResponse = true
+        flowExpiry.removeCallbacks(expireFlow)
+        flowExpiry.postDelayed(expireFlow, 60_000)
+        status("Recovery words hide after 60 seconds or when you leave the app.")
+    }
+    private fun promptSecret(title: String, numeric: Boolean, warning: String? = null, correction: String = "", done: (String) -> Unit) {
+        showMessage(title, "Enter this only on the phone. Approve using the keyboard ✓ key.")
+        val recoveryPhraseField = title == "24-word WalletVault recovery phrase"
+        val field = pinField(title).apply {
+            if (!numeric) {
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                filters = if (recoveryPhraseField) arrayOf(InputFilter.LengthFilter(512)) else emptyArray()
+            }
+            if (recoveryPhraseField) hint = "Enter 24 words"
+            if (warning != null) {
+                setText(correction)
+                setSelection(text.length)
+            }
+        }
+        field.transformationMethod = AlwaysMaskedPassword(); scan.visibility = View.GONE; if (::openRequest.isInitialized) openRequest.visibility = View.GONE
+        input = field; body.addView(field, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(24) })
+        if (warning != null) body.addView(
+            label(warning, 15f, Color.rgb(255, 170, 164)).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE },
+            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+        )
+        field.setOnEditorActionListener { _, action, _ -> if (action == EditorInfo.IME_ACTION_DONE && field.text.isNotBlank()) { val value = field.text.toString(); field.text.clear(); done(value); true } else false }; focusPin(field)
+    }
+    private fun showLicenses() {
+        showMessage("Third-party licenses", assets.open("THIRD_PARTY_NOTICES.txt").bufferedReader().use { it.readText() })
+        val inventory = org.json.JSONArray(assets.open("licenses/rust-dependencies.json").bufferedReader().use { it.readText() })
+        val choice = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                (0 until inventory.length()).map { val item = inventory.getJSONObject(it); "${item.getString("name")} ${item.getString("version")}" })
+            contentDescription = "Select a licensed component"
+            backgroundTintList = ColorStateList.valueOf(accent)
+        }
+        body.addView(choice, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(20) })
+        val license = label("", 12f, muted)
+        body.addView(license)
+        choice.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onNothingSelected(parent: AdapterView<*>?) { license.text = "" }
+            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
+                (view as? TextView)?.setTextColor(ink)
+                val paths = inventory.getJSONObject(position).getJSONArray("license_files")
+                license.text = (0 until paths.length()).joinToString("\n\n") { assets.open("licenses/${paths.getString(it)}").bufferedReader().use { reader -> reader.readText() } }
+            }
+        }
+        status("Licenses · available offline.")
+    }
+    private fun readLimited(input: java.io.InputStream, max: Int): ByteArray {
+        val output = java.io.ByteArrayOutputStream(); val buffer = ByteArray(4096)
+        while (true) { val n = input.read(buffer); if (n < 0) break; require(output.size() + n <= max) { "File is too large." }; output.write(buffer, 0, n) }; return output.toByteArray()
+    }
+    override fun onResume() { super.onResume(); camera?.resume() }
+    override fun onPostResume() { super.onPostResume(); authentication.wake() }
+    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) authentication.wake() else authentication.leftForeground() }
+    override fun onPause() {
+        camera?.pause()
+        authentication.leftForeground()
+        phrasePasswordDialog?.dismiss()
+        if (showingResponse && approvalFile.baseFile.exists()) {
+            clearFlow(preserveApproval = true)
+            showRetainedApproval()
+        } else if (!authInProgress && !pickerOpen && pendingBackup == null &&
+            (showingResponse || mailbox != null || deviceStorage.isUnlocked || input?.text?.isNotEmpty() == true || activeManual != null || jobs > 0)) {
+            if(usbApprovalActive)showUsbInterrupted() else {clearFlow();showIdle()}
+        }
+        super.onPause()
+    }
+    override fun onDestroy() { clearFlow(preserveApproval = true); pendingBackup = null; worker.shutdownNow(); super.onDestroy() }
+
+    private companion object {
+        val SHORT_APPROVAL = Regex("[A-Z2-7]{12}")
+    }
+}

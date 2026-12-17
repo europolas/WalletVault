@@ -1,0 +1,92 @@
+<UserControl x:Class="WalletVault.WalletDashboard" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:d="http://schemas.microsoft.com/expression/blend/2008" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:local="clr-namespace:WalletVault" mc:Ignorable="d" d:DesignWidth="1040" d:DesignHeight="680">
+ <UserControl.Resources>
+  <Style x:Key="CryptoBalanceValue" TargetType="TextBlock" BasedOn="{StaticResource GridValue}"><Setter Property="TextWrapping" Value="NoWrap"/><Setter Property="Opacity" Value="{Binding BalanceOpacity}"/>
+    <Setter Property="ToolTip"><Setter.Value><MultiBinding StringFormat="{}{0}&#x0a;{1}"><Binding Path="Balance"/><Binding Path="BalanceChecked"/></MultiBinding></Setter.Value></Setter></Style>
+  <Style x:Key="FiatBalanceValue" TargetType="TextBlock" BasedOn="{StaticResource GridValue}"><Setter Property="Opacity" Value="{Binding FiatOpacity}"/><Setter Property="ToolTip" Value="{Binding BalanceChecked}"/></Style>
+ </UserControl.Resources>
+ <Grid x:Name="DashboardLayout">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+  <Grid Margin="{x:Static local:VerticalBlockPanel.After}">
+   <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+   <local:AccessibleComboBox x:Name="WalletSelector" Width="{StaticResource TableFilterWidth}" MinWidth="0" Margin="{StaticResource TableControlGap}" DisplayMemberPath="Name" SelectedValuePath="Id" AutomationProperties.Name="Wallet filter" ToolTip="Choose All wallets or one wallet"/>
+   <Grid Grid.Column="1" Margin="{StaticResource TableControlGap}">
+    <TextBox x:Name="SearchBox" Style="{StaticResource TableSearchBox}" AutomationProperties.Name="Search wallets" ToolTip="Search by label, currency, network or address"/>
+    <TextBlock Text="&#xE721;" FontFamily="{DynamicResource SymbolThemeFontFamily}" FontSize="16" HorizontalAlignment="Left" Margin="10,0,0,0" IsHitTestVisible="False"/>
+    <TextBlock x:Name="SearchHint" Text="Search by label, currency or address…" Margin="36,0,12,0" Style="{StaticResource Caption}" FontSize="{DynamicResource BodyFontSize}" IsHitTestVisible="False" TextTrimming="CharacterEllipsis"/>
+   </Grid>
+   <StackPanel Grid.Column="2" Orientation="Horizontal">
+    <Button x:Name="CreateKey" Style="{StaticResource TableToolbarButton}" Content="Create key" Margin="{StaticResource TableControlGap}"/>
+    <Button x:Name="AddKeys" Style="{StaticResource TableToolbarButton}" Content="Add keys"/>
+   </StackPanel>
+  </Grid>
+  <Grid x:Name="WalletColumns" Grid.Row="1">
+   <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+
+   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition x:Name="InspectorColumn" Width="0"/></Grid.ColumnDefinitions>
+   <Border x:Name="WalletWorkspace" Style="{StaticResource Card}" CornerRadius="8,8,0,0" BorderThickness="1,1,1,0" Padding="0" ClipToBounds="True">
+    <Grid x:Name="WorkspaceSurface">
+    <Grid x:Name="WorkspaceColumns">
+     <DataGrid x:Name="Records" VirtualizingPanel.ScrollUnit="Pixel" ScrollViewer.CanContentScroll="True" Padding="0" Margin="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" CanUserResizeColumns="False" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False" CanUserResizeRows="False" CanUserReorderColumns="False" SelectionMode="Single" SelectionUnit="FullRow" HeadersVisibility="Column" RowHeight="32" ColumnHeaderHeight="32" GridLinesVisibility="None" BorderThickness="0" ColumnHeaderStyle="{StaticResource RecordColumnHeader}" CellStyle="{StaticResource RecordCell}" RowStyle="{StaticResource RecordRow}" BorderBrush="{DynamicResource StrokeBrush}" RowHeaderWidth="0" AutomationProperties.Name="Currency records" d:ItemsSource="{d:SampleData ItemCount=7}">
+      <DataGrid.Style><Style TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}"><Setter Property="Border.CornerRadius" Value="0"/></Style></DataGrid.Style>
+      <DataGrid.Columns>
+       <DataGridTextColumn Header="Label" Binding="{Binding Label}" ElementStyle="{StaticResource GridValue}" Width="1.1*" MinWidth="0"/>
+       <DataGridTemplateColumn Header="Currency" SortMemberPath="Symbol" Width=".8*" MinWidth="0"><DataGridTemplateColumn.CellTemplate><DataTemplate><Grid VerticalAlignment="Center" Margin="{DynamicResource RecordInset}" ToolTip="{Binding Symbol}"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Image Source="{Binding Icon}" d:Source="{local:AssetIcon ETH}" Margin="{DynamicResource RecordIconGap}" Width="{DynamicResource RecordIconSize}" Height="{DynamicResource RecordIconSize}" HorizontalAlignment="Left"/><TextBlock Style="{StaticResource TableText}" Grid.Column="1" Text="{Binding Symbol}" TextTrimming="CharacterEllipsis" d:Text="ETH"/></Grid></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+       <DataGridTextColumn Header="Network" Binding="{Binding Network}" ElementStyle="{StaticResource GridValue}" Width="*" MinWidth="0"/>
+       <DataGridTemplateColumn Header="Public address" SortMemberPath="FullAddress" Width="1.4*" MinWidth="0"><DataGridTemplateColumn.CellTemplate><DataTemplate><local:MiddleAddressTextBlock CharacterLimit="16" Style="{StaticResource TableText}" Address="{Binding FullAddress}" Margin="{DynamicResource RecordInset}" VerticalAlignment="Center"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+       <DataGridTextColumn Header="Balance" HeaderStyle="{StaticResource RecordColumnHeader}" Binding="{Binding Balance}" ElementStyle="{StaticResource CryptoBalanceValue}" Width="1.2*" MinWidth="0"/>
+       <DataGridTextColumn Header="Value" HeaderStyle="{StaticResource RecordColumnHeader}" Binding="{Binding FiatBalance}" ElementStyle="{StaticResource FiatBalanceValue}" Width="*" MinWidth="0" Visibility="Collapsed"/>
+      </DataGrid.Columns>
+     </DataGrid>
+     <TextBlock x:Name="EmptyWalletFilter" Text="No matching keys" Style="{StaticResource Caption}" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
+    </Grid>
+    <StackPanel x:Name="EmptyWorkspace" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" Margin="24">
+     <TextBlock Text="No wallets yet" Style="{StaticResource Subtitle}" TextAlignment="Center" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1"/>
+     <WrapPanel x:Name="EmptyRecoveryActions" HorizontalAlignment="Center" Margin="0,12,0,0"/>
+    </StackPanel>
+    </Grid>
+   </Border>
+   <Border x:Name="TableFooter" Grid.Row="1" Style="{StaticResource TableFooter}">
+    <DockPanel>
+     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+      <Button x:Name="VerifyAll" HorizontalAlignment="Right" Style="{StaticResource TableFooterButton}" Content="Verify all" Margin="0,0,8,0" ToolTip="Verify all eligible wallet addresses with one paired USB approval"/>
+      <Button x:Name="RefreshTotals" Style="{StaticResource TableFooterButton}" Content="Refresh totals" ToolTip="Refresh public balances and totals"/>
+      <Button x:Name="ColumnSettings" Style="{StaticResource TableFooterGear}" Content="{local:SymbolIcon &#xE713;, Size=16}" Margin="8,0,0,0" ToolTip="Choose and reorder table columns" AutomationProperties.Name="Wallet table columns"/>
+     </StackPanel>
+     <TextBlock x:Name="ScopeTotal" Style="{StaticResource Caption}" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+    </DockPanel>
+   </Border>
+   <Border x:Name="InspectorCard" Grid.RowSpan="2" Visibility="Collapsed" Grid.Column="1" Style="{StaticResource DetailsCard}" Margin="12,0,0,0" ClipToBounds="True">
+    <DockPanel>
+      <Grid x:Name="RecordHeader" DockPanel.Dock="Top" MinHeight="40" Margin="0,0,0,8">
+       <Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/><ColumnDefinition Width="26"/></Grid.ColumnDefinitions>
+       <Image x:Name="RecordIcon" Width="28" Height="28" HorizontalAlignment="Left"/>
+       <StackPanel Grid.Column="1"><TextBlock x:Name="RecordTitle" Style="{StaticResource RecordDetailsTitle}"/><TextBlock x:Name="RecordLabel" Style="{StaticResource RecordDetailsSubtitle}" Text=""/></StackPanel>
+       <Button x:Name="CloseDetails" Grid.Column="2" Style="{StaticResource CloseDetailsButton}" VerticalAlignment="Top"/>
+      </Grid>
+    <ScrollViewer Style="{StaticResource DetailsScroll}"><Grid x:Name="Inspector" MinHeight="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}"><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+     <StackPanel x:Name="InspectorInfo" Margin="0,0,0,12">
+      <TextBlock x:Name="EmptyHeading" Text="Select a record" Style="{StaticResource Subtitle}" Visibility="Collapsed"/>
+      <TextBlock x:Name="EmptyHint" Text="Choose a currency to view its details and actions." Style="{StaticResource Caption}" Visibility="Collapsed"/>
+
+      <StackPanel x:Name="RecordMetadata">
+       <Border Height="1" Background="{DynamicResource StrokeBrush}" Margin="0,0,0,6"/>
+       <Grid MinHeight="24" Margin="0,0,0,2"><Grid.ColumnDefinitions><ColumnDefinition Width="{StaticResource DetailsLabelWidth}"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="Wallet" Style="{StaticResource DetailsLabel}"/><TextBlock x:Name="WalletValue" Grid.Column="1" Style="{StaticResource DetailsValue}"/></Grid>
+       <Grid MinHeight="24" Margin="0,0,0,2"><Grid.ColumnDefinitions><ColumnDefinition Width="{StaticResource DetailsLabelWidth}"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="Network" Style="{StaticResource DetailsLabel}"/><TextBlock x:Name="NetworkValue" Grid.Column="1" Style="{StaticResource DetailsValue}"/></Grid>
+       <Grid MinHeight="24"><Grid.ColumnDefinitions><ColumnDefinition Width="{StaticResource DetailsLabelWidth}"/><ColumnDefinition Width="*"/><ColumnDefinition Width="28"/></Grid.ColumnDefinitions><TextBlock Text="Address" Style="{StaticResource DetailsLabel}"/><TextBlock x:Name="AddressValue" Grid.Column="1" Style="{StaticResource DetailsIdentifier}"/><Button x:Name="CopyAddress" Grid.Column="2" Style="{StaticResource DetailsIconButton}" HorizontalAlignment="Right" AutomationProperties.Name="Copy address" Content="{local:SymbolIcon &#xE8C8;, Size=14}"/></Grid>
+       <Border Height="1" Background="{DynamicResource StrokeBrush}" Margin="0,6,0,6"/>
+       <Grid MinHeight="24" Margin="0,0,0,2"><Grid.ColumnDefinitions><ColumnDefinition Width="{StaticResource DetailsLabelWidth}"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="Balance" Style="{StaticResource DetailsLabel}"/><TextBlock x:Name="BalanceValue" Grid.Column="1" Style="{StaticResource DetailsValue}"/></Grid>
+       <Grid MinHeight="24" Margin="0,0,0,2"><Grid.ColumnDefinitions><ColumnDefinition Width="{StaticResource DetailsLabelWidth}"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="Fiat" Style="{StaticResource DetailsLabel}"/><TextBlock x:Name="FiatValue" Grid.Column="1" Style="{StaticResource DetailsValue}"/></Grid>
+       <Grid MinHeight="24"><Grid.ColumnDefinitions><ColumnDefinition Width="{StaticResource DetailsLabelWidth}"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="Verification" Style="{StaticResource DetailsLabel}"/><TextBlock x:Name="VerifiedValue" Grid.Column="1" Style="{StaticResource DetailsValue}"/></Grid>
+      </StackPanel>
+      </StackPanel>
+     <StackPanel x:Name="RecordActions" Grid.Row="1" VerticalAlignment="Bottom">
+      <Button x:Name="Send" Style="{StaticResource DetailsAction}" Padding="12,0" HorizontalContentAlignment="Stretch" ToolTip="Send Crypto" AutomationProperties.Name="Send Crypto"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="&#xE724;" FontFamily="{DynamicResource SymbolThemeFontFamily}" FontSize="15" HorizontalAlignment="Left"/><TextBlock Grid.Column="1" Text="Send Crypto" Style="{StaticResource DetailsActionLabel}"/></Grid></Button>
+      <Button x:Name="Refresh" Style="{StaticResource DetailsAction}" Padding="12,0" HorizontalContentAlignment="Stretch" ToolTip="Refresh balance" AutomationProperties.Name="Refresh balance"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="&#xE72C;" FontFamily="{DynamicResource SymbolThemeFontFamily}"/><TextBlock Grid.Column="1" Text="Refresh balance" Style="{StaticResource DetailsActionLabel}"/></Grid></Button>
+      <Button x:Name="More" Style="{StaticResource DetailsAction}" Margin="0" Padding="12,0" HorizontalContentAlignment="Stretch" ToolTip="More" AutomationProperties.Name="More"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBlock Text="&#xE712;" FontFamily="{DynamicResource SymbolThemeFontFamily}"/><TextBlock Grid.Column="1" Text="More" Style="{StaticResource DetailsActionLabel}"/><TextBlock Grid.Column="2" Style="{StaticResource NativeDropdownChevron}"/></Grid></Button>
+     </StackPanel>
+    </Grid></ScrollViewer></DockPanel>
+   </Border>
+  </Grid>
+ </Grid>
+</UserControl>

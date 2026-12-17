@@ -1,0 +1,26 @@
+{
+  "component": "Windows native TPM helper only",
+  "build_toolchain": "Go 1.27.3",
+  "standard_library_license": "BSD-3-Clause",
+  "toolchain_checksums": "apps/tpm-helper/TOOLCHAIN.json",
+  "runtime_modules": [
+    {
+      "module": "github.com/google/go-tpm",
+      "version": "v0.9.8",
+      "go_sum": "h1:slArAR9Ft+1ybZu0lBwpSmpwhRXaa85hWtMinMyRAWo=",
+      "go_mod_sum": "h1:h9jEsEECg7gtLis0upRBQU+GhYVH6jMjrFxI8u6bVUY=",
+      "license": "Apache-2.0",
+      "license_file": "licenses/go-tpm/LICENSE"
+    },
+    {
+      "module": "golang.org/x/sys",
+      "version": "v0.49.0",
+      "go_sum": "h1:XbzkgYJHdqh/8m2Uu0W/dQv8nktxx4BFHp1M0gROTXA=",
+      "go_mod_sum": "h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=",
+      "license": "BSD-3-Clause",
+      "license_file": "licenses/go-x-sys/LICENSE"
+    }
+  ],
+  "developer_only_modules": "cmd/wv-tpm-lab requires tpmtest build tag and is not bundled",
+  "requires_installed_go_at_runtime": false
+}

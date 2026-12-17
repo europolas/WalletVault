@@ -1,0 +1,55 @@
+<UserControl x:Class="WalletVault.AddressBookView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:local="clr-namespace:WalletVault">
+ <UserControl.Resources>
+  <Style x:Key="RecipientRow" TargetType="DataGridRow" BasedOn="{StaticResource RecordRow}"><Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}"/></Style>
+  <Style x:Key="RecipientCell" TargetType="DataGridCell" BasedOn="{StaticResource RecordCell}"><Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}"/></Style>
+  <Style x:Key="RecipientNameCell" TargetType="DataGridCell" BasedOn="{StaticResource RecordCell}"><Setter Property="AutomationProperties.Name" Value="{Binding Name}"/></Style>
+  <Style x:Key="RecipientAssetCell" TargetType="DataGridCell" BasedOn="{StaticResource RecordCell}"><Setter Property="AutomationProperties.Name" Value="{Binding Symbol}"/></Style>
+  <Style x:Key="RecipientNetworkCell" TargetType="DataGridCell" BasedOn="{StaticResource RecordCell}"><Setter Property="AutomationProperties.Name" Value="{Binding NetworkLabel}"/></Style>
+  <Style x:Key="RecipientAddressCell" TargetType="DataGridCell" BasedOn="{StaticResource RecordCell}"><Setter Property="AutomationProperties.Name" Value="{Binding SpokenAddress}"/></Style>
+ </UserControl.Resources>
+ <Grid>
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+  <Grid x:Name="Toolbar" Margin="{x:Static local:VerticalBlockPanel.After}"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+   <Grid Grid.Column="1" Margin="{StaticResource TableControlGap}"><TextBox x:Name="Search" Style="{StaticResource TableSearchBox}" AutomationProperties.Name="Search recipients"/><TextBlock Text="&#xE721;" FontSize="16" FontFamily="{DynamicResource SymbolThemeFontFamily}" Margin="10,0,0,0" IsHitTestVisible="False" HorizontalAlignment="Left"/><TextBlock x:Name="SearchHint" Text="Search name or address…" Style="{StaticResource Caption}" FontSize="{DynamicResource BodyFontSize}" Margin="36,0,12,0" TextTrimming="CharacterEllipsis" IsHitTestVisible="False"/></Grid>
+   <local:AccessibleComboBox x:Name="Networks" Grid.Column="0" Width="{StaticResource TableFilterWidth}" Margin="{StaticResource TableControlGap}" AutomationProperties.Name="Filter recipients by network"/>
+   <Button x:Name="AddRecipient" Style="{StaticResource TableToolbarButton}" Grid.Column="2" Content="Add recipient"/>
+  </Grid>
+  <Grid Grid.Row="1">
+  <Border x:Name="EmptyCard" Style="{StaticResource Card}" Visibility="Visible"><StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420"><TextBlock x:Name="EmptyTitle" Text="No recipients added" Style="{StaticResource Subtitle}" TextAlignment="Center" TextWrapping="Wrap"/><TextBlock x:Name="EmptyDescription" Text="Use Add recipient to save an address for future payments." Style="{StaticResource Caption}" TextAlignment="Center" TextWrapping="Wrap" Margin="0,12,0,0"/></StackPanel></Border>
+  <ScrollViewer x:Name="PageScroll" Visibility="Hidden" VerticalScrollBarVisibility="Disabled" HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch"><Grid x:Name="Workspace"><Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions><Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition x:Name="DetailsGap" Width="0"/><ColumnDefinition x:Name="DetailsColumn" Width="0" MinWidth="0"/></Grid.ColumnDefinitions>
+   <Border x:Name="ListCard" Style="{StaticResource Card}" Padding="0" ClipToBounds="True"><Grid x:Name="ListSurface">
+    <DataGrid x:Name="Contacts" VirtualizingPanel.ScrollUnit="Pixel" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" CanUserDeleteRows="False" CanUserReorderColumns="False" CanUserResizeRows="False" HeadersVisibility="Column" RowHeaderWidth="0" SelectionMode="Single" SelectionUnit="FullRow" RowHeight="32" ColumnHeaderHeight="32" GridLinesVisibility="None" BorderThickness="0" ColumnHeaderStyle="{StaticResource RecordColumnHeader}" CellStyle="{StaticResource RecipientCell}" RowStyle="{StaticResource RecipientRow}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" CanUserResizeColumns="False" Padding="0" Margin="0" AutomationProperties.Name="Saved recipients">
+     <DataGrid.Style><Style TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}"><Setter Property="Border.CornerRadius" Value="0"/></Style></DataGrid.Style><DataGrid.Columns>
+      <DataGridTextColumn Header="Recipient" Binding="{Binding Name}" CellStyle="{StaticResource RecipientNameCell}" ElementStyle="{StaticResource GridValue}" Width="1.4*" MinWidth="110"/>
+      <DataGridTemplateColumn Header="Asset" CellStyle="{StaticResource RecipientAssetCell}" Width=".93*" MinWidth="86"><DataGridTemplateColumn.CellTemplate><DataTemplate><StackPanel Orientation="Horizontal" Margin="{DynamicResource RecordInset}" VerticalAlignment="Center"><Image Source="{Binding Icon}" Width="{DynamicResource RecordIconSize}" Height="{DynamicResource RecordIconSize}" Margin="{DynamicResource RecordIconGap}"/><TextBlock Style="{StaticResource TableText}" Text="{Binding Symbol}"/></StackPanel></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+      <DataGridTextColumn Header="Network" Binding="{Binding NetworkLabel}" CellStyle="{StaticResource RecipientNetworkCell}" ElementStyle="{StaticResource GridValue}" Width="1.25*" MinWidth="92"/>
+      <DataGridTextColumn Header="Address" Binding="{Binding ShortAddress}" CellStyle="{StaticResource RecipientAddressCell}" ElementStyle="{StaticResource GridValue}" Width="1.57*" MinWidth="115"/>
+     </DataGrid.Columns>
+    </DataGrid><TextBlock x:Name="Empty" Text="No matching recipients" HorizontalAlignment="Center" VerticalAlignment="Center" Style="{StaticResource Caption}" Visibility="Collapsed"/>
+   </Grid></Border>
+   <Border x:Name="Details" Visibility="Collapsed" Grid.Column="2" Style="{StaticResource DetailsCard}"><DockPanel>
+      <Grid x:Name="DetailsHeader" DockPanel.Dock="Top" MinHeight="40" Margin="0,0,0,8">
+       <Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/><ColumnDefinition Width="26"/></Grid.ColumnDefinitions>
+       <Grid Width="28" Height="28" HorizontalAlignment="Left"><Border Width="28" Height="28" CornerRadius="14" Background="{DynamicResource SelectedBrush}"><ContentControl Content="{local:SymbolIcon &#xEA8C;, Size=14}" Foreground="{DynamicResource AccentBrush}"/></Border></Grid>
+       <StackPanel Grid.Column="1"><TextBlock x:Name="RecipientName" Style="{StaticResource RecordDetailsTitle}"/><TextBlock x:Name="RecipientCaption" Style="{StaticResource RecordDetailsSubtitle}" Text="Saved recipient"/></StackPanel>
+       <Button x:Name="CloseDetails" Grid.Column="2" Style="{StaticResource CloseDetailsButton}" VerticalAlignment="Top"/>
+      </Grid>
+    <ScrollViewer Style="{StaticResource DetailsScroll}"><Grid x:Name="DetailLayout" MinHeight="{Binding ViewportHeight, RelativeSource={RelativeSource AncestorType=ScrollViewer}}">
+    <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+    <StackPanel x:Name="Information" Margin="0,0,0,12">
+
+      <Border Height="1" Background="{DynamicResource StrokeBrush}" Margin="0,0,0,6"/>
+      <Grid x:Name="AssetMetadata" MinHeight="24" Margin="0,0,0,2"><Grid.ColumnDefinitions><ColumnDefinition Width="{StaticResource DetailsLabelWidth}"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="Asset" Style="{StaticResource DetailsLabel}"/><StackPanel Grid.Column="1" Orientation="Horizontal"><Image x:Name="CurrencyIcon" Width="18" Height="18" Margin="0,0,8,0"/><TextBlock x:Name="Symbol" Style="{StaticResource DetailsValue}"/></StackPanel></Grid>
+      <Grid MinHeight="24" Margin="0,0,0,2"><Grid.ColumnDefinitions><ColumnDefinition Width="{StaticResource DetailsLabelWidth}"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="Network" Style="{StaticResource DetailsLabel}"/><TextBlock x:Name="Network" Grid.Column="1" Style="{StaticResource DetailsValue}"/></Grid>
+      <Grid MinHeight="24"><Grid.ColumnDefinitions><ColumnDefinition Width="{StaticResource DetailsLabelWidth}"/><ColumnDefinition Width="*"/><ColumnDefinition Width="28"/></Grid.ColumnDefinitions><TextBlock Text="Address" Style="{StaticResource DetailsLabel}"/><TextBlock x:Name="Address" Grid.Column="1" Style="{StaticResource DetailsIdentifier}"/><Button x:Name="Copy" Grid.Column="2" Style="{StaticResource DetailsIconButton}" HorizontalAlignment="Right" AutomationProperties.Name="Copy address" Content="{local:SymbolIcon &#xE8C8;, Size=14}"/></Grid>
+     </StackPanel>
+     <StackPanel x:Name="Actions" Grid.Row="1" VerticalAlignment="Bottom">
+      <Button x:Name="Send" Style="{StaticResource DetailsAction}" Padding="12,0" HorizontalContentAlignment="Stretch" ToolTip="Send Crypto" AutomationProperties.Name="Send Crypto"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="&#xE724;" FontFamily="{DynamicResource SymbolThemeFontFamily}" FontSize="15" HorizontalAlignment="Left"/><TextBlock Grid.Column="1" Text="Send Crypto" Style="{StaticResource DetailsActionLabel}"/></Grid></Button>
+      <Button x:Name="Edit" Style="{StaticResource DetailsAction}" Padding="12,0" HorizontalContentAlignment="Stretch" ToolTip="Edit recipient" AutomationProperties.Name="Edit recipient"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="&#xE70F;" FontFamily="{DynamicResource SymbolThemeFontFamily}"/><TextBlock Grid.Column="1" Text="Edit recipient" Style="{StaticResource DetailsActionLabel}"/></Grid></Button>
+      <Button x:Name="Delete" Style="{StaticResource DetailsAction}" Margin="0" Foreground="{DynamicResource ErrorBrush}" Padding="12,0" HorizontalContentAlignment="Stretch" ToolTip="Delete recipient" AutomationProperties.Name="Delete recipient"><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="&#xE74D;" FontFamily="{DynamicResource SymbolThemeFontFamily}"/><TextBlock Grid.Column="1" Text="Delete recipient" Style="{StaticResource DetailsActionLabel}"/></Grid></Button>
+     </StackPanel>
+   </Grid></ScrollViewer></DockPanel></Border>
+  </Grid></ScrollViewer>
+  </Grid>
+ </Grid>
+</UserControl>

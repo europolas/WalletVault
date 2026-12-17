@@ -1,0 +1,13 @@
+Official unmodified Monero CLI distribution v0.18.5.4, Windows x64.
+Source: https://downloads.getmonero.org/cli/monero-win-x64-v0.18.5.4.zip
+Archive SHA256: 1ccac3b476ba75bf6dfdfa848f6520a79b64cdf3457a160eaa0dad82d5a2a042
+Bundled file: monerod.exe (31135879 bytes)
+File SHA256: 08a63d368e6443ac4359434d3d816f2b9663fa457c7e2bc158684e4d34e8f2a5
+
+Archive digest verified against the signed official hashes.txt on 2026-11-10.
+https://www.getmonero.org/downloads/hashes.txt
+Good signature: binaryFate <binaryfate@getmonero.org>
+Signing key fingerprint: 81AC 591F E9C4 B65C 5806 AFC3 F0AF 4D46 2A0B DF92
+Public key pinned in official Monero source utils/gpg_keys/binaryfate.asc.
+This license is copied verbatim from the same official distribution.
+The daemon is bundled unchanged. It is separate from WalletVault's wallet2 adapter.

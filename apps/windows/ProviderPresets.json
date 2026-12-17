@@ -1,0 +1,159 @@
+[
+  {
+    "id": "alchemy",
+    "name": "Alchemy",
+    "kind": "url_key",
+    "note": "Your own Alchemy API key is required. Enable the selected network in your provider account.",
+    "documentation": "https://www.alchemy.com/docs/reference/node-supported-chains",
+    "endpoints": {
+      "ethereum": "https://eth-mainnet.g.alchemy.com/v2/{API_KEY}",
+      "base": "https://base-mainnet.g.alchemy.com/v2/{API_KEY}",
+      "arbitrum": "https://arb-mainnet.g.alchemy.com/v2/{API_KEY}",
+      "solana": "https://solana-mainnet.g.alchemy.com/v2/{API_KEY}"
+    }
+  },
+  {
+    "id": "infura",
+    "name": "Infura",
+    "kind": "dashboard_url",
+    "note": "Select mainnet in your Infura account and copy the complete HTTPS endpoint with its API key. Use an endpoint that does not require an additional API secret.",
+    "documentation": "https://docs.infura.io/",
+    "endpoints": {
+      "ethereum": "",
+      "base": "",
+      "arbitrum": ""
+    }
+  },
+  {
+    "id": "quicknode",
+    "name": "QuickNode",
+    "kind": "dashboard_url",
+    "note": "Create a mainnet endpoint for the selected network in QuickNode and paste its complete HTTPS address.",
+    "documentation": "https://www.quicknode.com/docs/ethereum/quickstart",
+    "endpoints": {
+      "ethereum": "",
+      "base": "",
+      "arbitrum": "",
+      "solana": ""
+    }
+  },
+  {
+    "id": "ankr",
+    "name": "Ankr",
+    "kind": "url_key",
+    "note": "Your own Ankr API key is required. This integration uses Chain RPC, not the separate Advanced API.",
+    "documentation": "https://www.ankr.com/docs/api-reference/",
+    "endpoints": {
+      "ethereum": "https://rpc.ankr.com/eth/{API_KEY}",
+      "base": "https://rpc.ankr.com/base/{API_KEY}",
+      "arbitrum": "https://rpc.ankr.com/arbitrum/{API_KEY}",
+      "solana": "https://rpc.ankr.com/solana/{API_KEY}"
+    }
+  },
+  {
+    "id": "chainstack",
+    "name": "Chainstack",
+    "kind": "dashboard_url",
+    "note": "Copy a mainnet HTTPS endpoint from Chainstack Access / Credentials with the access token in its URL path. This version does not support a separate Basic Auth mode.",
+    "documentation": "https://chainstack.com/",
+    "endpoints": {
+      "ethereum": "",
+      "base": "",
+      "arbitrum": "",
+      "solana": ""
+    }
+  },
+  {
+    "id": "publicnode",
+    "name": "PublicNode (Allnodes)",
+    "kind": "public",
+    "note": "Public mainnet endpoint; no API key required. Rate limits and outages are possible. The app does not guarantee long-term availability.",
+    "documentation": "https://www.publicnode.com/",
+    "endpoints": {
+      "ethereum": "https://ethereum-rpc.publicnode.com",
+      "base": "https://base-rpc.publicnode.com",
+      "arbitrum": "https://arbitrum-one-rpc.publicnode.com",
+      "solana": "https://solana-rpc.publicnode.com"
+    }
+  },
+  {
+    "id": "helius",
+    "name": "Helius",
+    "kind": "url_key",
+    "note": "Solana mainnet RPC. Your own Helius API key is required. A provider API key does not grant access to spend wallet funds.",
+    "documentation": "https://www.helius.dev/docs/getting-data/quickstart",
+    "endpoints": {
+      "solana": "https://mainnet.helius-rpc.com/?api-key={API_KEY}"
+    }
+  },
+  {
+    "id": "trongrid",
+    "name": "TronGrid",
+    "kind": "tron_key",
+    "note": "TRON mainnet FullNode HTTP API. Your own TronGrid key is sent in the TRON-PRO-API-KEY header, not in the URL.",
+    "documentation": "https://developers.tron.network/reference/select-network",
+    "endpoints": {
+      "tron": "https://api.trongrid.io"
+    }
+  },
+  {
+    "id": "blockstream",
+    "name": "Blockstream Esplora",
+    "kind": "public",
+    "note": "Bitcoin mainnet Esplora HTTP API. No API key required. The displayed BTC balance includes confirmed funds.",
+    "documentation": "https://github.com/Blockstream/esplora/blob/master/API.md",
+    "endpoints": {
+      "bitcoin": "https://blockstream.info/api"
+    }
+  },
+  {
+    "id": "mempool",
+    "name": "mempool.space",
+    "kind": "public",
+    "note": "Public Bitcoin mainnet HTTP API. This integration uses an Esplora-compatible address query. No API key required.",
+    "documentation": "https://mempool.space/docs/api/rest",
+    "endpoints": {
+      "bitcoin": "https://mempool.space/api"
+    }
+  },
+  {
+    "id": "publicnode_tron",
+    "name": "PublicNode \u2014 TRON",
+    "kind": "public",
+    "note": "TRON mainnet native HTTP wallet API. Public access and rate limits may change. Genesis, current block and account methods checked on 2026-11-07.",
+    "documentation": "https://chainlist.org/chain/728126428",
+    "endpoints": {
+      "tron": "https://tron-rpc.publicnode.com"
+    }
+  },
+  {
+    "id": "pocket_tron",
+    "name": "Pocket \u2014 TRON",
+    "kind": "public",
+    "note": "TRON mainnet native HTTP wallet API. Public access and rate limits may change. Genesis, current block and account methods checked on 2026-11-07.",
+    "documentation": "https://chainlist.org/chain/728126428",
+    "endpoints": {
+      "tron": "https://tron.api.pocket.network"
+    }
+  },
+  {
+    "id": "tatum_public_tron",
+    "name": "Tatum public \u2014 TRON",
+    "kind": "public",
+    "note": "TRON mainnet native HTTP wallet API. Public access and rate limits may change. Genesis, current block and account methods checked on 2026-11-07.",
+    "documentation": "https://chainlist.org/chain/728126428",
+    "endpoints": {
+      "tron": "https://tron-mainnet.gateway.tatum.io"
+    }
+  },
+  {
+    "id": "monero_0xrpc",
+    "name": "0xRPC \u2014 Monero",
+    "kind": "public",
+    "note": "Public mainnet daemon. Private view key stays on the PC. Full historical scanning takes time; incomplete scans are never shown as zero.",
+    "documentation": "https://0xrpc.io/",
+    "endpoints": {
+      "monero": "https://xmr.0xrpc.io"
+    }
+  }
+]

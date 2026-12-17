@@ -1,0 +1,11 @@
+* text=auto
+*.csv text eol=lf
+*.rs text eol=lf
+*.ps1 text eol=crlf
+source/** -text -whitespace
+licenses/** -text -whitespace
+*.bat text eol=crlf
+apps/android/app/src/main/java/uniffi/** linguist-generated=true -whitespace
+# Preserve native QA report bytes covered by retained SHA-256 evidence ledgers.
+research/ui-0.3.43-activity/*.json -text -whitespace
+releases/0.3.43-dev/evidence/windows/*.json -text -whitespace

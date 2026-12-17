@@ -1,0 +1,49 @@
+[
+  {
+    "name": "QRCoder",
+    "version": "1.7.0",
+    "package_sha256": "b2cb124014c77f571458d418144109f0f44bb38f3a7220ec5edaf02fea336485",
+    "source": "https://api.nuget.org/v3-flatcontainer/qrcoder/1.7.0/qrcoder.1.7.0.nupkg",
+    "files": [
+      "windows/QRCoder-1.7.0/QRCoder.nuspec",
+      "windows/QRCoder-1.7.0/LICENSE-MIT.txt"
+    ],
+    "license_source": "https://raw.githubusercontent.com/Shane32/QRCoder/2dc55ee03cb9abf66ffed7d683cbcce0a141b124/LICENSE.txt"
+  },
+  {
+    "name": "System.Security.Cryptography.ProtectedData",
+    "version": "10.0.0",
+    "package_sha256": "8684759555d51145df22d373276dff491c9b2c1a9a7f8658cc9063956807a523",
+    "source": "https://api.nuget.org/v3-flatcontainer/system.security.cryptography.protecteddata/10.0.0/system.security.cryptography.protecteddata.10.0.0.nupkg",
+    "files": [
+      "windows/System.Security.Cryptography.ProtectedData-10.0.0/System.Security.Cryptography.ProtectedData.nuspec",
+      "windows/System.Security.Cryptography.ProtectedData-10.0.0/THIRD-PARTY-NOTICES.TXT",
+      "windows/System.Security.Cryptography.ProtectedData-10.0.0/LICENSE-MIT.txt"
+    ],
+    "license_source": "https://raw.githubusercontent.com/dotnet/dotnet/b0f34d51fccc69fd334253924abd8d6853fad7aa/LICENSE.TXT"
+  },
+  {
+    "name": "ZXing.Net",
+    "version": "0.16.11",
+    "package_sha256": "7d39234d668e558b3d374d18116ed57021d7c0df482801f1e1db4f1db9314ec3",
+    "source": "https://api.nuget.org/v3-flatcontainer/zxing.net/0.16.11/zxing.net.0.16.11.nupkg",
+    "files": [
+      "windows/ZXing.Net-0.16.11/ZXing.Net.nuspec",
+      "windows/ZXing.Net-0.16.11/LICENSE-APACHE-2.0.txt"
+    ]
+  },
+  {
+    "name": "Microsoft.Windows.SDK.NET.Ref",
+    "version": "10.0.19041.57",
+    "implicit_platform_reference": true,
+    "package_sha256": "90b18f2cf7d7a23f5b0bfe2b86d8dda45881481f677ce36eccaf6e9ab50b6b4b",
+    "source": "https://api.nuget.org/v3-flatcontainer/microsoft.windows.sdk.net.ref/10.0.19041.57/microsoft.windows.sdk.net.ref.10.0.19041.57.nupkg",
+    "files": [
+      "windows/Microsoft.Windows.SDK.NET.Ref-10.0.19041.57/Microsoft.Windows.SDK.NET.Ref.nuspec",
+      "windows/Microsoft.Windows.SDK.NET.Ref-10.0.19041.57/sdk_license.rtf"
+    ],
+    "license_source": "https://aka.ms/WinSDKLicenseURL",
+    "license_download_resolved_url": "https://download.microsoft.com/download/0/F/F/0FF2B061-47DD-4F55-89B6-FD1D8C44F14D/sdk_license.rtf",
+    "license_sha256": "dd07eb178e00c6bba4148457fc00ff77cd4887eb521d504186fe59c9ec8bbe62"
+  }
+]

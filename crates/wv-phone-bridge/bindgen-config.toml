@@ -1,0 +1,4 @@
+# UniFFI 0.32 explicit global override format. Per-crate uniffi.toml stays valid
+# when discovered from Cargo metadata; --config must use this global wrapper.
+[crates.wv_phone_bridge.bindings.kotlin]
+android = true

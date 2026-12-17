@@ -1,0 +1,27 @@
+<UserControl x:Class="WalletVault.ApprovalHeader"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="clr-namespace:WalletVault">
+ <Grid>
+  <Grid.ColumnDefinitions>
+   <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+  </Grid.ColumnDefinitions>
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <Button x:Name="Back" Style="{StaticResource HeaderBack}"
+          Content="{local:SymbolIcon &#xE72B;, Size=16}" ToolTip="Back" AutomationProperties.Name="Back"/>
+  <DockPanel Grid.Column="1" HorizontalAlignment="Left">
+   <Border x:Name="TransportChip" DockPanel.Dock="Right" VerticalAlignment="Center" CornerRadius="10" BorderThickness="1"
+           BorderBrush="{DynamicResource StrokeBrush}" Background="{DynamicResource ControlBrush}" Margin="8,0,0,0" Padding="8,2">
+    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+     <ContentControl Content="{local:SymbolIcon &#xE88E;, Size=12}" Margin="0,0,4,0" Foreground="{DynamicResource SecondaryTextBrush}"/>
+     <TextBlock x:Name="Transport" Style="{StaticResource Caption}"/>
+    </StackPanel>
+   </Border>
+   <TextBlock x:Name="Title" Style="{StaticResource Title}" TextTrimming="CharacterEllipsis"
+              ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" AutomationProperties.HeadingLevel="Level1"/>
+  </DockPanel>
+  <local:SessionCountdown x:Name="Session" Grid.Column="2" Margin="12,0,0,0" VerticalAlignment="Center"/>
+  <TextBlock x:Name="Subtitle" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="{StaticResource PageSubtitleGap}"
+             Style="{StaticResource Caption}" TextWrapping="Wrap"/>
+ </Grid>
+</UserControl>

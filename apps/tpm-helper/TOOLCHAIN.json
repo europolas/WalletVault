@@ -1,0 +1,24 @@
+{
+  "version": "go1.27.3",
+  "source": "https://go.dev/dl/?mode=json",
+  "archives": [
+    {
+      "filename": "go1.27.3.linux-amd64.tar.gz",
+      "os": "linux",
+      "arch": "amd64",
+      "version": "go1.27.3",
+      "sha256": "65efbc80fdc1fa2cd2631cad5b481777a68e8725f34e89f50fc6ac714e379b40",
+      "size": 70588678,
+      "kind": "archive"
+    },
+    {
+      "filename": "go1.27.3.windows-amd64.zip",
+      "os": "windows",
+      "arch": "amd64",
+      "version": "go1.27.3",
+      "sha256": "f26081f438319757f8a1b46d7d0b2c5ec7583d4038e485e0aa725cfde7885fff",
+      "size": 79010309,
+      "kind": "archive"
+    }
+  ]
+}

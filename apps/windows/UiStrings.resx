@@ -1,0 +1,873 @@
+<?xml version='1.0' encoding='utf-8'?>
+<root>
+  <resheader name="resmimetype">
+    <value>text/microsoft-resx</value>
+  </resheader>
+  <resheader name="version">
+    <value>2.0</value>
+  </resheader>
+  <resheader name="reader">
+    <value>System.Resources.ResXResourceReader, System.Windows.Forms</value>
+  </resheader>
+  <resheader name="writer">
+    <value>System.Resources.ResXResourceWriter, System.Windows.Forms</value>
+  </resheader>
+  <data xml:space="preserve" name="Ui_Program_001">
+    <value>Unexpected interface error. The operation was cancelled; please try again.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_MainWindow_xaml_001">
+    <value>Wallets</value>
+  </data>
+  <data xml:space="preserve" name="Ui_MainWindow_xaml_002">
+    <value>Backups</value>
+  </data>
+  <data xml:space="preserve" name="Ui_MainWindow_xaml_003">
+    <value>Security</value>
+  </data>
+  <data xml:space="preserve" name="Ui_MainWindow_xaml_004">
+    <value>Help</value>
+  </data>
+  <data xml:space="preserve" name="Ui_MainWindow_xaml_005">
+    <value>Network settings could not be loaded. Please enter them again.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_MainWindow_xaml_007">
+    <value>Open Activity for details.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_MainWindow_xaml_008">
+    <value>Working…</value>
+  </data>
+  <data xml:space="preserve" name="Ui_MainWindow_xaml_009">
+    <value>Operation complete. Vault locked.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_MainWindow_xaml_010">
+    <value>Open Activity for details.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_MainWindow_xaml_011">
+    <value>Cancelled or expired. Create a new request.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_MainWindow_xaml_012">
+    <value>Open Activity for details.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_MainWindow_xaml_013">
+    <value>Locked  ·  {0} wallets  ·  {1} keys  ·  Development build</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_001">
+    <value>Wallets</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_002">
+    <value>Double-encrypted records and public address balances.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_003">
+    <value>Search by label, currency or address</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_004">
+    <value>Search wallets</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_005">
+    <value>Search by label, currency or address…</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_006">
+    <value>Add keys</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_007">
+    <value>Paired · offline</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_008">
+    <value>Unlock verification</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_009">
+    <value>{0} of {1} verified</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_010">
+    <value>Backups</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_011">
+    <value>Check your backups</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_012">
+    <value>All wallets</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_013">
+    <value>All wallets</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_014">
+    <value>Choose a wallet</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_015">
+    <value>Wallets and address balances</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_016">
+    <value>Public address</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_017">
+    <value>Not requested</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_018">
+    <value>Select a record</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_019">
+    <value>Add your first key or select a record in the list.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_020">
+    <value>Wallet</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_021">
+    <value>Public address</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_022">
+    <value>Not requested</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_023">
+    <value>Not verified</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_024">
+    <value>Not requested</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_025">
+    <value>All details: More → Record details</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_026">
+    <value>Send Crypto</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_027">
+    <value>Refresh balance</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_028">
+    <value>Verify unlock</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_029">
+    <value>Copy public address</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_030">
+    <value>Public address copied.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_031">
+    <value>Record details</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_032">
+    <value>Currency backup</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_033">
+    <value>Network provider settings</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_034">
+    <value>Monero receiving subaddress</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_035">
+    <value>Record details</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_036">
+    <value>Public metadata is authenticated only after both factors have been verified.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_WalletPage_037">
+    <value>Wallet: {0}
+
+Label: {1}
+
+Network: {2}
+
+Address: {3}
+
+Protection: common PC password + paired phone</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_001">
+    <value>Backups</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_002">
+    <value>Wallet backups and phone-factor backups are separate recovery components.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_003">
+    <value>Wallet backups stay double-encrypted. Unlocking requires the PC password, the matching phone factor and its PIN. A lost phone requires a factor recovery kit prepared in advance.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_004">
+    <value>Selected currency backup</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_005">
+    <value>Selected wallet backup</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_006">
+    <value>Back up all wallets</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_007">
+    <value>Check backup structure</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_008">
+    <value>Restore wallet backup</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_009">
+    <value>Phone-factor backup · QR</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_010">
+    <value>Restore phone factors · QR</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_011">
+    <value>Security</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_012">
+    <value>Phone paired. Choose QR + typed response or completely QR-free USB files below.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_013">
+    <value>Choose a connection method, then pair your phone. Set a WalletVault PIN only on first use.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_014">
+    <value>Phone already paired</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_015">
+    <value>Pair phone</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_016">
+    <value>Replace paired phone</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_017">
+    <value>Replace phone</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_018">
+    <value>Pairing will be reset. Existing wallets remain and require their original factors or factor backups. Pairing a new phone alone does not unlock them.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_019">
+    <value>Change PC protection for selected record</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_020">
+    <value>Complete pending QR delivery</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_021">
+    <value>Change WalletVault PIN</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_022">
+    <value>Phone-factor backup · QR</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_023">
+    <value>Restore phone factors · QR</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_024">
+    <value>Phone licenses</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_025">
+    <value>The PIN stays on the phone. The PC password stays on the PC. A financial key is opened only in a short-lived PC operation process; this does not isolate it from a compromised OS.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_026">
+    <value>Appearance, networks and transaction history.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_027">
+    <value>App theme</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_028">
+    <value>Light</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_029">
+    <value>Use Windows setting</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_030">
+    <value>Theme saved.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_031">
+    <value>The theme was applied, but your preference could not be saved.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_032">
+    <value>Networks &amp; balance providers</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_033">
+    <value>Transaction history</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_034">
+    <value>Security &amp; recovery help</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_036">
+    <value>Networks &amp; providers</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_037">
+    <value>Only public blockchain data is requested. Provider credentials are protected with Windows DPAPI.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_038">
+    <value>Provider</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_039">
+    <value>HTTPS endpoint or local node</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_040">
+    <value>Provider API key</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_041">
+    <value>Use the TRON API-key header</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_042">
+    <value>Save providers</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_043">
+    <value>Providers saved. Refresh balances to request new data.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_044">
+    <value>Test connection without a wallet address</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_045">
+    <value>Select an enabled provider.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_046">
+    <value>The provider responded. This is not a guarantee of future availability or correctness.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_047">
+    <value>Help</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_048">
+    <value>Actions, security and recovery. Available offline.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_049">
+    <value>Search all help topics</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_050">
+    <value>Search help</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_051">
+    <value>Review the information before continuing.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_052">
+    <value>Continue</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_053">
+    <value>Cancel</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_054">
+    <value>A phone is already paired. Back up its factors before replacing it.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_055">
+    <value>Phone paired. You can now add double-encrypted records.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_056">
+    <value>Select a record on the Wallets page first.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_057">
+    <value>WalletVault backup|*.wvbackup</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_058">
+    <value>Saved {0} double-encrypted records. A separate phone-factor backup is still required.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_059">
+    <value>WalletVault backup|*.wvbackup</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_060">
+    <value>Restored {0} records. Unlocking still requires the matching factors and PC password.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_061">
+    <value>WalletVault backup|*.wvbackup</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_062">
+    <value>Structure valid. Records: {0}. This does not verify decryption; verify unlocking with your phone.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_063">
+    <value>Both layers verified. No plaintext financial key was returned to the interface.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_064">
+    <value>Select a record on the Wallets page first.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_065">
+    <value>Change PC protection</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_066">
+    <value>Two QR authorizations are required: unlock the old protection, then encrypt a new record. Enter old and new passwords only on the PC. The previous file stays archived; old backups are not revoked. Create both new backups afterwards.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_067">
+    <value>Protection changed. Create new wallet and phone-factor backups.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_068">
+    <value>There are no pending QR deliveries.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_069">
+    <value>Pending deliveries</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_070">
+    <value>Complete delivery of the same encrypted record in a new phone session.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_071">
+    <value>Record</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_072">
+    <value>Complete with phone factor</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_073">
+    <value>Transaction history</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_074">
+    <value>Provider submission and blockchain confirmation are separate states.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_075">
+    <value>Check status</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_076">
+    <value>Choose a provider for this network.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_077">
+    <value>No transactions yet.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_078">
+    <value>Monero receiving address</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_079">
+    <value>Accounts 0–1 and subaddresses 0–20 are scanned automatically.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_080">
+    <value>Subaddress index</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_081">
+    <value>Show receiving address</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ServicePages_082">
+    <value>Account must be 0–1; subaddress index must be 0–20.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_001">
+    <value>Add keys</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_002">
+    <value>Import existing private keys or a recovery phrase. Sensitive input is hidden.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_003">
+    <value>Pair your phone first. Its store is prepared automatically when opening the first pairing request.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_004">
+    <value>Security</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_005">
+    <value>New wallet</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_006">
+    <value>Wallet</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_007">
+    <value>My wallet</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_008">
+    <value>Record label</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_009">
+    <value>Contract / mint (leave blank for the native currency)</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_010">
+    <value>Decimal places</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_011">
+    <value>Key source</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_012">
+    <value>Private key or recovery words</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_013">
+    <value>BIP39 passphrase (if used)</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_014">
+    <value>XMR restore height (0 scans from genesis)</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_015">
+    <value>PC password (at least 12 characters)</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_016">
+    <value>Repeat PC password</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_017">
+    <value>Backup + separate R + original PIN + PC password</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_018">
+    <value>No phone-factor backup</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_019">
+    <value>Recovery policy</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_020">
+    <value>I understand: without a factor backup, losing the phone or its PIN means losing access. The PC password cannot be recovered.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_021">
+    <value>Generate a new key on PC</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_022">
+    <value>Import spend/view JSON</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_023">
+    <value>Import private key</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_024">
+    <value>Import 25 English Monero words</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_025">
+    <value>Import BIP39 words</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_026">
+    <value>Encrypt and authorize with phone</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_027">
+    <value>Acknowledge the consequences of the selected recovery policy.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_028">
+    <value>Check the fields and the common PC password. Confirm that password only when setting it for the first time.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_029">
+    <value>Could not read the XMR node height. Leave 0 for a full scan or enter a trusted restore height.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_030">
+    <value>Double-encrypted record saved under the common WalletVault credential. Create an updated full WalletVault backup.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_031">
+    <value>Choose a provider for this network in Settings first.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_032">
+    <value>Refresh XMR view</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_033">
+    <value>An accurate balance requires local view state and key images. The PC protects the view key with DPAPI; the spend key stays double-encrypted. The phone and PC password authorize a local operation, not a payment.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_034">
+    <value>Key images required</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_035">
+    <value>Stale: </value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_036">
+    <value>Choose a provider for this network in Settings first.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_037">
+    <value>Send Crypto</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_038">
+    <value>Full recipient address</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_039">
+    <value>Amount (use a decimal point)</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_040">
+    <value>Review payment</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_041">
+    <value>Network: {0}
+
+Recipient: {1}
+
+Amount: {2} {3}
+Estimated fee / limit: {4} {5}</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_042">
+    <value>
+
+Only the TRON energy limit is signed. Bandwidth and activation costs may change. Submit within 10 minutes.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_043">
+    <value>
+
+Additional Base L1 / operator fees are not included.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_044">
+    <value>Review payment</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_045">
+    <value>
+
+Independently verify these details on the phone. Continue?</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_046">
+    <value>Submit signed payment</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_047">
+    <value>
+
+Transaction ID: </value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_048">
+    <value>
+
+The one-operation signing process has already exited. Only the signed transaction will be sent to the provider.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_050">
+    <value>Submitted to provider: </value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_051">
+    <value>. Check blockchain confirmation in History.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_PaymentPages_052">
+    <value>Submission result uncertain. Check History before retrying: </value>
+  </data>
+  <data xml:space="preserve" name="Ui_InteractionPages_001">
+    <value>Invalid QR-frame count.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_InteractionPages_002">
+    <value>Phone authorization</value>
+  </data>
+  <data xml:space="preserve" name="Ui_InteractionPages_003">
+    <value>Complete pairing</value>
+  </data>
+  <data xml:space="preserve" name="Ui_InteractionPages_004">
+    <value>Scan the QR on your phone. No PC camera or phone network connection is needed.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_InteractionPages_005">
+    <value>The first pairing response is SECRET. Enter it privately; do not photograph or publish it.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_InteractionPages_006">
+    <value>Check the action on the phone, enter the PIN only there, and type the entire response below.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_InteractionPages_007">
+    <value>Compare the codes on both devices. Confirm only if they match.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_InteractionPages_008">
+    <value>One-time phone QR request</value>
+  </data>
+  <data xml:space="preserve" name="Ui_InteractionPages_009">
+    <value>QR frame {0} of {1}. The phone collects frames automatically.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_InteractionPages_010">
+    <value>Previous QR</value>
+  </data>
+  <data xml:space="preserve" name="Ui_InteractionPages_011">
+    <value>Private pairing response: WV3C or WV3W</value>
+  </data>
+  <data xml:space="preserve" name="Ui_InteractionPages_012">
+    <value>Complete WV3C code or WV3W words</value>
+  </data>
+  <data xml:space="preserve" name="Ui_InteractionPages_013">
+    <value>Session expired</value>
+  </data>
+  <data xml:space="preserve" name="Ui_InteractionPages_014">
+    <value>Submit full response</value>
+  </data>
+  <data xml:space="preserve" name="Ui_InteractionPages_015">
+    <value>Phone confirmed; codes match</value>
+  </data>
+  <data xml:space="preserve" name="Ui_InteractionPages_016">
+    <value>Enter the entire phone response.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_InteractionPages_017">
+    <value>Cancel</value>
+  </data>
+  <data xml:space="preserve" name="Ui_InteractionPages_018">
+    <value>New PC password</value>
+  </data>
+  <data xml:space="preserve" name="Ui_InteractionPages_019">
+    <value>PC vault password</value>
+  </data>
+  <data xml:space="preserve" name="Ui_InteractionPages_020">
+    <value>The PIN stays on your phone. The password is used only by the current one-operation process.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_InteractionPages_021">
+    <value>New password (at least 12 characters)</value>
+  </data>
+  <data xml:space="preserve" name="Ui_InteractionPages_022">
+    <value>PC password</value>
+  </data>
+  <data xml:space="preserve" name="Ui_InteractionPages_023">
+    <value>Repeat new password</value>
+  </data>
+  <data xml:space="preserve" name="Ui_InteractionPages_024">
+    <value>Session expired</value>
+  </data>
+  <data xml:space="preserve" name="Ui_InteractionPages_025">
+    <value>Continue</value>
+  </data>
+  <data xml:space="preserve" name="Ui_InteractionPages_026">
+    <value>Passwords must match and contain at least 12 characters.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_InteractionPages_027">
+    <value>Cancel</value>
+  </data>
+  <data xml:space="preserve" name="Ui_InteractionPages_028">
+    <value>Phone-factor backup</value>
+  </data>
+  <data xml:space="preserve" name="Ui_InteractionPages_029">
+    <value>Restore phone factors</value>
+  </data>
+  <data xml:space="preserve" name="Ui_InteractionPages_030">
+    <value>Change WalletVault PIN</value>
+  </data>
+  <data xml:space="preserve" name="Ui_InteractionPages_031">
+    <value>Phone licenses</value>
+  </data>
+  <data xml:space="preserve" name="Ui_InteractionPages_032">
+    <value>Open the local action request on your phone using the selected connection method.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_InteractionPages_033">
+    <value>This is a public link to a local phone action. It does not authorize a payment, transmit a PIN, or return a factor to the PC. Choose files and confirm the action on the phone.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ProviderModels_001">
+    <value>Disable provider</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ProviderModels_002">
+    <value>Balance requests are disabled for this network.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ProviderModels_003">
+    <value>My local Monero node</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ProviderModels_004">
+    <value>Local monerod JSON-RPC. The view key stays in the protected local scan file and is not sent to the node. Use your own or a trusted, fully synchronized mainnet node.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ProviderModels_005">
+    <value>My provider / node</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ProviderModels_006">
+    <value>Enter your HTTPS endpoint. BTC uses an Esplora API base; TRON uses a FullNode HTTP API base; other networks use JSON-RPC. HTTP is allowed only for a loopback node.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ProviderModels_007">
+    <value>Provider catalog not found.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ProviderModels_008">
+    <value>Invalid provider catalog.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ProviderModels_009">
+    <value>Unknown network.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ProviderModels_010">
+    <value>Disabled providers must have empty settings.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ProviderModels_011">
+    <value>The provider does not support the selected network.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ProviderModels_012">
+    <value>Choose “My provider / node” for a custom endpoint.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ProviderModels_013">
+    <value>TronGrid requires the API-key header.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ProviderModels_014">
+    <value>The TRON header is not valid for this selection.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ProviderModels_015">
+    <value>Enter a provider API key without spaces or newlines.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ProviderModels_016">
+    <value>This selection does not use a separate API-key field.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ProviderModels_017">
+    <value>Enter a complete provider endpoint without template markers.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ProviderModels_018">
+    <value>An HTTPS URL without embedded credentials or a #fragment is required. HTTP is allowed only on loopback.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ProviderModels_019">
+    <value>Unsupported network-settings version.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ProviderModels_020">
+    <value>Network settings are missing.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ProviderModels_021">
+    <value>Invalid legacy settings.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_ProviderModels_022">
+    <value>Network configuration is missing.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_CoreClient_001">
+    <value>Could not start the vault core.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_CoreClient_002">
+    <value>Incompatible core version. Extract the complete matching WalletVault package.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_CoreClient_003">
+    <value>Core response is too large.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_CoreClient_004">
+    <value>Invalid core response.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_CoreClient_005">
+    <value>This operation requires authorization from the offline phone.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_CoreClient_006">
+    <value>The PC vault password is required.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_CoreClient_007">
+    <value>Operation cancelled, or the core returned no result.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_CoreClient_008">
+    <value>Operation result is missing.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_Label_001">
+    <value>Settings</value>
+  </data>
+  <data xml:space="preserve" name="Ui_Label_002">
+    <value>Dark</value>
+  </data>
+  <data xml:space="preserve" name="Ui_Label_003">
+    <value>Phone</value>
+  </data>
+  <data xml:space="preserve" name="Ui_Label_004">
+    <value>Not paired</value>
+  </data>
+  <data xml:space="preserve" name="Ui_Label_005">
+    <value>Currency</value>
+  </data>
+  <data xml:space="preserve" name="Ui_Label_006">
+    <value>Network</value>
+  </data>
+  <data xml:space="preserve" name="Ui_Label_007">
+    <value>Balance</value>
+  </data>
+  <data xml:space="preserve" name="Ui_Label_008">
+    <value>Verification</value>
+  </data>
+  <data xml:space="preserve" name="Ui_Label_009">
+    <value>Verified</value>
+  </data>
+  <data xml:space="preserve" name="Ui_Label_010">
+    <value>More</value>
+  </data>
+  <data xml:space="preserve" name="Ui_Label_011">
+    <value>Name</value>
+  </data>
+  <data xml:space="preserve" name="Ui_Label_012">
+    <value>Main</value>
+  </data>
+  <data xml:space="preserve" name="Ui_Label_013">
+    <value>Account</value>
+  </data>
+  <data xml:space="preserve" name="Ui_Label_014">
+    <value>Next QR</value>
+  </data>
+  <data xml:space="preserve" name="Ui_Label_015">
+    <value>Time left: </value>
+  </data>
+  <data xml:space="preserve" name="Ui_Xaml_262">
+    <value>Your keys. Your control.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_Xaml_263">
+    <value>Help</value>
+  </data>
+  <data xml:space="preserve" name="Ui_Xaml_264">
+    <value>Settings</value>
+  </data>
+  <data xml:space="preserve" name="Ui_Xaml_265">
+    <value>Wallets</value>
+  </data>
+  <data xml:space="preserve" name="Ui_Xaml_266">
+    <value>Backups</value>
+  </data>
+  <data xml:space="preserve" name="Ui_Xaml_267">
+    <value>Security</value>
+  </data>
+  <data xml:space="preserve" name="Ui_Xaml_268">
+    <value>Back</value>
+  </data>
+  <data xml:space="preserve" name="Ui_Xaml_269">
+    <value>Wallets</value>
+  </data>
+  <data xml:space="preserve" name="Ui_Xaml_270">
+    <value>Manage your records and their protection.</value>
+  </data>
+  <data xml:space="preserve" name="Ui_Xaml_271">
+    <value>Development build</value>
+  </data>
+  <data xml:space="preserve" name="Ui_Xaml_272">
+    <value>Ready</value>
+  </data>
+  <data name="Ui_Tron_FeeDetails" xml:space="preserve">
+    <value>
+
+Energy limit: {0} TRX; bandwidth estimate: {1} TRX; activation estimate: {2} TRX. Only the energy limit is signed. Bandwidth and activation costs may change. Submit within 10 minutes.</value>
+  </data>
+  <data name="Ui_Arbitrum_FeeDetails" xml:space="preserve">
+    <value>
+
+The Arbitrum node gas estimate includes its current L1 data-cost component; estimates can change.</value>
+  </data>
+  <data name="StatusBar_Tpm_Short" xml:space="preserve"><value>TPM</value></data>
+  <data name="StatusBar_Solana_Short" xml:space="preserve"><value>SOL</value></data>
+  <data name="StatusBar_Backup_Short" xml:space="preserve"><value>Backup</value></data>
+  <data name="StatusBar_Local_Short" xml:space="preserve"><value>Local</value></data>
+  <data name="StatusBar_Sftp_Short" xml:space="preserve"><value>SFTP</value></data>
+  <data name="StatusBar_Phone_Paired_Short" xml:space="preserve"><value>Paired</value></data>
+  <data name="StatusBar_Phone_Unpaired_Short" xml:space="preserve"><value>Unpaired</value></data>
+  <data name="StatusBar_Activity_Short" xml:space="preserve"><value>Activity</value></data>
+  <data name="StatusBar_Xmr_Short" xml:space="preserve"><value>XMR</value></data>
+  <data name="StatusBar_Phone_Action_Short" xml:space="preserve"><value>Pair</value></data>
+  <data name="StatusBar_Rpc_Short" xml:space="preserve"><value>RPC</value></data>
+  <data name="StatusBar_Profile_Short" xml:space="preserve"><value>Profile</value></data>
+</root>

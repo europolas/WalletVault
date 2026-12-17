@@ -1,0 +1,81 @@
+<Window x:Class="WalletVault.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:d="http://schemas.microsoft.com/expression/blend/2008" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:local="clr-namespace:WalletVault" mc:Ignorable="d"
+ xml:lang="en-US" Title="WalletVault" Icon="Assets/WalletVault.ico" Width="960" Height="604" MinWidth="960" MinHeight="604" WindowStyle="SingleBorderWindow" ResizeMode="CanResize" WindowStartupLocation="CenterScreen"
+ Background="{DynamicResource CanvasBrush}" Foreground="{DynamicResource TextBrush}" FontFamily="Segoe UI" FontSize="{DynamicResource BodyFontSize}" Focusable="False" UseLayoutRounding="True" SnapsToDevicePixels="True">
+ <Window.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries><ResourceDictionary Source="FluentStyles.xaml"/></ResourceDictionary.MergedDictionaries></ResourceDictionary></Window.Resources>
+ <local:WorkspaceLayout x:Name="Workspace" Background="{DynamicResource CanvasBrush}">
+  <Border x:Name="NavigationPane" local:WorkspaceLayout.Region="Navigation" Background="{DynamicResource NavigationBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="0,0,1,0" Padding="12,16,12,12">
+   <Grid>
+    <StackPanel VerticalAlignment="Top">
+    <StackPanel x:Name="BrandHeader" Orientation="Horizontal" Margin="8,0,0,24"><Image x:Name="BrandIcon" Width="28" Height="32" Margin="0,0,8,0" Source="{local:AssetIcon SHIELD, Size=32}"/><TextBlock x:Name="Brand" Text="WalletVault" FontSize="20" FontWeight="SemiBold"/><TextBlock x:Name="BrandCaption" Visibility="Collapsed"/></StackPanel>
+    <StackPanel><Button x:Name="NavWallets" Style="{StaticResource NavButton}" Tag="wallets" Click="NavigateClick" AutomationProperties.Name="Wallets" ToolTipService.IsEnabled="False" Content="Wallets"/><Button x:Name="NavAddressBook" Style="{StaticResource NavButton}" Tag="address_book" Click="NavigateClick" AutomationProperties.Name="Address book" ToolTipService.IsEnabled="False" Content="Address book"/><Button x:Name="NavTransactions" Style="{StaticResource NavButton}" Tag="history" Click="NavigateClick" AutomationProperties.Name="Transactions" ToolTipService.IsEnabled="False" Content="Transactions"/><Button x:Name="NavBackups" Style="{StaticResource NavButton}" Tag="backups" Click="NavigateClick" AutomationProperties.Name="Backups" ToolTipService.IsEnabled="False" Content="Backups"/><Button x:Name="NavPhone" Style="{StaticResource NavButton}" Tag="phone" Click="NavigateClick" AutomationProperties.Name="Security" ToolTipService.IsEnabled="False" Content="Security"/></StackPanel>
+    </StackPanel>
+    <StackPanel VerticalAlignment="Bottom"><Button x:Name="NavStarter" Style="{StaticResource NavButton}" Tag="starter" Click="NavigateClick" AutomationProperties.Name="Starter guide" ToolTipService.IsEnabled="False" Content="Starter guide"/><Button x:Name="NavAbout" Style="{StaticResource NavButton}" Tag="about" Click="NavigateClick" AutomationProperties.Name="About" ToolTipService.IsEnabled="False" Content="About"/><Button x:Name="NavHelp" Style="{StaticResource NavButton}" Tag="help" Click="NavigateClick" AutomationProperties.Name="Help" ToolTipService.IsEnabled="False" Content="Help"/><Button x:Name="NavSettings" Style="{StaticResource NavButton}" Tag="settings" Click="NavigateClick" AutomationProperties.Name="Settings" ToolTipService.IsEnabled="False" Content="Settings"/></StackPanel>
+   </Grid>
+  </Border>
+  <Grid x:Name="AppContent" local:WorkspaceLayout.Region="Page" Margin="16">
+   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+   <DockPanel x:Name="PageHeading" Margin="{x:Static local:VerticalBlockPanel.After}"><Button x:Name="BackButton" DockPanel.Dock="Left" VerticalAlignment="Top" Style="{StaticResource HeaderBack}" Content="{local:SymbolIcon &#xE72B;, Size=16}" ToolTip="Back" Visibility="Collapsed" Click="BackClick" AutomationProperties.Name="Back"/><StackPanel><DockPanel x:Name="PageTitleRow" LastChildFill="False"><TextBlock x:Name="PageTitle" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1" Style="{StaticResource Title}"/></DockPanel><WrapPanel x:Name="PageSubtitleRow" Margin="{StaticResource PageSubtitleGap}"><TextBlock x:Name="PageSubtitle" TextWrapping="Wrap" Style="{StaticResource Caption}"/></WrapPanel></StackPanel></DockPanel>
+   <Border x:Name="InfoBar" Grid.Row="1" Style="{StaticResource Card}" Visibility="Collapsed" Margin="{x:Static local:VerticalBlockPanel.After}"><TextBlock x:Name="InfoText" AutomationProperties.LiveSetting="Assertive" TextWrapping="Wrap"/></Border>
+   <ContentControl x:Name="ContentHost" Grid.Row="2" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"><d:ContentControl.Content><local:WalletDashboard/></d:ContentControl.Content></ContentControl>
+  </Grid>
+  <Border x:Name="FooterArea" local:WorkspaceLayout.Region="Footer" Height="30" VerticalAlignment="Stretch" Panel.ZIndex="1" Background="{DynamicResource CanvasBrush}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="0,1,0,0" Padding="4,0,0,0">
+   <Grid><ContentControl x:Name="ActivityFooterHost" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/><DockPanel Visibility="Collapsed">
+    <Button x:Name="ProfileLocationButton" DockPanel.Dock="Right" Background="Transparent" BorderThickness="0" Padding="0" MinHeight="20" MinWidth="0" HorizontalContentAlignment="Left" ToolTip="Open Security → Profile location" AutomationProperties.Name="Open profile location"><StackPanel x:Name="FooterSummary" Orientation="Horizontal" VerticalAlignment="Center"><TextBlock x:Name="FooterLock" Text="&#xE72E;" FontFamily="{DynamicResource SymbolThemeFontFamily}" FontSize="16" Margin="0,0,8,0" Foreground="{DynamicResource SecondaryTextBrush}" Visibility="Collapsed"/><TextBlock x:Name="FooterEncryption" Visibility="Collapsed" Text="Keys encrypted" Style="{StaticResource Caption}" Margin="0,0,16,0"/><Border x:Name="FooterCountDivider" Width="1" Height="16" Background="{DynamicResource StrokeBrush}" Margin="0,0,16,0" Visibility="Collapsed"/><TextBlock x:Name="Summary" Visibility="Collapsed" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"/><Border x:Name="ProfileSaveDot" Width="7" Height="7" CornerRadius="3.5" Margin="0,0,6,0"/><TextBlock x:Name="ProfileLocationText" Text="Profile Local" Style="{StaticResource Caption}" TextWrapping="NoWrap" AutomationProperties.LiveSetting="Polite"/></StackPanel></Button>
+    <StackPanel x:Name="FooterStates" DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0"/>
+    <Button x:Name="StatusDetailsButton" Background="Transparent" BorderThickness="0" Padding="0" MinWidth="0" MinHeight="20" HorizontalContentAlignment="Stretch" ToolTip="Open Activity &amp; Status" Visibility="{Binding Visibility,ElementName=Status}" AutomationProperties.Name="Activity details"><TextBlock x:Name="Status" AutomationProperties.LiveSetting="Polite" Text="" TextTrimming="CharacterEllipsis" Margin="0,0,16,0" ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}"><TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource Caption}"><Style.Triggers><Trigger Property="Text" Value="Ready"><Setter Property="Visibility" Value="Collapsed"/></Trigger><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers></Style></TextBlock.Style></TextBlock></Button>
+   </DockPanel></Grid>
+  </Border>
+  <ContentControl x:Name="ActivityPaneHost" local:WorkspaceLayout.Region="Activity" Panel.ZIndex="95" Visibility="Collapsed" HorizontalAlignment="Right" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Margin="12,8,8,12"/>
+  <Border x:Name="PrivacyOverlay" Grid.RowSpan="1" Grid.ColumnSpan="2" Panel.ZIndex="90" Visibility="Collapsed" Background="{DynamicResource LoginCanvasBrush}" KeyboardNavigation.TabNavigation="Cycle" FocusManager.IsFocusScope="True">
+   <Grid>
+    <ScrollViewer x:Name="PrivacyScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch">
+     <Grid MinHeight="{Binding ViewportHeight, ElementName=PrivacyScroll}">
+      <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="24,24,24,70">
+       <Border x:Name="PrivacyCard" Width="437" HorizontalAlignment="Center" Style="{StaticResource UnlockCard}">
+        <StackPanel Margin="30,32,30,30">
+         <TextBlock x:Name="PrivacyModeTitle" Text="Unlock" Style="{StaticResource Subtitle}" FontSize="{DynamicResource UnlockTitleFontSize}"
+                    Margin="{x:Static local:VerticalBlockPanel.After}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1"/>
+         <DockPanel x:Name="PrivacyLabelRow" MinHeight="17" Margin="0,0,0,6" LastChildFill="True">
+          <Button x:Name="LoginSettingsButton" DockPanel.Dock="Right" Style="{StaticResource LoginSettingsGear}"
+                  TabIndex="3" ToolTip="Settings" AutomationProperties.Name="Settings"
+                  AutomationProperties.AcceleratorKey="Ctrl+," Click="OpenLoginSettingsClick">
+           <StackPanel Orientation="Horizontal" VerticalAlignment="Center" IsHitTestVisible="False">
+            <TextBlock x:Name="PrivacyProfileName" Style="{StaticResource Caption}" LineHeight="13" LineStackingStrategy="BlockLineHeight"
+                       FontWeight="SemiBold" FontSize="11" VerticalAlignment="Center" TextWrapping="NoWrap"
+                       Foreground="{DynamicResource SecondaryTextBrush}"/>
+            <TextBlock Text="&#xE713;" FontFamily="{DynamicResource SymbolThemeFontFamily}" FontSize="12"
+                       Margin="5,0,0,0" VerticalAlignment="Center" Foreground="{DynamicResource SecondaryTextBrush}"/>
+           </StackPanel>
+          </Button>
+          <TextBlock x:Name="PrivacyPasswordLabel" Text="Password" Style="{StaticResource Caption}"
+                     FontWeight="SemiBold" FontSize="{DynamicResource UnlockCaptionFontSize}" LineHeight="17" LineStackingStrategy="BlockLineHeight" VerticalAlignment="Center"/>
+         </DockPanel>
+         <ContentControl x:Name="PrivacyContent" HorizontalContentAlignment="Stretch"/>
+        </StackPanel>
+       </Border>
+
+      </StackPanel>
+     </Grid>
+    </ScrollViewer>
+    <ContentControl x:Name="LoginSettingsHost" Visibility="Collapsed" HorizontalContentAlignment="Stretch"
+                    VerticalContentAlignment="Stretch" KeyboardNavigation.TabNavigation="Cycle"/>
+   </Grid>
+  </Border>
+  <Border x:Name="FormDialogOverlay" Panel.ZIndex="99" Visibility="Collapsed" Background="#66000000" KeyboardNavigation.TabNavigation="Cycle" FocusManager.IsFocusScope="True">
+   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" VerticalContentAlignment="Center">
+    <ContentControl x:Name="FormDialogHost" Width="{StaticResource DialogWidth}" Margin="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+   </ScrollViewer>
+  </Border>
+  <Border x:Name="ErrorOverlay" Grid.RowSpan="2" Grid.ColumnSpan="2" Panel.ZIndex="100" Visibility="Collapsed" Background="#66000000" KeyboardNavigation.TabNavigation="Cycle" FocusManager.IsFocusScope="True">
+   <Border x:Name="ErrorPromptCard" Style="{StaticResource Card}" Width="{StaticResource DialogWidth}" Margin="24" HorizontalAlignment="Center" VerticalAlignment="Center">
+    <StackPanel>
+     <TextBlock x:Name="PromptSuccessIcon" Text="&#xE73E;" FontFamily="{DynamicResource SymbolThemeFontFamily}" FontSize="36" Foreground="{DynamicResource SuccessBrush}" Visibility="Collapsed" Margin="0,0,0,12" AutomationProperties.Name="Success"/><TextBlock x:Name="ErrorPromptTitle" Style="{StaticResource Subtitle}" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level1"/>
+     <ScrollViewer x:Name="PromptMessageScroll" MaxHeight="240" Margin="0,12,0,12" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><TextBlock x:Name="ErrorPromptMessage" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive"/></ScrollViewer>
+     <ContentControl x:Name="PromptFields" Visibility="Collapsed" Margin="{x:Static local:VerticalBlockPanel.After}"/>
+     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"><Button x:Name="ErrorPromptCancel" Content="Cancel" Visibility="Collapsed" MinWidth="96" Margin="0,0,8,0"/><Button x:Name="ErrorPromptOk" Content="OK" Style="{StaticResource Primary}" HorizontalAlignment="Right" MinWidth="96" AutomationProperties.Name="Close error message" AutomationProperties.HelpText="{Binding Text, ElementName=ErrorPromptMessage}"/></StackPanel>
+    </StackPanel>
+   </Border>
+  </Border>
+ </local:WorkspaceLayout>
+</Window>

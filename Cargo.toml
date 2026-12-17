@@ -1,0 +1,21 @@
+[workspace]
+members = ["crates/wv-core", "apps/cli", "crates/wv-phone-bridge", "crates/wv-platform", "apps/launcher"]
+exclude = ["vendor/monero-ed25519"]
+resolver = "2"
+
+[patch.crates-io]
+monero-ed25519 = { path = "vendor/monero-ed25519" }
+
+[workspace.package]
+version = "0.4.31-dev"
+edition = "2021"
+license = "GPL-3.0-only"
+
+[profile.dev]
+debug = "line-tables-only"
+incremental = false
+
+[profile.release]
+lto = "thin"
+strip = true
+panic = "abort"

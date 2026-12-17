@@ -1,0 +1,516 @@
+[
+  {
+    "id": 1,
+    "chapter": "Protect your app",
+    "title": "Create your PC password",
+    "description": "Set one password for all wallet keys.",
+    "instructions": [
+      "Open Security → PC → PC password (gear).",
+      "Enter a new PC password of at least 12 characters and repeat it.",
+      "Select Create PC password.",
+      "Confirm PC password shows Set and Application lock shows On."
+    ],
+    "proof": "Only after the PC credential is saved successfully.",
+    "optional": false
+  },
+  {
+    "id": 2,
+    "chapter": "Protect your app",
+    "title": "Connect your offline phone",
+    "description": "Finish initial USB pairing and TPM protection.",
+    "instructions": [
+      "Install the compatible WalletVault phone app and keep the phone offline.",
+      "Connect USB and select Android File transfer (MTP). Open WalletVault on the phone and press Start USB setup; grant its folder access.",
+      "On PC choose Security → Phone → Pairing type (gear) → USB connection → Connect phone. Select the connected phone.",
+      "Set the PIN and approve Android security only on the phone. Compare the first-trust code and finish setup; confirm Phone paired."
+    ],
+    "proof": "Only after authenticated pairing and initial protection setup finish, not just when the device is selected.",
+    "optional": false
+  },
+  {
+    "id": 3,
+    "chapter": "Protect your app",
+    "title": "Display your recovery phrase",
+    "description": "View the words on the phone; keep its original PIN.",
+    "instructions": [
+      "Open Security → Recovery → Show recovery phrase.",
+      "Complete the selected QR or USB utility on the phone.",
+      "Write down the displayed 24 words privately and retain their matching original PIN. Never enter them on the PC.",
+      "Keep these separately from the independent full backup and its PC password."
+    ],
+    "proof": "The guide may verify display only with an authenticated phone completion acknowledgement; otherwise keep Waiting for phone. It cannot prove paper was stored safely.",
+    "optional": false
+  },
+  {
+    "id": 4,
+    "chapter": "Protect your app",
+    "title": "Test lock and unlock",
+    "description": "Hide the app, then return using your PC password.",
+    "instructions": [
+      "Confirm Application lock is On in Security → PC.",
+      "Press Ctrl+Shift+L.",
+      "Unlock with the common PC password.",
+      "Confirm the same wallet/profile returns."
+    ],
+    "proof": "A successful lock followed by a successful unlock of the same profile.",
+    "optional": false
+  },
+  {
+    "id": 5,
+    "chapter": "Keys and backups",
+    "title": "Create your first key",
+    "description": "Choose a wallet, network and asset.",
+    "instructions": [
+      "Open Wallets → Create key.",
+      "Choose an existing wallet, or New wallet and its name. Enter a key label.",
+      "Check each network and asset you want. Keys quantity applies to every selected asset; for example, six selected pairs × quantity 2 creates twelve independent keys.",
+      "Enter the existing PC password and select Create N keys. Wait for the complete saved-key result; if interrupted, review the confirmed saved keys before creating more."
+    ],
+    "proof": "A newly created encrypted record has been committed successfully.",
+    "optional": false
+  },
+  {
+    "id": 6,
+    "chapter": "Keys and backups",
+    "title": "Verify key protection",
+    "description": "Test both factors without sending funds.",
+    "instructions": [
+      "Select the new key and open its details using the row list button.",
+      "Choose More → Verify unlock.",
+      "Approve the matching verification request on the phone with PIN and Android security, then provide the PC password when prompted.",
+      "Confirm verification succeeds and the derived public address matches. No funds are sent or private key displayed."
+    ],
+    "proof": "The core returns successful verification for that record.",
+    "optional": false
+  },
+  {
+    "id": 7,
+    "chapter": "Keys and backups",
+    "title": "Explore the wallet table",
+    "description": "Try search, wallet filters, column order and row details.",
+    "instructions": [
+      "Open Wallets and enter part of a label, currency or public address in Search.",
+      "Use the wallet selector to filter one wallet, then return to All wallets.",
+      "Use the gear menu to change column order or visibility, or sort a table heading.",
+      "Use the list icon or double-click a wallet row to open its details."
+    ],
+    "proof": "A nonempty search, wallet filter, column arrangement or sort, and opened row details were observed. Closing the details is not required.",
+    "optional": false
+  },
+  {
+    "id": 8,
+    "chapter": "Keys and backups",
+    "title": "Copy a public address",
+    "description": "Compare the full public value before sharing.",
+    "instructions": [
+      "Open the selected key's details.",
+      "Use Copy public address.",
+      "Compare the full displayed public address and its network. A public address can be shared; a private key cannot."
+    ],
+    "proof": "A public-address clipboard copy succeeds; this does not prove an external paste or comparison.",
+    "optional": false
+  },
+  {
+    "id": 9,
+    "chapter": "Keys and backups",
+    "title": "Create a full backup",
+    "description": "Save an independent .wvbackup archive.",
+    "instructions": [
+      "Open Backups → Create full WalletVault backup.",
+      "Choose Local file, SFTP server or Both. Choose a new local filename and/or existing verified SFTP backup destination.",
+      "Enter the existing common PC password. A server upload is read back and verified before success is shown.",
+      "Keep an independent copy away from the active PC/server and separate from recovery words and their matching PIN. Refresh the archive after adding keys or changing credentials."
+    ],
+    "proof": "The full archive write is confirmed; physical off-device storage cannot be automatically verified.",
+    "optional": false
+  },
+  {
+    "id": 10,
+    "chapter": "Keys and backups",
+    "title": "Check backup structure",
+    "description": "Validate the file; this is not a restore test.",
+    "instructions": [
+      "Open Backups → Check backup structure.",
+      "Select the saved .wvbackup.",
+      "Confirm its structure is accepted. This checks the envelope, not password correctness or successful decryption.",
+      "Press Ctrl+L to open Activity & Status. A failed structure check shows its code, reason and What to do hint; the panel stays non-blocking. Status and Log provide safe diagnostics, and Copy details / Export redacted omit secrets."
+    ],
+    "proof": "A successful structure-check result for the saved archive, explicitly not restore completion.",
+    "optional": false
+  },
+  {
+    "id": 11,
+    "chapter": "Receive and providers",
+    "title": "Create a receive QR",
+    "description": "Generate a public-address or amount request.",
+    "instructions": [
+      "Open a key → More → Receive crypto.",
+      "Copy its public address. Optionally enter an amount in asset units.",
+      "When the previous QR is covered, press the centered Generate button.",
+      "Confirm the new QR appears. Creating this QR sends no funds."
+    ],
+    "proof": "A valid QR is generated locally; it does not prove a payment was received.",
+    "optional": false
+  },
+  {
+    "id": 12,
+    "chapter": "Receive and providers",
+    "title": "Configure a network provider",
+    "description": "Connect to the selected key's network.",
+    "instructions": [
+      "Open Settings → Network providers.",
+      "Choose the correct network and a supported provider, then enter required endpoint/credentials.",
+      "Save and run Test connection.",
+      "Confirm the network test succeeds. Changing one network must not clear unrelated balances."
+    ],
+    "proof": "The chosen settings save and the provider probe succeeds.",
+    "optional": false
+  },
+  {
+    "id": 13,
+    "chapter": "Receive and providers",
+    "title": "Refresh your balances",
+    "description": "Request balances manually and read their states.",
+    "instructions": [
+      "Return to Wallets and select the key.",
+      "Choose Refresh balance for its network or Refresh totals for configured networks.",
+      "Wait for the result and inspect any saved/incomplete/error state.",
+      "An unfinished Monero scan or failed request is not a zero balance.",
+      "Networks & providers → Auto check period controls recurring background checks; default 20 min, or Do not check. Manual Refresh remains available and joins an active Monero scan."
+    ],
+    "proof": "A successful completed public balance result for a configured key; incomplete scans stay pending.",
+    "optional": false
+  },
+  {
+    "id": 14,
+    "chapter": "Receive and providers",
+    "title": "Choose your display currency",
+    "description": "Use one fiat currency consistently.",
+    "instructions": [
+      "Open Settings → Display currency.",
+      "Select the currency, press Save display currency, then return to Wallets.",
+      "Compare balance/amount labels. If a current quote is unavailable, a dash is valid; it is not a zero or guaranteed stablecoin price."
+    ],
+    "proof": "The display-currency preference persists; rate availability is shown separately.",
+    "optional": false
+  },
+  {
+    "id": 15,
+    "chapter": "Receive and providers",
+    "title": "Save a recipient",
+    "description": "Use a correctly matched address and network.",
+    "instructions": [
+      "Open Address book → Add recipient.",
+      "For practice use your own public address, with the correct network and asset. Enter a name and save.",
+      "Open the recipient details and verify the full address.",
+      "Edit its name, save and reopen it to confirm persistence."
+    ],
+    "proof": "Both recipient save and subsequent edit are confirmed.",
+    "optional": false
+  },
+  {
+    "id": 16,
+    "chapter": "Payments and history",
+    "title": "Open and cancel a payment draft",
+    "description": "Learn the form without broadcasting.",
+    "instructions": [
+      "Select a key → Send Crypto and choose the saved recipient.",
+      "Inspect the left form and the Transaction overview on the right: recipient, amount, conversion, native fee and estimated received. Security signals stay neutral until their checks pass.",
+      "For this no-funds exercise, cancel or go back before Approve and send or phone authorization.",
+      "Confirm you return to Wallets. A draft is not a transaction."
+    ],
+    "proof": "A matching draft is opened and cancelled before any signing/broadcast request.",
+    "optional": false
+  },
+  {
+    "id": 17,
+    "chapter": "Payments and history",
+    "title": "Explore transaction history",
+    "description": "Refresh, filter and inspect available results.",
+    "instructions": [
+      "Open Transactions and select Refresh.",
+      "Try wallet-key and All / Sent / Received filters.",
+      "If rows exist, open a row's details and inspect its transaction ID, status and full time; no transactions is valid for a new wallet.",
+      "If a history warning appears, open it for the named key/network and fix the provider issue. Submitted is not Confirmed; missing historical fiat is not repriced."
+    ],
+    "proof": "A history request succeeds and filters are tried; an empty successful response is allowed, a failed source is not invented history.",
+    "optional": false
+  },
+  {
+    "id": 18,
+    "chapter": "Payments and history",
+    "title": "Explore settings and explanations",
+    "description": "Find appearance, status details and Help.",
+    "instructions": [
+      "In Settings → App theme try a theme and date/time format, then confirm they persist.",
+      "Click the profile indicator to open Security → Profile location.",
+      "When an operation status is available, click it to read its explanation.",
+      "Open Help and read how the PC signs while the offline phone authorizes. Reading is recorded, not a claim of comprehension or a security audit."
+    ],
+    "proof": "Observed settings persistence and relevant explanation/help views; unavailable optional status messages do not imply a completed action.",
+    "optional": false
+  },
+  {
+    "id": 19,
+    "chapter": "Optional wallet tests",
+    "title": "Import an empty test key",
+    "description": "Practice Add keys with a disposable key.",
+    "instructions": [
+      "Use only a disposable, unfunded test key.",
+      "Open Add keys, select its correct network and supported input format.",
+      "Enter the common PC password, save and compare the resulting public address.",
+      "Never paste a funded key, PIN or recovery words into a guide, chat or screenshot."
+    ],
+    "proof": "Successful import and public-address match; optional, not required for setup.",
+    "optional": true
+  },
+  {
+    "id": 20,
+    "chapter": "Optional wallet tests",
+    "title": "Receive a small test payment",
+    "description": "Receive real cryptocurrency on mainnet and confirm the transfer.",
+    "instructions": [
+      "Use the receiving key's full address, asset and matching network.",
+      "From another wallet you control, explicitly send a positive amount of real cryptocurrency on the correct mainnet.",
+      "Refresh the receiving balance and Transactions.",
+      "Confirm the correct on-chain transaction and received amount. A QR alone is not receipt."
+    ],
+    "proof": "Only a matching on-chain confirmed mainnet incoming transaction with a positive actual amount to the selected receiving address/asset account counts. QR, simulation, testnet/regtest, pending status or an unexplained balance change do not count.",
+    "optional": true
+  },
+  {
+    "id": 21,
+    "chapter": "Optional wallet tests",
+    "title": "Send a small test payment",
+    "description": "Send real cryptocurrency on mainnet and confirm the transfer.",
+    "instructions": [
+      "Use a recipient address you control. Keep enough native currency for network fees when sending tokens.",
+      "Prepare a positive amount of real cryptocurrency on the correct mainnet; review the exact recipient, asset, amount and estimated fee.",
+      "Select Review transaction. For the standard online flow, compare the details and continue through Approve and send. On the phone, confirm Android screen lock if prompted, review the details and enter your WalletVault PIN. With USB, Windows selects the only MTP phone and imports the matching reply. With QR, scan the enlarged image and select Enter response on the PC. If your phone locks, resume the same code after Android authentication. Enter the PC password when prompted.",
+      "The PC signs and broadcasts. Save the transaction ID, refresh its status and confirm receipt at the other wallet. If submission is uncertain, check that ID before retrying."
+    ],
+    "proof": "Only a matching on-chain confirmed mainnet outgoing transaction with a positive actual amount from the selected key to the approved recipient counts. A draft, simulation, testnet/regtest or Submitted/Pending status does not count. The guide never initiates a transfer automatically.",
+    "optional": true
+  },
+  {
+    "id": 22,
+    "chapter": "Optional wallet tests",
+    "title": "Try a Monero scan",
+    "description": "Only if you have a Monero key.",
+    "instructions": [
+      "Configure a synchronized Monero daemon.",
+      "Use Official Monero wallet2 for the bundled local pruned node and wait for Syncing node to finish; or explicitly select your own synchronized mainnet daemon. No public RPC provider is selected by default.",
+      "Observe scan progress, navigate away and return; the same scan should continue.",
+      "Use Stop scan only deliberately; saved progress is retained. Only a complete result is a final balance."
+    ],
+    "proof": "Completed view setup and a completed scan; not applicable without a Monero key.",
+    "optional": true
+  },
+  {
+    "id": 23,
+    "chapter": "Optional wallet tests",
+    "title": "Show or export a test private key",
+    "description": "Advanced: disposable empty key only.",
+    "instructions": [
+      "Select an unfunded test key → More → Export private key → Unlock private key.",
+      "Approve the explicit reveal action on the phone and provide the common PC password.",
+      "Try Show/Hide and verify the view clears after 60 seconds or navigation.",
+      "Save plaintext key only if you deliberately want an unencrypted export; such a file remains outside app protection."
+    ],
+    "proof": "Successful explicit export/reveal authorization plus view-clear observation; no funded key required.",
+    "optional": true
+  },
+  {
+    "id": 24,
+    "chapter": "Optional recovery and storage",
+    "title": "Edit, move and delete a test record",
+    "description": "Use only an empty disposable record.",
+    "instructions": [
+      "Back up first. Open the test key → More → Edit record.",
+      "Rename or move it and confirm its public address is unchanged.",
+      "Only for the disposable record, More → Delete key and confirm with the PC password.",
+      "Deletion removes the active record, not backups or a blockchain key's validity."
+    ],
+    "proof": "Successful edit/move and explicit test-record deletion; optional.",
+    "optional": true
+  },
+  {
+    "id": 25,
+    "chapter": "Optional recovery and storage",
+    "title": "Test full-backup restoration",
+    "description": "Use a separate empty test profile or PC.",
+    "instructions": [
+      "Keep the active profile intact; use an isolated empty unpaired test environment.",
+      "Open Backups → Restore full WalletVault backup and select the independent archive with its archive-time PC password.",
+      "For TPM recovery use USB. Enter the matching recovery words/original PIN only on the secured phone and finish its Android confirmation and first-trust comparison.",
+      "After authenticated restore, compare public addresses and perform Verify unlock. A structure check alone does not finish this test.",
+      "To fetch an independent archive directly from a server, use Backups → Restore full backup from SFTP, authenticate, verify its host key, list and select a full archive. This does not adopt current.wvs or recover a lost SSH key."
+    ],
+    "proof": "Actual authenticated restore/decryption in the isolated destination and record verification; never a live-profile overwrite or an unverified promise.",
+    "optional": true
+  },
+  {
+    "id": 26,
+    "chapter": "Optional recovery and storage",
+    "title": "Try SFTP profile storage",
+    "description": "Optional server-based encrypted working profile.",
+    "instructions": [
+      "Keep an independent full backup first. Open Security → PC → Profile location.",
+      "Configure your SFTP server and authenticate; verify its host fingerprint independently or explicitly review first trust.",
+      "Wait for a confirmed saved profile state. Test locking and reconnecting with the same profile.",
+      "If enabling the encrypted local .wvsbackup copy, understand it is tied to this PC/account and does not replace portable .wvbackup recovery.",
+      "For the server recipe, use the dedicated non-root account and the chroot path /profile. A generated SSH key is temporary: choose Save SSH private key before leaving setup, then select that file in Backups. Backing up to SFTP is separate from switching the working profile."
+    ],
+    "proof": "Confirmed SFTP write and authenticated reconnect; local-copy status tracked separately.",
+    "optional": true
+  },
+  {
+    "id": 27,
+    "chapter": "Optional recovery and storage",
+    "title": "Change a password or phone PIN",
+    "description": "Advanced maintenance; update your backups.",
+    "instructions": [
+      "Use Security for the common PC password or phone PIN change.",
+      "Enter PC passwords on PC; enter PINs and recovery words only on the phone. Approve the requested action explicitly.",
+      "For a phone PIN change, wait for authenticated phone completion; sending the request is not proof of a changed PIN.",
+      "Display and retain the matching current phrase/PIN pair and create a new full backup. Existing archives retain their old credentials."
+    ],
+    "proof": "Each chosen action needs its own real successful acknowledgement; phone delivery alone remains pending.",
+    "optional": true
+  },
+  {
+    "id": 28,
+    "chapter": "Optional recovery and storage",
+    "title": "Test a replacement phone",
+    "description": "Only with a secured second phone.",
+    "instructions": [
+      "Keep the active profile and backup intact. Open Security → Phone → Paired phone (gear).",
+      "Recover the same factor on the replacement using the current phrase and matching original PIN, entered only on that phone.",
+      "Complete the selected connection/first-trust flow and Verify unlock with the replacement.",
+      "This does not revoke or erase the old phone. Verify access before deliberately erasing any old device."
+    ],
+    "proof": "Authenticated same-factor replacement and successful key verification; optional.",
+    "optional": true
+  },
+  {
+    "id": 29,
+    "chapter": "Address book practice",
+    "title": "Create an Address book recipient",
+    "description": "Save and verify a public recipient without sending funds.",
+    "instructions": [
+      "Open Address book → Add recipient.",
+      "Enter a test name, the exact network and asset, and a public address you control.",
+      "Check the complete address and select Save recipient.",
+      "Verify the saved name, network and address in its details."
+    ],
+    "proof": "The recipient was successfully saved as a new entry.",
+    "optional": true
+  },
+  {
+    "id": 30,
+    "chapter": "Address book practice",
+    "title": "Pay a saved recipient with real crypto",
+    "description": "Make a small real mainnet payment using a recipient selected from Address book.",
+    "instructions": [
+      "Use your own test recipient from the previous step and fund a compatible wallet with real crypto plus enough native currency for fees.",
+      "Open the saved recipient details and select Send Crypto; choose the funding wallet if asked.",
+      "Enter a small amount, verify the complete destination and network, then Review transaction.",
+      "Approve on the offline phone and authorize with the PC password; submit only once.",
+      "Open Transactions, refresh after confirmation, and check the matching transaction ID. Pending, drafts and simulations do not complete this step."
+    ],
+    "proof": "A positive Confirmed mainnet outgoing transaction matches a submission whose recipient was selected from Address book.",
+    "optional": true
+  },
+  {
+    "id": 31,
+    "chapter": "Address book practice",
+    "title": "Edit an Address book recipient",
+    "description": "Change a saved test recipient and verify the saved result.",
+    "instructions": [
+      "Open Address book and the details of a test recipient you created.",
+      "Select Edit recipient, change its name, and recheck its network and complete address.",
+      "Select Save recipient and verify the changed name in the list."
+    ],
+    "proof": "The edit of an existing recipient was successfully saved.",
+    "optional": true
+  },
+  {
+    "id": 32,
+    "chapter": "Address book practice",
+    "title": "Delete an Address book test recipient",
+    "description": "Remove only an expendable saved recipient.",
+    "instructions": [
+      "Open Address book and select a test entry you no longer need.",
+      "Check its name and address, select Delete recipient, and confirm.",
+      "Verify that the entry disappeared. Deleting a recipient does not delete wallet keys or move funds."
+    ],
+    "proof": "Recipient deletion was confirmed and successfully saved.",
+    "optional": true
+  },
+  {
+    "id": 33,
+    "chapter": "Recovery and offline files",
+    "title": "Verify a full archive on SFTP",
+    "description": "Upload a portable .wvbackup and verify the saved bytes.",
+    "instructions": [
+      "Create a backup and choose SFTP server or Both.",
+      "Verify the host fingerprint and provide an existing account/password or SSH key.",
+      "Wait for upload and full read-back verification. Keep a separate copy against server/account loss."
+    ],
+    "proof": "The application confirms the complete full-archive upload and read-back checksum; not a restore or server-independence proof.",
+    "optional": true
+  },
+  {
+    "id": 34,
+    "chapter": "Recovery and offline files",
+    "title": "Inspect an offline payment file",
+    "description": "Optional public payment-file inspection. Everyday Send Crypto uses your regular PC and offline phone; a second Windows signing PC is optional.",
+    "instructions": [
+      "Before starting a two-PC workflow, securely restore the matching wallet address and asset on both PCs, each with its own PC password and working phone protection. The online preparer/broadcaster may use Local or SFTP; the disconnected signer must use Local.",
+      "Public .wvunsigned → .wvsigned files support the reviewed Bitcoin/EVM forms, TRON and SOL/classic SPL. TRON expires 10 minutes after preparation. SOL needs an existing initialized durable nonce account with this wallet as authority; enter it before preparation and do not advance/reuse it while the payment is pending. Monero uses test 36 instead.",
+      "Online PC: open the matching key in Send Crypto, enter recipient/amount and choose Sign offline / export payment file before review. For SOL, enter the existing durable nonce account.",
+      "Online PC: review the prepared details and choose Export unsigned payment for another PC to save .wvunsigned. Exporting does not sign or send a payment.",
+      "Offline Local PC: transfer the file, open Settings → Offline payment files, select the matching wallet, choose the file and select Inspect payment. Independently compare the full network, sender, recipient, amount and fee; the core derives these details.",
+      "Inspection does not authorize, sign or broadcast. Files are limited to 1 MiB. Do not fund or send crypto merely to complete this optional inspection."
+    ],
+    "proof": "The core validates an imported package against the selected local record and derives its summary.",
+    "optional": true
+  },
+  {
+    "id": 35,
+    "chapter": "Recovery and offline files",
+    "title": "Export a signed payment offline",
+    "description": "Save a signed public transaction without sending it. Use the matching protected wallets and network prerequisites from test 34.",
+    "instructions": [
+      "Online PC: prepare/review and export .wvunsigned as in test 34. Transfer it to the Local signing PC; the online PC may use Local or SFTP.",
+      "Offline Local PC: physically disconnect its network adapters, inspect the file, then choose Continue to disconnected signing → Sign while disconnected.",
+      "Offline phone: independently compare the exact payment and approve it. Enter the phone PIN only on the phone and the PC password only on Windows.",
+      "Offline Local PC: at Signed — not sent, choose Save signed transaction to create .wvsigned. Saving a signature does not publish it.",
+      "Online PC: transfer the signed file back and inspect it in Settings → Offline payment files. Stop here for this export-only practice. Only for an intentional payment choose Validate and broadcast original transaction; the core checks the signature/current chain before submitting the original bytes.",
+      "Online PC: after an intentional broadcast, follow Transactions for confirmation. TRON must be submitted before its original 10-minute expiry. Stale inputs, nonce, fee or expiry require fresh preparation and approval; the app never automatically re-signs.",
+      "One-PC alternative: prepare online, disconnect the same Local PC to sign, then reconnect to broadcast. Keep the signed-result page open until the signed file is saved or publication completes. Signed, Submitted and Confirmed are different states; check an uncertain submission by transaction ID before retrying. This optional test needs no broadcast or real-money payment."
+    ],
+    "proof": "An approved signed public transaction file is flushed to a new local file. No broadcast or real payment is inferred.",
+    "optional": true
+  },
+  {
+    "id": 36,
+    "chapter": "Recovery and offline files",
+    "title": "Practice an encrypted Monero exchange",
+    "description": "Optional encrypted exchange with a second, disconnected Windows signing PC. Everyday Send Crypto plus your offline phone does not require this exchange.",
+    "instructions": [
+      "Before starting: both PCs need the matching XMR record, their own PC password and independent phone protection with Phone 0.3.19 or newer. The offline signer uses Local; the online preparer/broadcaster may use Local or SFTP. Complete the online Monero scan.",
+      "Offline Local PC: physically disconnect it. In Settings → Monero offline exchange choose the offline role and matching key, then select Prepare this PC. If the protected view needs initialization, authorize it with the phone and PC password. Preparation uses this PC’s own view without a network request.",
+      "Online PC: choose Start session…, retain its separate strong exchange passphrase privately and choose Save public setup file. Transfer the public .wvxmr-session setup file; it contains no passphrase. One session is for one payment and lasts 24 hours.",
+      "Offline Local PC: choose Join from a session file…, select that setup file and enter the exact separate passphrase. It is not the PC password or phone PIN; never put it in a transfer file.",
+      "Online PC: choose Load eligible outputs, select up to 64 and Export selected encrypted outputs. Save the encrypted .wvxmr output-information file and move it offline; large witnesses may require fewer outputs.",
+      "Offline Local PC: choose Check outputs and approve disclosure. Compare the full session ID, encrypted-request digest and output count on PC and phone. This privacy approval discloses one-time key images that can reveal whether those outputs were spent; it does not approve a payment. Save the encrypted spend-status proof and return it online.",
+      "Online PC: choose Import encrypted key-image proof. After verification, enter the full recipient/amount and choose Prepare encrypted payment. Save the .wvxmr payment and move it offline. It expires 15 minutes after preparation; the 24-hour session does not extend that deadline.",
+      "Offline Local PC: choose Inspect encrypted payment while disconnected and compare the core-derived full recipient, amount, fee and expiry. Choose Authorize and sign this payment, independently compare the exact phone payment, then approve and enter the PC password on Windows. Save the encrypted .wvxmr signature and return it online.",
+      "Online PC: stop after saving for this optional practice. Only for an intentional real payment choose Import and validate encrypted signature, review and explicitly confirm broadcast of the original bytes. Import, inspection and recovery do not send it; follow Transactions for confirmation.",
+      "Select Unlock saved sessions… and enter the PC password. Select Resume to continue from a saved stage. Recover last encrypted file returns the saved ciphertext without signing again. Each .wvxmr file is encrypted and limited to 1,800,000 bytes; .wvxmr-session is public setup only. Keep the separate passphrase out of all files. Expired/stale/spent inputs require fresh preparation and authorization, never automatic re-signing. Do not broadcast or fund a wallet merely to complete this practice."
+    ],
+    "proof": "A verified disclosure, core-reviewed encrypted payment and successful signed encrypted-file export occurred in this profile; no network publication or physical isolation is inferred.",
+    "optional": true
+  }
+]

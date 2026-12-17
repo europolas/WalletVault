@@ -1,0 +1,10 @@
+<Application x:Class="WalletVault.App" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+ <Application.Resources><ResourceDictionary><ResourceDictionary.MergedDictionaries>
+  <ResourceDictionary Source="pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.xaml"/>
+  <ResourceDictionary Source="FluentStyles.xaml"/>
+ </ResourceDictionary.MergedDictionaries>
+ <SolidColorBrush x:Key="DisabledTextBrush" Color="{x:Static SystemColors.GrayTextColor}"/>
+ <sys:Double x:Key="TableFontSize">14</sys:Double><FontFamily x:Key="TableFontFamily">Segoe UI</FontFamily><sys:Double x:Key="BodyFontSize">14</sys:Double><sys:Double x:Key="CaptionFontSize">12</sys:Double><sys:Double x:Key="SubtitleFontSize">18</sys:Double><sys:Double x:Key="TitleFontSize">24</sys:Double>
+ <SolidColorBrush x:Key="CanvasBrush" Color="#F3F3F3"/><SolidColorBrush x:Key="NavigationBrush" Color="#F3F3F3"/><SolidColorBrush x:Key="CardBrush" Color="#FFFFFF"/><SolidColorBrush x:Key="StrokeBrush" Color="#E5E5E5"/><SolidColorBrush x:Key="TextBrush" Color="#1A1A1A"/><SolidColorBrush x:Key="SecondaryTextBrush" Color="#616161"/><SolidColorBrush x:Key="AccentBrush" Color="#0067C0"/>
+ </ResourceDictionary></Application.Resources>
+</Application>
