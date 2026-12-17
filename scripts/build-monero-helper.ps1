@@ -26,13 +26,14 @@ $ErrorActionPreference='Continue'
 if($LASTEXITCODE -ne 0){throw 'Monero dependency download or verification failed'}
 $deps=(Resolve-Path 'local/monero-deps/ucrt64').Path.Replace('\','/')
 $roots="'-DBOOST_ROOT=$deps' -DBOOST_IGNORE_SYSTEM_PATHS=ON '-DOPENSSL_ROOT_DIR=$deps' '-DOPENSSL_INCLUDE_DIR=$deps/include' '-DOPENSSL_SSL_LIBRARY=$deps/lib/libssl.dll.a' '-DOPENSSL_CRYPTO_LIBRARY=$deps/lib/libcrypto.dll.a'"
+$roots+=" '-DUNBOUND_INCLUDE_DIR=$deps/include' '-DUNBOUND_LIBRARIES=$deps/lib/libunbound.a'"
 & $bash -lc "cmake $roots -S '$sourcePath' -B '$buildPath' -G Ninja -DCMAKE_BUILD_TYPE=Release -DARCH=default -DARCH_ID=x86_64 -DMANUAL_SUBMODULES=1 -DBUILD_TESTS=OFF -DBUILD_GUI_DEPS=OFF -DUSE_DEVICE_TREZOR=OFF '-DCMAKE_PROJECT_monero_INCLUDE=$adapterPath/inject.cmake' '-DWV_MONERO_HELPER_SOURCE=$adapterPath' -DCMAKE_POLICY_VERSION_MINIMUM=3.5"
 if($LASTEXITCODE -ne 0){throw 'Official Monero configure failed'}
 $log=Join-Path $buildPath 'compile.log'
 & $bash -lc "cmake --build '$buildPath' --target WalletVault-Monero -j3" 2>&1 | Tee-Object -FilePath $log
 if($LASTEXITCODE -ne 0){
     if($env:GITHUB_ACTIONS){
-        Select-String -Path $log -Pattern 'error:|undefined reference|cannot find|killed signal' |
+        Select-String -Path $log -Pattern '(?:^|\s)(?:fatal )?error:|undefined reference|cannot find|killed signal' |
             Select-Object -First 3 | ForEach-Object { Write-Output "::error::$($_.Line.Replace('%','%25'))" }
     }
     throw 'Official Monero build failed'

@@ -131,7 +131,7 @@ dotnet --version
 .\artifacts\windows-x64\WalletVault.exe
 ```
 
-[The build script](scripts/build-windows.ps1) runs Rust tests, builds the launcher and CLI, stages the hash-checked Monero daemon and publishes the self-contained WPF application. The [TPM helper build](scripts/build-tpm-helper.ps1) fetches and checks the pinned Go toolchain. The [Monero helper build](scripts/build-monero-helper.ps1) clones Monero v0.18.5.4 with submodules and verifies the pinned commit. It [verifies and extracts](scripts/monero-deps.sh) Boost 1.92 and OpenSSL 3.6.5 under `local/monero-deps` without replacing system libraries. Leave time for the native build.
+[The build script](scripts/build-windows.ps1) runs Rust tests, builds the launcher and CLI, stages the hash-checked Monero daemon and publishes the self-contained WPF application. The [TPM helper build](scripts/build-tpm-helper.ps1) fetches and checks the pinned Go toolchain. The [Monero helper build](scripts/build-monero-helper.ps1) clones Monero v0.18.5.4 with submodules and verifies the pinned commit. It [verifies and extracts](scripts/monero-deps.sh) Boost 1.92, OpenSSL 3.6.5 and the matching Unbound 1.26.2 library under `local/monero-deps` without replacing system libraries. Leave time for the native build.
 
 If the clean-source check fails, inspect `git status --short` and commit your intended changes locally or use another clone. Keep the Git check and dependency verification enabled. A development build does not require the publisher's signing credentials.
 
