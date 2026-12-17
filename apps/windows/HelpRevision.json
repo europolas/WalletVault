@@ -1,6 +1,6 @@
 {
-  "updated_at_utc": "2026-12-17T19:36:48Z",
-  "reviewed_version": "0.4.33-dev",
-  "topics_sha256": "b8f0090ac6e2e96821e6ceed1c2d4c8eba98aa68d689c725de5ad624602bd4cf",
-  "review_scope": "Review detail panels with enlarged text and recipient actions for Windows 0.4.33-dev."
+  "updated_at_utc": "2026-12-17T20:05:02Z",
+  "reviewed_version": "0.4.34-dev",
+  "topics_sha256": "e1f9e18057197645713f5b5f7e5d1fdbb977987d1a961fe6d0b760fbd56d5b82",
+  "review_scope": "Confirm Windows 0.4.34-dev guidance for the unchanged companion and desktop controls."
 }
