@@ -1,0 +1,18 @@
+{
+  "file": "WalletVault-Windows-x64-0.4.32-dev.zip",
+  "sha256": "b451d2330b8e2ee36dad2c3bf089ed4ca6f75e05c638e4b3305df8038de1273a",
+  "bytes": 97234277,
+  "source_commit": "821e68bc5abad64984c9f302fa580c6e4aa02f3e",
+  "version": "0.4.32-dev",
+  "compatible_phone": "0.3.49-dev",
+  "file_hashes_verified": 948,
+  "monerod_sha256": "08a63d368e6443ac4359434d3d816f2b9663fa457c7e2bc158684e4d34e8f2a5",
+  "signing_mode": "development",
+  "gui_sha256": "2b31f537aa79f5217f45106c29fe04b5ef1444985a0b3904887a17d61fb65745",
+  "native_cli_sha256": "788d1b7b7e86e52b73fe90389c91eb91d875a20af3548b80d8ac53ce9c7f1284",
+  "tpm_helper_sha256": "17f7dc612e675ea96b8a189af7bbc0659420b0f6264f9f373b384b42d3644073",
+  "native_source_commit": "821e68bc5abad64984c9f302fa580c6e4aa02f3e",
+  "tpm_helper_source_commit": "821e68bc5abad64984c9f302fa580c6e4aa02f3e",
+  "tpm_helper_vcs_modified": false,
+  "physical_device_tested": false
+}

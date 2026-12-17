@@ -603,6 +603,15 @@
     ]
   },
   {
+    "name": "curve25519-dalek",
+    "version": "5.1.0",
+    "license": "BSD-3-Clause",
+    "repository": "https://github.com/dalek-cryptography/curve25519-dalek/tree/main/curve25519-dalek",
+    "license_files": [
+      "rust/curve25519-dalek-5.1.0/LICENSE"
+    ]
+  },
+  {
     "name": "curve25519-dalek-derive",
     "version": "0.1.1",
     "license": "MIT/Apache-2.0",
@@ -819,6 +828,16 @@
     ]
   },
   {
+    "name": "form_urlencoded",
+    "version": "1.2.3",
+    "license": "MIT OR Apache-2.0",
+    "repository": "https://github.com/servo/rust-url",
+    "license_files": [
+      "rust/form_urlencoded-1.2.3/LICENSE-APACHE",
+      "rust/form_urlencoded-1.2.3/LICENSE-MIT"
+    ]
+  },
+  {
     "name": "fs-err",
     "version": "3.3.2",
     "license": "MIT OR Apache-2.0",
@@ -994,6 +1013,17 @@
     "license_files": [
       "rust/group-0.13.0/LICENSE-APACHE",
       "rust/group-0.13.0/LICENSE-MIT"
+    ]
+  },
+  {
+    "name": "half",
+    "version": "1.8.3",
+    "license": "MIT OR Apache-2.0",
+    "repository": "https://github.com/starkat99/half-rs",
+    "license_files": [
+      "rust/half-1.8.3/LICENSE",
+      "rust/half-1.8.3/LICENSES/Apache-2.0.txt",
+      "rust/half-1.8.3/LICENSES/MIT.txt"
     ]
   },
   {
@@ -1690,6 +1720,16 @@
     ]
   },
   {
+    "name": "pin-project-lite",
+    "version": "0.2.19",
+    "license": "Apache-2.0 OR MIT",
+    "repository": "https://github.com/taiki-e/pin-project-lite",
+    "license_files": [
+      "rust/pin-project-lite-0.2.19/LICENSE-APACHE",
+      "rust/pin-project-lite-0.2.19/LICENSE-MIT"
+    ]
+  },
+  {
     "name": "pkcs8",
     "version": "0.10.2",
     "license": "Apache-2.0 OR MIT",
@@ -2109,6 +2149,26 @@
     ]
   },
   {
+    "name": "serde",
+    "version": "1.0.230",
+    "license": "MIT OR Apache-2.0",
+    "repository": "https://github.com/serde-rs/serde",
+    "license_files": [
+      "rust/serde-1.0.230/LICENSE-APACHE",
+      "rust/serde-1.0.230/LICENSE-MIT"
+    ]
+  },
+  {
+    "name": "serde_cbor",
+    "version": "0.11.2",
+    "license": "MIT/Apache-2.0",
+    "repository": "https://github.com/pyfisch/cbor",
+    "license_files": [
+      "rust/serde_cbor-0.11.2/LICENSE-APACHE",
+      "rust/serde_cbor-0.11.2/LICENSE-MIT"
+    ]
+  },
+  {
     "name": "serde_core",
     "version": "1.0.229",
     "license": "MIT OR Apache-2.0",
@@ -2116,6 +2176,16 @@
     "license_files": [
       "rust/serde_core-1.0.229/LICENSE-APACHE",
       "rust/serde_core-1.0.229/LICENSE-MIT"
+    ]
+  },
+  {
+    "name": "serde_core",
+    "version": "1.0.230",
+    "license": "MIT OR Apache-2.0",
+    "repository": "https://github.com/serde-rs/serde",
+    "license_files": [
+      "rust/serde_core-1.0.230/LICENSE-APACHE",
+      "rust/serde_core-1.0.230/LICENSE-MIT"
     ]
   },
   {
@@ -2129,6 +2199,16 @@
     ]
   },
   {
+    "name": "serde_derive",
+    "version": "1.0.230",
+    "license": "MIT OR Apache-2.0",
+    "repository": "https://github.com/serde-rs/serde",
+    "license_files": [
+      "rust/serde_derive-1.0.230/LICENSE-APACHE",
+      "rust/serde_derive-1.0.230/LICENSE-MIT"
+    ]
+  },
+  {
     "name": "serde_json",
     "version": "1.0.154",
     "license": "MIT OR Apache-2.0",
@@ -2136,6 +2216,16 @@
     "license_files": [
       "rust/serde_json-1.0.154/LICENSE-APACHE",
       "rust/serde_json-1.0.154/LICENSE-MIT"
+    ]
+  },
+  {
+    "name": "serde_json",
+    "version": "1.0.157",
+    "license": "MIT OR Apache-2.0",
+    "repository": "https://github.com/serde-rs/json",
+    "license_files": [
+      "rust/serde_json-1.0.157/LICENSE-APACHE",
+      "rust/serde_json-1.0.157/LICENSE-MIT"
     ]
   },
   {
@@ -2265,6 +2355,16 @@
     "license_files": [
       "rust/snow-0.9.6/LICENSE-APACHE",
       "rust/snow-0.9.6/LICENSE-MIT"
+    ]
+  },
+  {
+    "name": "snow",
+    "version": "0.9.7",
+    "license": "Apache-2.0 OR MIT",
+    "repository": "https://github.com/mcginty/snow",
+    "license_files": [
+      "rust/snow-0.9.7/LICENSE-APACHE",
+      "rust/snow-0.9.7/LICENSE-MIT"
     ]
   },
   {
@@ -2814,6 +2914,16 @@
     "license_files": [
       "rust/url-2.5.8/LICENSE-APACHE",
       "rust/url-2.5.8/LICENSE-MIT"
+    ]
+  },
+  {
+    "name": "url",
+    "version": "2.5.9",
+    "license": "MIT OR Apache-2.0",
+    "repository": "https://github.com/servo/rust-url",
+    "license_files": [
+      "rust/url-2.5.9/LICENSE-APACHE",
+      "rust/url-2.5.9/LICENSE-MIT"
     ]
   },
   {
