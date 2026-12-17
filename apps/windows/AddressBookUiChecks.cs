@@ -236,7 +236,13 @@ public partial class MainWindow
         var olivia = recipients.Entries.Single(e => e.Name == "Olivia Martin");
         ShowRecipientEditor(olivia); UpdateLayout(); save("ui-wpf-address-book-edit.png");
         var input = Descendants(ContentHost).OfType<TextBox>().Single(t => AutomationProperties.GetName(t) == "Name"); input.Text = "Olivia edited";
-        var saveButton = Descendants(ContentHost).OfType<Button>().Single(b => AutomationProperties.GetName(b) == "Save recipient"); saveButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var editorCard = Descendants(ContentHost).OfType<Border>().Single(b => b.Style == FindResource("Card"));
+        var editorButtons = Descendants(editorCard).OfType<Button>();
+        var saveButton = editorButtons.Single(b => AutomationProperties.GetName(b) == "Save recipient");
+        var cancelButton = editorButtons.Single(b => AutomationProperties.GetName(b) == "Cancel");
+        if (saveButton.Parent is not WrapPanel actions || cancelButton.Parent != actions || actions.Margin != VerticalBlockPanel.Before)
+            throw new InvalidOperationException("Keep the editor actions together inside the recipient card.");
+        saveButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         var until = System.Diagnostics.Stopwatch.StartNew();
         while ((busy || ContentHost.Content is not AddressBookView) && until.Elapsed < TimeSpan.FromSeconds(10)) await Task.Delay(20);
         await navigationTask;
@@ -286,6 +292,11 @@ public partial class MainWindow
             send.PageScroll.ScrollToTop(); send.ArrangeForViewport(); UpdateLayout();
             if (send.Stacked || Grid.GetRow(send.Picker) != 0 || send.PageScroll.ScrollableHeight > 1)
                 throw new InvalidOperationException($"Reference payment must show both complete cards: stacked={send.Stacked}, scroll={send.PageScroll.ScrollableHeight}.");
+            var selectedItem = (ListBoxItem)send.Contacts.ItemContainerGenerator.ContainerFromItem(send.Contacts.SelectedItem);
+            var pickerText = Descendants(selectedItem).OfType<TextBlock>().ToArray();
+            if (pickerText.Any(t => t.Text is "✓" or "\uE77B") ||
+                pickerText.Single(t => t.Text == olivia.PickerCaption).Foreground != FindResource("TextBrush"))
+                throw new InvalidOperationException("Use the primary text brush for the selected address and omit recipient glyphs.");
             save("ui-wpf-send-picker-light.png"); CaptureReferenceClient("ui-wpf-send-reference-client.png"); await Task.Delay(200); ScreenCapture.Save(this,Path.Combine(AppContext.BaseDirectory,"ui-wpf-send-picker-actual-light.png"));
             send.UseAddress.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if(send.RecipientAddress.Text!=olivia.Address || send.Picker.Visibility!=Visibility.Collapsed || send.Continue.IsEnabled) throw new InvalidOperationException("Full destination copy/amount gate failed.");

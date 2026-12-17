@@ -32,7 +32,25 @@
   <Border x:Name="Picker" Grid.Column="2" Style="{StaticResource Card}" Padding="16" VerticalAlignment="Top" Visibility="Collapsed"><Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
    <StackPanel Margin="{x:Static local:VerticalBlockPanel.After}"><TextBlock Text="Choose recipient" Style="{StaticResource Subtitle}"/><TextBlock x:Name="CompatibleHint" TextTrimming="CharacterEllipsis" Style="{StaticResource Caption}"/></StackPanel>
    <Grid Grid.Row="1" Margin="{x:Static local:VerticalBlockPanel.After}"><TextBox x:Name="Search" MinHeight="36" Padding="34,4,10,4" AutomationProperties.Name="Search saved recipients"/><TextBlock Text="&#xE721;" FontSize="16" FontFamily="{DynamicResource SymbolThemeFontFamily}" HorizontalAlignment="Left" Margin="10,0" IsHitTestVisible="False"/><TextBlock x:Name="SearchHint" TextTrimming="CharacterEllipsis" Text="Search name or address…" Margin="36,0,8,0" Style="{StaticResource Caption}" IsHitTestVisible="False"/></Grid>
-   <Grid Grid.Row="2"><ListBox x:Name="Contacts" BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Compatible saved recipients"><ListBox.ItemTemplate><DataTemplate><Grid Margin="6,4"><Grid.ColumnDefinitions><ColumnDefinition Width="40"/><ColumnDefinition Width="*"/><ColumnDefinition Width="18"/></Grid.ColumnDefinitions><Border Width="32" Height="32" CornerRadius="16" Background="{DynamicResource CanvasBrush}"><ContentControl Content="{local:SymbolIcon &#xE77B;, Size=20}" Foreground="{DynamicResource AccentBrush}"/></Border><StackPanel Grid.Column="1" Margin="6,0"><TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap"/><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Image Source="{Binding Icon}" Width="14" Height="14" Margin="0,0,6,0"/><TextBlock Grid.Column="1" Text="{Binding PickerCaption}" Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Address}"/></Grid></StackPanel><TextBlock Grid.Column="2" Text="✓" Foreground="{DynamicResource AccentBrush}"><TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding IsSelected,RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock></Grid></DataTemplate></ListBox.ItemTemplate></ListBox><TextBlock x:Name="Empty" Text="No matching recipients" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" Style="{StaticResource Caption}"/></Grid>
+   <Grid Grid.Row="2"><ListBox x:Name="Contacts" BorderThickness="0" Padding="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Compatible saved recipients">
+    <ListBox.ItemTemplate>
+     <DataTemplate>
+      <Grid Margin="6,4">
+       <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+       <TextBlock Grid.ColumnSpan="2" Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+       <Image Grid.Row="1" Source="{Binding Icon}" Width="14" Height="14" Margin="0,0,6,0"/>
+       <TextBlock x:Name="RecipientCaption" Grid.Row="1" Grid.Column="1" Text="{Binding PickerCaption}"
+                  Style="{StaticResource Caption}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Address}"/>
+      </Grid>
+      <DataTemplate.Triggers>
+       <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+        <Setter TargetName="RecipientCaption" Property="Foreground" Value="{DynamicResource TextBrush}"/>
+       </DataTrigger>
+      </DataTemplate.Triggers>
+     </DataTemplate>
+    </ListBox.ItemTemplate>
+   </ListBox><TextBlock x:Name="Empty" Text="No matching recipients" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" Style="{StaticResource Caption}"/></Grid>
    <WrapPanel Grid.Row="3" Margin="0,12,0,0"><Button x:Name="UseAddress" MinHeight="36" Style="{StaticResource Primary}" Content="Use this address" Margin="0,0,8,0" IsEnabled="False"/><Button x:Name="CancelPicker" MinHeight="36" Content="Cancel"/></WrapPanel>
   </Grid></Border>
  </Grid></ScrollViewer>

@@ -624,7 +624,6 @@
     <!-- Include the frame in the 12 DIP inset. -->
     <Setter Property="Padding" Value="11"/>
     <Setter Property="VerticalAlignment" Value="Stretch"/>
-    <Setter Property="CornerRadius" Value="12"/>
   </Style>
   <Style x:Key="DetailsIconButton" TargetType="Button" BasedOn="{StaticResource RecordActionButton}">
     <Setter Property="BorderBrush" Value="{DynamicResource DetailsCopyStrokeBrush}"/>
@@ -733,7 +732,6 @@
   </Style>
   <Style x:Key="UnlockCard" TargetType="Border" BasedOn="{StaticResource Card}">
     <Setter Property="Padding" Value="0"/>
-    <Setter Property="CornerRadius" Value="10"/>
     <Setter Property="Background" Value="{DynamicResource UnlockCardBrush}"/>
     <Setter Property="BorderThickness" Value="0"/>
   </Style>

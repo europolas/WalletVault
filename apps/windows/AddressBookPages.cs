@@ -105,7 +105,7 @@ public partial class MainWindow
     private void ShowRecipientEditor(SavedRecipient? entry)
     {
         var body = FormBody(entry == null ? "Add recipient" : "Edit recipient", "Save a public address. Standard payment approval applies."); returnPage = "address_book";
-        var panel = new StackPanel();
+        var panel = new StackPanel { Tag = "form_body" };
         var name = TextField(panel, "Name", entry?.Name ?? ""); name.MaxLength = 80;
         TextBlock Validation(Control field)
         {
@@ -181,9 +181,17 @@ public partial class MainWindow
             }
             finally{saving=false;}
         }, true);
-        if(entry==null)ActionRow(panel,save);
+        var actions = new WrapPanel { Margin = VerticalBlockPanel.Before };
+        save.Margin = new Thickness(0);
+        actions.Children.Add(Compact(save));
+        if (entry != null)
+        {
+            var cancel = Compact(ActionButton("Cancel", () => Navigate("address_book")));
+            cancel.Margin = new Thickness(8, 0, 0, 0);
+            actions.Children.Add(cancel);
+        }
+        panel.Children.Add(actions);
         body.Children.Add(Card(panel));
-        if(entry!=null)ActionRow(body,save,ActionButton("Cancel",()=>Navigate("address_book")));
     }
     private async Task SendToContact(SavedRecipient entry)
     {
