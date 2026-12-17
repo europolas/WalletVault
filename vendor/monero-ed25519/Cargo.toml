@@ -184,3 +184,10 @@ unused_extern_crates = "warn"
 unused_import_braces = "warn"
 unused_lifetimes = "warn"
 unused_macro_rules = "warn"
+
+[workspace]
+
+[patch.crates-io]
+# RUSTSEC-2026-0620. The v4 API is required by Monero and Solana.
+# Upstream PR #695 requires an explicit nightly-only opt-in for AVX-512.
+curve25519-dalek = { git = "https://github.com/dalek-cryptography/curve25519-dalek.git", rev = "b636fb8ee4460360bcf3e4b1029b4b632a52e958" }

@@ -83,7 +83,23 @@ dependencies {
     implementation("net.java.dev.jna:jna:5.19.1@aar")
 }
 
-tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach { maxHeapSize = "1024m"; maxParallelForks = 1; jvmArgs("--add-exports=java.base/jdk.internal.ref=ALL-UNNAMED"); systemProperty("walletvault.usbSetupFixture", rootProject.rootDir.resolve("../../local/usb0311-setup-fixture.json").absolutePath); systemProperty("walletvault.moneroExchangeFixture", System.getenv("WV_MONERO_EXCHANGE_TEST_FIXTURE") ?: rootProject.rootDir.resolve("../../local/monero-exchange.test.json").absolutePath); systemProperty("walletvault.pinChangeFixture", System.getenv("WV_PIN_CHANGE_TEST_FIXTURE") ?: rootProject.rootDir.resolve("../../local/phone-pin-change.test.json").absolutePath); systemProperty("walletvault.exportFixture", System.getenv("WV_EXPORT_TEST_FIXTURE") ?: rootProject.rootDir.resolve("../../local/key-export-phone.test.json").absolutePath); systemProperty("walletvault.tpmFixture", rootProject.rootDir.resolve("../../local/tpm039-optical-fixture.json").absolutePath); systemProperty("walletvault.tpmQrDirectory", rootProject.rootDir.resolve("../../local/ui0311-captures").absolutePath); systemProperty("walletvault.usbRequestFixture", rootProject.rootDir.resolve("../../local/usb038-public-request.json").absolutePath); systemProperty("walletvault.opticalFixture", rootProject.rootDir.resolve("../../local/ui037-optical-fixture.json").absolutePath); systemProperty("walletvault.windowsQrDirectory", rootProject.rootDir.resolve("../../local/ui038-captures").absolutePath); systemProperty("walletvault.uiOutput", System.getenv("WV_ANDROID_UI_OUTPUT") ?: rootProject.rootDir.resolve("../../local/ui0343-android-captures").absolutePath); systemProperty("uniffi.component.wv_phone_bridge.libraryOverride", rootProject.rootDir.resolve("../../target/debug/libwv_phone_bridge.so").absolutePath); systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2") }
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    maxHeapSize = "1024m"
+    maxParallelForks = 1
+    jvmArgs("--add-exports=java.base/jdk.internal.ref=ALL-UNNAMED")
+    systemProperty("walletvault.usbSetupFixture", System.getenv("WV_USB_SETUP_TEST_FIXTURE") ?: rootProject.rootDir.resolve("../../local/usb0311-setup-fixture.json").absolutePath)
+    systemProperty("walletvault.moneroExchangeFixture", System.getenv("WV_MONERO_EXCHANGE_TEST_FIXTURE") ?: rootProject.rootDir.resolve("../../local/monero-exchange.test.json").absolutePath)
+    systemProperty("walletvault.pinChangeFixture", System.getenv("WV_PIN_CHANGE_TEST_FIXTURE") ?: rootProject.rootDir.resolve("../../local/phone-pin-change.test.json").absolutePath)
+    systemProperty("walletvault.exportFixture", System.getenv("WV_EXPORT_TEST_FIXTURE") ?: rootProject.rootDir.resolve("../../local/key-export-phone.test.json").absolutePath)
+    systemProperty("walletvault.tpmFixture", rootProject.rootDir.resolve("../../local/tpm039-optical-fixture.json").absolutePath)
+    systemProperty("walletvault.tpmQrDirectory", rootProject.rootDir.resolve("../../local/ui0311-captures").absolutePath)
+    systemProperty("walletvault.usbRequestFixture", System.getenv("WV_USB_REQUEST_TEST_FIXTURE") ?: rootProject.rootDir.resolve("../../local/usb038-public-request.json").absolutePath)
+    systemProperty("walletvault.opticalFixture", rootProject.rootDir.resolve("../../local/ui037-optical-fixture.json").absolutePath)
+    systemProperty("walletvault.windowsQrDirectory", rootProject.rootDir.resolve("../../local/ui038-captures").absolutePath)
+    systemProperty("walletvault.uiOutput", System.getenv("WV_ANDROID_UI_OUTPUT") ?: rootProject.rootDir.resolve("../../local/ui0343-android-captures").absolutePath)
+    systemProperty("uniffi.component.wv_phone_bridge.libraryOverride", rootProject.rootDir.resolve("../../target/debug/libwv_phone_bridge.so").absolutePath)
+    systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+}
 
 tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
     // Robolectric's native graphics extraction can exceed a small host /tmp

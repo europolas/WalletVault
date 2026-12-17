@@ -4,6 +4,9 @@ exclude = ["vendor/monero-ed25519"]
 resolver = "2"
 
 [patch.crates-io]
+# RUSTSEC-2026-0620. The v4 API is required by Monero and Solana.
+# Upstream PR #695 requires an explicit nightly-only opt-in for AVX-512.
+curve25519-dalek = { git = "https://github.com/dalek-cryptography/curve25519-dalek.git", rev = "b636fb8ee4460360bcf3e4b1029b4b632a52e958" }
 monero-ed25519 = { path = "vendor/monero-ed25519" }
 
 [workspace.package]
@@ -19,3 +22,7 @@ incremental = false
 lto = "thin"
 strip = true
 panic = "abort"
+
+# Run the full password hashing workload at native speed in tests.
+[profile.test.package.argon2]
+opt-level = 3

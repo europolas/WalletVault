@@ -158,7 +158,7 @@ Open WalletVault on the test phone. Do not remove a working installation or eras
 
 ### Run checks
 
-The [CI workflow](.github/workflows/ci.yml) records the platform jobs. At the 0.4.31-dev baseline, the formatting and strict Clippy checks have outstanding findings. Run the tests separately even if a style check fails. For core development, use the [pinned Rust toolchain](rust-toolchain.toml) with rustfmt and Clippy.
+The [CI workflow](.github/workflows/ci.yml) records the platform jobs. For core development, use the [pinned Rust toolchain](rust-toolchain.toml) with rustfmt and Clippy.
 
 ```sh
 python3 scripts/qa/check-tracked-artifacts.py
@@ -166,7 +166,12 @@ cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets --features wv-core/tpm-short-lab -- -D warnings
 cargo test --locked --workspace --all-targets --features wv-core/tpm-short-lab
 cargo test --locked --manifest-path vendor/monero-ed25519/Cargo.toml
+cargo install cargo-audit --version 0.22.2 --locked
+cargo audit
+cargo audit --file vendor/monero-ed25519/Cargo.lock --no-fetch
 ```
+
+Monero and Solana still need the v4 API of `curve25519-dalek`. Both lockfiles pin [the upstream change that makes AVX-512 opt-in](https://github.com/dalek-cryptography/curve25519-dalek/pull/695). Keep the stable Rust toolchain and leave the nightly AVX-512 backend disabled. See [RUSTSEC-2026-0620](https://rustsec.org/advisories/RUSTSEC-2026-0620.html).
 
 Run the standalone Activity integration tests with `dotnet run --project tests/Activity.Integration`. The separate Windows-only `ActivityReference.Integration` harness still needs updates to its test host before it will compile.
 

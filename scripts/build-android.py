@@ -43,7 +43,18 @@ with tempfile.TemporaryDirectory(prefix='walletvault-export-test-') as temporary
     exchange_fixture=Path(temporary)/'phone-monero-exchange.test.json'
     subprocess.run(['cargo','test','--locked','-p','wv-core','--features','monero-pc,tpm-short','--lib','cross_pc_images_use_real_phone_release_and_emit_private_native_fixture'],env=dict(env,WALLETVAULT_SYNTHETIC_XMR_EXCHANGE_FIXTURE=str(exchange_fixture)),check=True)
     if not exchange_fixture.is_file():raise SystemExit('Synthetic Monero exchange test fixture was not generated.')
-    test_env=dict(env,WV_EXPORT_TEST_FIXTURE=str(fixture),WV_PIN_CHANGE_TEST_FIXTURE=str(pin_fixture),WV_MONERO_EXCHANGE_TEST_FIXTURE=str(exchange_fixture))
+    usb_setup = Path(temporary) / 'usb-setup.test.json'
+    subprocess.run(['cargo', 'test', '--locked', '-p', 'wv-phone-bridge', '--lib',
+                    'setup_tests::unified_usb_setup_and_existing_pair_provision_use_the_real_bridge',
+                    '--', '--exact'], env=dict(env, WALLETVAULT_USB_SETUP_FIXTURE=str(usb_setup)), check=True)
+    usb_request = Path(temporary) / 'usb-request.test.json'
+    subprocess.run(['cargo', 'run', '--locked', '-p', 'wv-core', '--example', 'usb_request_fixture',
+                    '--', str(usb_request)], env=env, check=True)
+    if not usb_setup.is_file() or not usb_request.is_file():
+        raise SystemExit('Synthetic USB test fixtures were not generated.')
+    test_env = dict(env, WV_EXPORT_TEST_FIXTURE=str(fixture), WV_PIN_CHANGE_TEST_FIXTURE=str(pin_fixture),
+                    WV_MONERO_EXCHANGE_TEST_FIXTURE=str(exchange_fixture),
+                    WV_USB_SETUP_TEST_FIXTURE=str(usb_setup), WV_USB_REQUEST_TEST_FIXTURE=str(usb_request))
     variant=args.variant.capitalize()
     subprocess.run([*gradle,'test'+variant+'UnitTest','assemble'+variant,'lint'+variant],env=test_env,check=True)
 apk = Path('apps/android/app/build/outputs/apk') / args.variant / f'app-{args.variant}.apk'
