@@ -39,7 +39,7 @@ jobs:
       - name: Install native Monero build dependencies
         shell: pwsh
         run: |
-          & C:\msys64\usr\bin\bash.exe -lc 'pacman -S --needed --noconfirm git make mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,boost,openssl,zeromq,libsodium,hidapi,unbound}'
+          & C:\msys64\usr\bin\bash.exe -lc 'pacman -S --needed --noconfirm git make curl tar zstd mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,boost,openssl,zeromq,libsodium,hidapi,unbound}'
       - name: Test and package Windows
         shell: pwsh
         run: |

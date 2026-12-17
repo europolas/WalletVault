@@ -9,3 +9,4 @@ apps/android/app/src/main/java/uniffi/** linguist-generated=true -whitespace
 # Preserve native QA report bytes covered by retained SHA-256 evidence ledgers.
 research/ui-0.3.43-activity/*.json -text -whitespace
 releases/0.3.43-dev/evidence/windows/*.json -text -whitespace
+*.sh text eol=lf
