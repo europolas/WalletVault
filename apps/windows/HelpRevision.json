@@ -1,6 +1,6 @@
 {
-  "updated_at_utc": "2026-12-17T19:24:56Z",
-  "reviewed_version": "0.4.32-dev",
-  "topics_sha256": "577986e6d58fcd88ce3b3b0ee9b97e038058e91935c2267ed940078ee36a91d3",
-  "review_scope": "Review recipient selection and address book editing for Windows 0.4.32-dev."
+  "updated_at_utc": "2026-12-17T19:36:48Z",
+  "reviewed_version": "0.4.33-dev",
+  "topics_sha256": "b8f0090ac6e2e96821e6ceed1c2d4c8eba98aa68d689c725de5ad624602bd4cf",
+  "review_scope": "Review detail panels with enlarged text and recipient actions for Windows 0.4.33-dev."
 }

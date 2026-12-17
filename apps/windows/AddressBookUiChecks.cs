@@ -220,6 +220,7 @@ public partial class MainWindow
         book.Search.Text = "not-a-recipient"; UpdateLayout();
         if (book.Empty.Visibility != Visibility.Visible || book.Send.IsEnabled) throw new InvalidOperationException("Empty results retained an active contact action.");
         book.Search.Text = ""; book.Networks.SelectedValue = "all"; contactSearch = ""; contactNetwork = "all";
+        book.Contacts.SelectedIndex = 0; UpdateLayout();
         book.Delete.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await Task.Delay(30); UpdateLayout();
         if (PageTitle.Text != "Delete recipient?") throw new InvalidOperationException("Delete did not ask for confirmation.");
@@ -227,6 +228,7 @@ public partial class MainWindow
         await Task.Delay(30); UpdateLayout();
         if (ContentHost.Content != book || !book.AddRecipient.IsVisible || recipients.Entries.Length != 5)
             throw new InvalidOperationException("Cancel delete lost the address book or its Add action.");
+        book.Contacts.SelectedIndex = 0; UpdateLayout();
         book.Delete.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         await Task.Delay(30);
         Navigate("address_book"); await navigationTask; await Task.Delay(30);
@@ -531,7 +533,10 @@ public partial class MainWindow
         {
             TextScale.Apply(this, factor); Width = 900; Height = 640;
             Navigate("address_book"); await navigationTask; UpdateLayout();
-            var detail = addressBookView!;detail.SetInspector(true);UpdateLayout();
+            var detail = addressBookView!;
+            detail.Contacts.SelectedIndex = 0;
+            detail.SetInspector(true);
+            UpdateLayout();
             if (detail.PageScroll.ScrollableHeight > 1 || detail.PageScroll.ScrollableWidth > 1 || detail.PageScroll.VerticalScrollBarVisibility != ScrollBarVisibility.Disabled || !Descendants(detail.Details).OfType<ScrollViewer>().Any())
                 throw new InvalidOperationException("Only the recipient details viewport may scroll.");
             var infoBottom = detail.Information.TransformToAncestor(detail.DetailLayout).Transform(new Point(0, detail.Information.ActualHeight)).Y;
@@ -542,7 +547,9 @@ public partial class MainWindow
             var inspectorBounds = detail.Details.TransformToAncestor(detail.PageScroll).TransformBounds(new Rect(detail.Details.RenderSize));
             if (inspectorBounds.Left < 0 || inspectorBounds.Right > detail.PageScroll.ViewportWidth + 1 || detail.PageScroll.ScrollableWidth > 1)
                 throw new InvalidOperationException("Right inspector moved outside the horizontal viewport.");
-            foreach (var element in new FrameworkElement[] { detail.RecipientName, detail.Network, detail.Address, detail.Send, detail.Edit, detail.Delete })
+            // The name stays in the fixed header above the details scroller.
+            await CheckReachable(detail.PageScroll, detail.RecipientName);
+            foreach (var element in new FrameworkElement[] { detail.Network, detail.Address, detail.Send, detail.Edit, detail.Delete })
                 await CheckReachable(Descendants(detail.Details).OfType<ScrollViewer>().Single(), element);
             detail.PageScroll.ScrollToTop(); UpdateLayout();
             save("ui-wpf-address-book-minimum-" + factor + ".png");
@@ -551,6 +558,7 @@ public partial class MainWindow
 
         foreach(var entry in recipients.Entries.ToArray()) { var removed=await Run(new(){["action"]="delete_recipient",["id"]=entry.Id,["expected_revision"]=recipients.Revision});if(removed==null||!await LoadRecipients())throw new InvalidOperationException("Synthetic cleanup failed."); }
         Width = 1120; Height = 720;
+        addressBookView = null;
         Navigate("address_book");await navigationTask;UpdateLayout();save("ui-wpf-address-book-empty.png");
         if (Math.Abs(addressBookView!.EmptyCard.ActualWidth - addressBookView.ActualWidth) > 1 || addressBookView.Empty.IsVisible || addressBookView.Details.IsVisible)
             throw new InvalidOperationException("Empty book must be one full-width card without a separate list strip or inspector.");

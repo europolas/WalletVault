@@ -660,15 +660,13 @@
   </Style>
   <Style x:Key="DetailsLabel" TargetType="TextBlock" BasedOn="{StaticResource TableText}">
     <Setter Property="Foreground" Value="{DynamicResource SecondaryTextBrush}"/>
-    <Setter Property="TextWrapping" Value="NoWrap"/>
+    <Setter Property="TextWrapping" Value="Wrap"/>
   </Style>
   <Style x:Key="DetailsValue" TargetType="TextBlock" BasedOn="{StaticResource TableText}">
     <Setter Property="TextWrapping" Value="Wrap"/>
     <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}"/>
   </Style>
-  <Style x:Key="DetailsIdentifier" TargetType="TextBlock" BasedOn="{StaticResource DetailsValue}">
-    <Setter Property="TextWrapping" Value="NoWrap"/>
-  </Style>
+  <Style x:Key="DetailsIdentifier" TargetType="TextBlock" BasedOn="{StaticResource DetailsValue}"/>
   <Style x:Key="DetailsOverlayScrollbar" TargetType="ScrollBar">
     <Setter Property="Width" Value="6"/>
     <Setter Property="MinWidth" Value="0"/>
@@ -723,6 +721,7 @@
   <Style x:Key="DetailsActionLabel" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
     <Setter Property="FontSize" Value="{DynamicResource BodyFontSize}"/>
     <Setter Property="TextAlignment" Value="Left"/>
+    <Setter Property="TextWrapping" Value="Wrap"/>
   </Style>
   <Style x:Key="DetailsAction" TargetType="Button" BasedOn="{StaticResource RecordActionButton}">
     <Setter Property="MinHeight" Value="30"/>
