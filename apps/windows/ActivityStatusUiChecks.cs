@@ -113,7 +113,8 @@ public partial class MainWindow
             var resolved=activityHub.RecordProviderFailure("tron",null);activityHub.ResolveProviderFailure(resolved);
             var warning=activityHub.Start("operation");activityHub.Finish(warning,ActivityOutcome.Warning);
             _=activityHub.RecordProviderFailure("solana",null);
-            int logCount=activityHub.Logs.Count;
+            // Confirmation can append diagnostics. All prior entries must remain in order.
+            var priorLogs=activityHub.Logs.ToArray();
             await Settle();
             var filter=Descendants(activityPanel).OfType<ComboBox>().Single(b=>AutomationProperties.GetName(b)=="Activity filters");
             bool HasCount(string label)=>filter.Items.Cast<object>().Any(item=>item.ToString()==label);
@@ -126,7 +127,7 @@ public partial class MainWindow
                 throw new InvalidOperationException("Clear all did not wait for confirmation.");
             ErrorPromptOk.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));await Settle();
             if(!activityHub.Items.Where(i=>!i.Cleared).Select(i=>i.Id).SequenceEqual(new[]{running})
-                ||activityHub.FailureCount!=0||activityHub.UnseenFailureCount!=0||activityHub.Logs.Count!=logCount
+                ||activityHub.FailureCount!=0||activityHub.UnseenFailureCount!=0||!activityHub.Logs.Take(priorLogs.Length).SequenceEqual(priorLogs)
                 ||!AutomationProperties.GetName(activityToggle).Contains("0 new failures this session. 0 unresolved in history",StringComparison.Ordinal)
                 ||!HasCount("Failed 0")
                 ||!HasCount("Warnings 0"))
