@@ -56,11 +56,31 @@ class Qa0343AndroidTest {
         MainActivity::class.java.getDeclaredMethod("showPaymentPin", JSONObject::class.java, java.lang.Boolean.TYPE, kotlin.jvm.functions.Function1::class.java).apply { isAccessible = true }.invoke(activity, intent, true, done)
         val root = field(activity, "root") as View
         val density = activity.resources.displayMetrics.density
-        val ime = WindowInsetsCompat.Builder().setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, (density * 360).toInt())).setInsets(WindowInsetsCompat.Type.systemBars(), Insets.of(0, (density * 24).toInt(), 0, (density * 24).toInt())).build()
-        ViewCompat.dispatchApplyWindowInsets(root, ime)
+        val out = File(System.getProperty("walletvault.uiOutput") ?: activity.cacheDir.path).apply { mkdirs() }
         val width = (407 * density).toInt(); val height = (904 * density).toInt()
-        root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)); root.layout(0, 0, width, height)
-        shadowOf(Looper.getMainLooper()).idle()
+        fun render(keyboard: Boolean) {
+            val bottom = if (keyboard) 360 else 0
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, (density * bottom).toInt()))
+                .setInsets(WindowInsetsCompat.Type.systemBars(), if (keyboard) Insets.of(0, (density * 24).toInt(), 0, (density * 24).toInt()) else Insets.NONE)
+                .build()
+            ViewCompat.dispatchApplyWindowInsets(root, insets)
+            root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, width, height)
+            shadowOf(Looper.getMainLooper()).idle()
+            val brand = field(activity, "brand") as View
+            val card = field(activity, "surfaceCard") as View
+            assertEquals(View.VISIBLE, brand.visibility)
+            assertEquals((20 * density).toInt(), card.top - brand.bottom)
+            assertEquals(height - ((bottom + 16) * density).toInt(), card.bottom)
+            val image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            val state = if (keyboard) "ime" else "full"
+            root.draw(Canvas(image))
+            File(out, "synthetic-payment-font-$fontScale-$state.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            image.recycle()
+        }
+        render(false)
+        render(true)
         val approval = all(root).single { it.tag == "payment_approval" }
         assertEquals(View.GONE, (field(activity, "footer") as View).visibility)
         val viewport = approval.parent as ScrollView
@@ -69,8 +89,12 @@ class Qa0343AndroidTest {
         assertTrue(proceed.height >= 56 * density)
         val pin = all(approval).filterIsInstance<EditText>().single()
         assertEquals((12 * density).toInt(), proceed.top - pin.bottom)
-        val note = all(approval).filterIsInstance<TextView>().single { it.text.contains("blockhash") }
-        assertEquals((12 * density).toInt(), pin.top - note.bottom)
+        assertFalse(all(approval).filterIsInstance<TextView>().any { it.text.contains("blockhash") })
+        val details = all(approval).filterIsInstance<Button>().single { it.text == "Verify full address and details" }
+        assertEquals((12 * density).toInt(), pin.top - details.bottom)
+        assertNull(details.backgroundTintList)
+        assertTrue(details.height >= 48 * density)
+        assertNotNull(proceed.backgroundTintList)
         val content = field(activity, "content") as View
         val pinBounds = Rect(); val contentBounds = Rect(); pin.getGlobalVisibleRect(pinBounds); content.getGlobalVisibleRect(contentBounds)
         assertEquals("No clipped PIN field at font scale $fontScale", pin.height, pinBounds.height())
@@ -80,17 +104,19 @@ class Qa0343AndroidTest {
             assertEquals("No clipped text: ${text.text}", text.height, bounds.height())
             if (text !is EditText && text.layout != null) assertTrue("Text must fit its measured height: ${text.text}", text.layout.height <= text.height - text.totalPaddingTop - text.totalPaddingBottom)
         }
-        val out = File(System.getProperty("walletvault.uiOutput") ?: activity.cacheDir.path).apply { mkdirs() }
-        val image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        root.draw(Canvas(image)); File(out, "synthetic-payment-font-$fontScale-ime.png").outputStream().use { image.compress(Bitmap.CompressFormat.PNG, 100, it) }; image.recycle()
-        all(approval).filterIsInstance<Button>().single { it.text == "Verify full address and details" }.performClick()
+        details.performClick()
         val dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog()
         val detailText = all(dialog.window!!.decorView).filterIsInstance<TextView>().joinToString("\n") { it.text }
         assertTrue(detailText.contains(intent.getString("recipient")))
         assertTrue(detailText.contains("0.001 SOL")); assertTrue(detailText.contains("0.000005 SOL"))
         assertTrue(detailText.contains("recipient, amount, instructions and approved fee must stay unchanged"))
         assertTrue(dialog.window!!.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_SECURE != 0)
-        dialog.dismiss(); controller.pause().stop().destroy(); RuntimeEnvironment.setFontScale(1f)
+        val back = dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)
+        assertNull(back.backgroundTintList)
+        back.performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(dialog.isShowing)
+        controller.pause().stop().destroy(); RuntimeEnvironment.setFontScale(1f)
     }
 
     @Test fun obscuredTouchesAreRejectedAtTheActivityBoundary() {
