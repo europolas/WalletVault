@@ -114,6 +114,7 @@ public partial class MainWindow
             var warning=activityHub.Start("operation");activityHub.Finish(warning,ActivityOutcome.Warning);
             _=activityHub.RecordProviderFailure("solana",null);
             int logCount=activityHub.Logs.Count;
+            await Settle();
             var filter=Descendants(activityPanel).OfType<ComboBox>().Single(b=>AutomationProperties.GetName(b)=="Activity filters");
             bool HasCount(string label)=>filter.Items.Cast<object>().Any(item=>item.ToString()==label);
             if(!HasCount($"Failed {activityHub.FailureCount}")
