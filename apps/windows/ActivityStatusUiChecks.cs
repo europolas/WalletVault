@@ -114,6 +114,11 @@ public partial class MainWindow
             var warning=activityHub.Start("operation");activityHub.Finish(warning,ActivityOutcome.Warning);
             _=activityHub.RecordProviderFailure("solana",null);
             int logCount=activityHub.Logs.Count;
+            var filter=Descendants(activityPanel).OfType<ComboBox>().Single(b=>AutomationProperties.GetName(b)=="Activity filters");
+            bool HasCount(string label)=>filter.Items.Cast<object>().Any(item=>item.ToString()==label);
+            if(!HasCount($"Failed {activityHub.FailureCount}")
+                ||!HasCount($"Warnings {activityHub.Items.Count(i=>!i.Cleared&&i.State==ActivityOutcome.Warning)}"))
+                throw new InvalidOperationException("Activity filters did not reflect the failure and warning before clearing.");
             var clear=Descendants(activityPanel).OfType<Button>().Single(b=>AutomationProperties.GetName(b)=="Clear all");
             clear.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));await Settle();
             if(!ErrorOverlay.IsVisible||activityHub.Items.Single(i=>i.Id==clearCompleted).Cleared)
@@ -122,8 +127,8 @@ public partial class MainWindow
             if(!activityHub.Items.Where(i=>!i.Cleared).Select(i=>i.Id).SequenceEqual(new[]{running})
                 ||activityHub.FailureCount!=0||activityHub.UnseenFailureCount!=0||activityHub.Logs.Count!=logCount
                 ||!AutomationProperties.GetName(activityToggle).Contains("0 new failures this session. 0 unresolved in history",StringComparison.Ordinal)
-                ||!Descendants(activityPanel).OfType<TextBlock>().Any(t=>t.Text=="Failed 0")
-                ||!Descendants(activityPanel).OfType<TextBlock>().Any(t=>t.Text=="Warnings 0"))
+                ||!HasCount("Failed 0")
+                ||!HasCount("Warnings 0"))
                 throw new InvalidOperationException("Clear all did not leave only the running row, reset counts and retain diagnostic logs.");
             save("ui-wpf-qa0346-activity-cleared.png");
             activityHub.Finish(running,ActivityOutcome.Cancelled);
