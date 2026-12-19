@@ -15,23 +15,23 @@ The **17 December 2026** Windows build keeps the Send Crypto form in place when 
 
 | Package | Requirements | Download | Bytes |
 | --- | --- | --- | ---: |
-| Windows **0.4.34-dev** | Windows 11 x64, TPM 2.0 | [Portable ZIP](https://walletvault.dev/chatgpt/downloads/WalletVault-Windows-x64-0.4.34-dev.zip) · [SHA-256](https://walletvault.dev/chatgpt/downloads/WalletVault-Windows-x64-0.4.34-dev.zip.sha256) | 97,234,310 |
+| Windows **0.4.35-dev** | Windows 11 x64, TPM 2.0 | [Portable ZIP](https://walletvault.dev/chatgpt/downloads/WalletVault-Windows-x64-0.4.35-dev.zip) · [SHA-256](https://walletvault.dev/chatgpt/downloads/WalletVault-Windows-x64-0.4.35-dev.zip.sha256) | 97,255,758 |
 | Phone **0.3.49-dev** | Android 11 or later, ARM64 | [Separate APK](https://walletvault.dev/chatgpt/downloads/WalletVault-Phone-arm64-0.3.49-dev.apk) · [SHA-256](https://walletvault.dev/chatgpt/downloads/WalletVault-Phone-arm64-0.3.49-dev.apk.sha256) | 7,015,332 |
 
-The ZIP includes the Windows runtime. The phone app is a separate download for Maximum protection. The [release manifest](releases/0.4.34-dev/qa-release.json) records the source commit, URL, size and digest of each file. The two packages have independent release histories. See the [Windows changes and test scope](releases/0.4.34-dev/README.md).
+The ZIP includes the Windows runtime. The phone app is a separate download for Maximum protection. The [release manifest](releases/0.4.35-dev/qa-release.json) records the source commit, URL, size and digest of each file. The two packages have independent release histories. See the [Windows changes and test scope](releases/0.4.35-dev/README.md).
 
 ### Check the downloads
 
 Run the applicable command in PowerShell from the download directory.
 
 ```powershell
-Get-FileHash .\WalletVault-Windows-x64-0.4.34-dev.zip -Algorithm SHA256
+Get-FileHash .\WalletVault-Windows-x64-0.4.35-dev.zip -Algorithm SHA256
 Get-FileHash .\WalletVault-Phone-arm64-0.3.49-dev.apk -Algorithm SHA256
 ```
 
 | File | Expected SHA-256 |
 | --- | --- |
-| ZIP | `483f80e05cf861498e2f5c7c0ea267678de55e1d19e3077ba65930faf199b6ef` |
+| ZIP | `1e71801e4827c2febd9fd0da34d908c4f57e9bdf8774fda53039c4bd5fa82f3c` |
 | APK | `b3a75f814b74034cb285335c48ad6f9062e872ac6457275ba5f32dcaf4cae933` |
 
 Compare all 64 characters, ignoring case. Stop if anything differs. A matching hash checks file integrity against that reference. A compromised download site could replace both the file and its checksum. These QA packages have no production signing assurance.
@@ -109,7 +109,7 @@ cd WalletVault
 git status --short
 ```
 
-The commands below build your checkout. The release manifest identifies the original Windows and Android source commits. In a clone with the original release history, use `git switch --detach win-v0.4.34-dev` or `git switch --detach android-v0.3.49-dev` in the respective checkout to inspect those versions. Local builds have their own signing identity and may differ byte for byte from the downloads.
+The commands below build your checkout. The release manifest identifies the original Windows and Android source commits. In a clone with the original release history, use `git switch --detach win-v0.4.35-dev` or `git switch --detach android-v0.3.49-dev` in the respective checkout to inspect those versions. Local builds have their own signing identity and may differ byte for byte from the downloads.
 
 ### Windows desktop
 
