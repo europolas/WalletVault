@@ -169,7 +169,7 @@
       <Setter.Value>
         <ControlTemplate TargetType="ToggleButton">
           <Border x:Name="HeaderSurface" MinHeight="{TemplateBinding MinHeight}" Padding="{TemplateBinding Padding}"
-                  Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="4">
+                  Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="7">
             <Grid>
               <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
               <ContentPresenter VerticalAlignment="Center" RecognizesAccessKey="True" TextElement.Foreground="{TemplateBinding Foreground}"/>
@@ -180,6 +180,7 @@
             <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="HeaderSurface" Property="Background" Value="{DynamicResource HoverBrush}"/></Trigger>
             <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="HeaderSurface" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/></Trigger>
             <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="HeaderSurface" Property="CornerRadius" Value="7,7,0,0"/>
               <Setter TargetName="DisclosureChevron" Property="LayoutTransform"><Setter.Value><RotateTransform Angle="180"/></Setter.Value></Setter>
             </Trigger>
           </ControlTemplate.Triggers>

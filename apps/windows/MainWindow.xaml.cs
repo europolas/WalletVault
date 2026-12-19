@@ -186,8 +186,6 @@ public partial class MainWindow : Window
             }
             else if (e.Key == Key.Escape && busy && PageHost.Content is WizardFlowPage { CancelOverride: {} confirmCancel })
             {
-                if (PageHost.Content is WizardFlowPage { StableSteps: true } pin && !pinChangeReceiptVerified)
-                    pin.ReturnToSettingsOnCancel = true;
                 confirmCancel();
                 e.Handled = true;
             }
@@ -198,7 +196,7 @@ public partial class MainWindow : Window
             }
             else if (e.Key == Key.Escape && PageHost.Content is ScrollViewer { Tag: "pairing_editor" } or WizardFlowPage { StableSteps: true })
             {
-                Navigate("settings");
+                LeaveSecurityWizard();
                 e.Handled = true;
             }
             else if (e.Key == Key.Escape && PageHost.Content is WizardFlowPage activeWizard)

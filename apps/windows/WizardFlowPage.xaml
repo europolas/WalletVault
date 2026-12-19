@@ -16,13 +16,12 @@
    <Border x:Name="PhoneCard" Style="{StaticResource Card}">
     <Grid>
      <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+      <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
      </Grid.ColumnDefinitions>
-     <TextBlock x:Name="PhoneLabel" Text="Connected phone" Style="{StaticResource Caption}" Margin="0,0,12,0"/>
-     <Grid x:Name="DeviceSlot" Grid.Column="1">
+     <Grid x:Name="DeviceSlot" Grid.Column="0">
       <local:AccessibleComboBox x:Name="UsbDevices" Width="280" MinWidth="0" MaxWidth="{Binding ActualWidth, ElementName=DeviceSlot}"
                                 HorizontalAlignment="Left" VerticalAlignment="Center" DisplayMemberPath="Name" IsSynchronizedWithCurrentItem="False"
-                                AutomationProperties.LabeledBy="{Binding ElementName=PhoneLabel}"/>
+                                AutomationProperties.Name="Connected phone"/>
       <TextBlock Text="Choose a device" Foreground="{DynamicResource SecondaryTextBrush}" IsHitTestVisible="False"
                  Margin="12,0,36,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
        <TextBlock.Style>
@@ -37,15 +36,10 @@
        </TextBlock.Style>
       </TextBlock>
      </Grid>
-     <TextBlock x:Name="PhoneState" MinWidth="105" MaxWidth="156" TextWrapping="Wrap" Text="No phone found" Grid.Column="2" Style="{StaticResource Caption}"
+     <TextBlock x:Name="PhoneState" MinWidth="105" MaxWidth="156" TextWrapping="Wrap" Text="No phone found" Grid.Column="1" Style="{StaticResource Caption}"
                 Margin="12,0" AutomationProperties.LiveSetting="Polite"/>
-     <Button x:Name="Refresh" Style="{StaticResource TableToolbarButton}" Grid.Column="3" VerticalAlignment="Center" HorizontalAlignment="Left" AutomationProperties.Name="Refresh">
-      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-       <ContentControl x:Name="RefreshIcon" Content="{local:SymbolIcon &#xE895;, Size=16}" Margin="0,0,6,0"/>
-       <TextBlock Text="Refresh"/>
-      </StackPanel>
-     </Button>
-     <ContentControl x:Name="PhoneAction" Grid.Column="4" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
+     <Button x:Name="Refresh" Style="{StaticResource TableToolbarButton}" Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Left" AutomationProperties.Name="Refresh" Content="Refresh"/>
+     <ContentControl x:Name="PhoneAction" Grid.Column="3" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
     </Grid>
    </Border>
 

@@ -79,6 +79,28 @@ public partial class PhoneAuthorization : UserControl
         ApprovalScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Disabled;
     }
 
+    internal void UsePairingScan(ScrollViewer pageScroll)
+    {
+        ZoomTitle.Visibility = Visibility.Collapsed;
+        ZoomPanel.Padding = new Thickness(12);
+        ZoomPanel.MinHeight = 0;
+        var grid = (Grid)ZoomPanel.Child;
+        grid.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        grid.ColumnDefinitions.Add(new());
+        grid.ColumnDefinitions.Add(new() { Width = new GridLength(88) });
+        Grid.SetRow(CloseZoom, 1);
+        CloseZoom.HorizontalAlignment = HorizontalAlignment.Left;
+        CloseZoom.VerticalAlignment = VerticalAlignment.Bottom;
+        CloseZoom.Margin = new Thickness(0);
+        Grid.SetColumn(ZoomQr, 1);
+        ZoomQr.Margin = new Thickness(8, 0, 8, 0);
+        ZoomQr.FillAvailableArea = true;
+        // Reserve the first step heading, subtitle and card insets above the QR.
+        void FitScan() => ZoomPanel.Height = Math.Max(320, pageScroll.ActualHeight - 88);
+        pageScroll.SizeChanged += (_, _) => FitScan();
+        FitScan();
+    }
+
     public PhoneAuthorization()
     {
         InitializeComponent();

@@ -7,21 +7,15 @@
   <local:VerticalBlockPanel MaxWidth="680" HorizontalAlignment="Left" Width="{Binding ViewportWidth, ElementName=UsbPage}">
    <Border Style="{StaticResource Card}">
     <StackPanel>
-     <TextBlock x:Name="DeviceLabel" Text="Connected phone / USB storage" FontWeight="SemiBold" Margin="0,0,0,8"/>
      <Grid>
       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
       <Grid Margin="{StaticResource TableControlGap}">
        <local:AccessibleComboBox x:Name="UsbDevices" MinWidth="0" DisplayMemberPath="Name" IsSynchronizedWithCurrentItem="False"
-                                 AutomationProperties.LabeledBy="{Binding ElementName=DeviceLabel}"/>
+                                 AutomationProperties.Name="Connected phone / USB storage"/>
        <TextBlock x:Name="DevicePrompt" Text="Searching for devices…" Foreground="{DynamicResource SecondaryTextBrush}"
                   IsHitTestVisible="False" VerticalAlignment="Center" Margin="12,0,36,0" TextTrimming="CharacterEllipsis"/>
       </Grid>
-      <Button x:Name="RefreshUsb" Grid.Column="1" Style="{StaticResource TableToolbarButton}" AutomationProperties.Name="Refresh devices">
-       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-        <ContentControl Content="{local:SymbolIcon &#xE895;, Size=16}" Margin="0,0,6,0"/>
-        <TextBlock Text="Refresh"/>
-       </StackPanel>
-      </Button>
+      <Button x:Name="RefreshUsb" Grid.Column="1" Style="{StaticResource TableToolbarButton}" AutomationProperties.Name="Refresh devices" Content="Refresh"/>
      </Grid>
      <TextBlock x:Name="UsbState" Style="{StaticResource Caption}" Margin="0,8,0,0" Visibility="Collapsed" TextWrapping="Wrap"/>
     </StackPanel>

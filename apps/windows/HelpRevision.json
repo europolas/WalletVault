@@ -1,6 +1,6 @@
 {
-  "updated_at_utc": "2026-12-19T18:49:22Z",
-  "reviewed_version": "0.4.36-dev",
-  "topics_sha256": "a7ec7e4be8c049210094ad84918495861b3ae90d70228e3ff6ed4ae3b137760e",
-  "review_scope": "Review Windows 0.4.36-dev pairing verification, phone PIN controls, Settings navigation and unchanged Android compatibility."
+  "updated_at_utc": "2026-12-19T19:19:47Z",
+  "reviewed_version": "0.4.37-dev",
+  "topics_sha256": "ed721a9c2d5feabd7c4ccc3aad1384b128544c9a2d93eece2c568728e14fdb6a",
+  "review_scope": "Review Windows 0.4.37-dev Security navigation, Profile Location, Monero scan controls and unchanged Android compatibility."
 }

@@ -79,6 +79,8 @@ public partial class MainWindow
         if(existingRecovery?.GetStepContent(Math.Max(0,existingRecovery.PasswordStep)) is StackPanel recoveryForm)
             foreach(var input in recoveryForm.Children.OfType<PasswordBox>()) input.Clear();
         bool requireFileComparison = fileMode && (message["file_comparison_required"]?.GetValue<bool>() ?? (pairing || recovery || replacing));
+        bool replacementStarted = fileMode && (replacing || rebinding) &&
+            PageHost.Content is WizardFlowPage { PhoneAction.Content: Button };
         if (existingPin == null) FormBody(fileMode ? (pairing ? "Pair phone" : rebinding ? "Re-bind TPM records" : recovery ? "Restore WalletVault" : "Phone authorization") : pairing ? "Pair phone · step 1 of 2" : confirming ? "Pair phone · step 2 of 2" : recovery ? "Restore full WalletVault" : "Phone authorization", fileMode ? "WalletVault transfers files over USB and verifies the response from your offline phone." : confirming ? "Scan the NEW QR on the phone, then compare the codes. No response entry is needed in step 2." : "PC displays QR · offline phone scans · enter the response shown on the phone.");
         if (protectionRecovery)
             Header(purpose == "switch_to_standard" ? "Switch to Standard protection" : "Confirm Maximum protection delay",
@@ -90,6 +92,8 @@ public partial class MainWindow
             ? new VerifyBatchAuthorization(message["record_count"]?.GetValue<int>() ?? throw new InvalidDataException("Missing batch size."))
             : null;
         var wizard = (WizardFlowPage?)batch ?? existingWizard ?? PhoneApprovalWizard(purpose, fileMode, qrEnrollment, pairingQr);
+        if (replacementStarted && wizard != null)
+            wizard.SetPhoneStart(new Button { Content = "Started", IsEnabled = false });
         int phoneStep = pairingQr ? 0 : existingRecovery!=null ? Math.Max(0,existingRecovery.PasswordStep)+1 : existingPayment == null ? 1 : 2;
         bool steppedUsb = fileMode && !qrEnrollment && wizard != null && batch == null && existingPin == null && existingRecovery == null;
         var usbInstructions = steppedUsb ? new StackPanel() : null;
@@ -139,15 +143,7 @@ public partial class MainWindow
         {
             PageHeading.Visibility = Visibility.Collapsed;
             view.UseStackedLayout(wizard.PageScroll);
-            if (pairingQr)
-            {
-                view.ZoomTitle.Visibility = Visibility.Collapsed;
-                // Keep the first step and the response action in view alongside the QR.
-                view.ZoomPanel.MinHeight = 0;
-                void FitScan() => view.ZoomPanel.MaxHeight = Math.Max(320, wizard.PageScroll.ActualHeight - 88);
-                wizard.PageScroll.SizeChanged += (_, _) => FitScan();
-                FitScan();
-            }
+            if (pairingQr) view.UsePairingScan(wizard.PageScroll);
             foreach (var element in new FrameworkElement[] { view.UsbState, view.FileStatus, view.StepTitle, view.Instructions, view.Cancel })
                 element.Visibility = Visibility.Collapsed;
             view.ManualImport.Visibility = Visibility.Collapsed;
@@ -943,8 +939,7 @@ public partial class MainWindow
             if (epoch != storageEpoch || sftpLocked || !ReferenceEquals(host, PageHost)) return;
             if (lastOperationCancelled)
             {
-                if (intro.ReturnToSettingsOnCancel) Navigate("settings");
-                else LeaveSecurityWizard();
+                LeaveSecurityWizard();
                 if (pinChangeReceiptVerified) Notice(PinAlreadyChanged, PromptKind.Warning);
                 return;
             }
@@ -971,12 +966,7 @@ public partial class MainWindow
         }, true));
         start.Loaded += (_, _) => { if (start.IsEnabled) start.Focus(); };
         if (intro.PhoneCard.Visibility == Visibility.Visible)
-        {
-            start.Margin = new Thickness(0);
-            start.MinWidth = 80;
-            intro.PhoneAction.Content = start;
-            intro.PhoneAction.Visibility = Visibility.Visible;
-        }
+            intro.SetPhoneStart(start);
         else intro.SetStepContent(0, start);
         intro.MoveTo(0, "Ready");
         HoldWizardNavigation(intro);

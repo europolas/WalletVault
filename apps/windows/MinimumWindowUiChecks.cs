@@ -140,6 +140,9 @@ public partial class MainWindow
                 if (ContentHost.Content is WizardFlowPage w)
                 {
                     CheckWizardStepLabels(w);
+                    if (w.PhoneCard.IsVisible && (!Equals(w.Refresh.Content, "Refresh") ||
+                        Descendants(w.PhoneCard).OfType<TextBlock>().Any(x => x.IsVisible && x.Text == "Connected phone")))
+                        throw new InvalidOperationException("Unexpected USB toolbar label or icon.");
                     steps = "OK";
                 }
                 var size = new
@@ -301,14 +304,14 @@ public partial class MainWindow
                     throw new InvalidOperationException("Missing balance time");
             });
             await Test("new", async () => { await Page("address_book"); ShowRecipientEditor(null); await Layout(); Click(BackButton); await navigationTask; await Layout(); Log("add back " + (ContentHost.Content is AddressBookView)); });
-            async Task EscapeToSettings()
+            async Task EscapeToSecurity()
             {
                 RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(this)!, 0, Key.Escape)
                     { RoutedEvent = Keyboard.PreviewKeyDownEvent });
                 await WaitForWizardCondition(() => !busy);
                 await navigationTask;
                 await Layout();
-                if (page != "settings") throw new InvalidOperationException("Escape did not open Settings.");
+                if (page != "phone" || PageTitle.Text != "Security") throw new InvalidOperationException("Escape did not open Security.");
             }
             await Test("pin", async () =>
             {
@@ -318,7 +321,7 @@ public partial class MainWindow
                 await Scroll("pin-top", root, false);
                 var pin = (WizardFlowPage)PageHost.Content;
                 var start = (Button)pin.PhoneAction.Content;
-                if (pin.PhoneState.IsVisible || pin.RefreshIcon.IsVisible || Area(start).Left <= Area(pin.Refresh).Right ||
+                if (pin.PhoneState.IsVisible || !Equals(pin.Refresh.Content,"Refresh") || Area(start).Left <= Area(pin.Refresh).Right ||
                     Math.Abs(Area(start).Top - Area(pin.Refresh).Top) > 1)
                     throw new InvalidOperationException("PIN actions are not aligned.");
                 var result = new TaskCompletionSource<JsonObject>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -338,7 +341,7 @@ public partial class MainWindow
                     await Layout();
                 }
                 if (!start.IsEnabled || !Equals(start.Content, "Retry")) throw new InvalidOperationException("PIN Retry state.");
-                await EscapeToSettings();
+                await EscapeToSecurity();
                 await Page("phone");
                 ShowVerifiedPinChange();
                 await Layout();
@@ -357,7 +360,7 @@ public partial class MainWindow
                     await Shot("pin-usb");
                     if (!pin.Refresh.IsEnabled || !pin.PhoneState.IsVisible || pin.PhoneAction.Content is not Button { IsEnabled: false, Content: "Started" })
                         throw new InvalidOperationException("PIN USB actions.");
-                    await EscapeToSettings();
+                    await EscapeToSecurity();
                 }
                 finally
                 {
@@ -400,7 +403,8 @@ public partial class MainWindow
                     var view = Descendants(check).OfType<PhoneAuthorization>().Single();
                     var scan = Descendants(check).OfType<TextBlock>().Single(x => x.Text == "Scan QR code with your phone");
                     if (Area(scan).Top < Area(check.PageScroll).Top - 1 || Area(view.CloseZoom).Bottom > Area(check.PageScroll).Bottom + 1 ||
-                        !view.ZoomQr.IsVisible || view.ZoomQr.ActualWidth <= 0 || view.ZoomPanel.Padding != (Thickness)FindResource("StandardCardPadding"))
+                        !view.ZoomQr.IsVisible || view.ZoomQr.ActualWidth < 280 || Area(view.CloseZoom).Right + 6 > Area(view.ZoomQr).Left ||
+                        Area((FrameworkElement)check.Steps.Children[1]).Top < Area(check.PageScroll).Bottom - 1)
                         throw new InvalidOperationException("QR scan card does not fit.");
                     if (check.FinalStep != 2 || check.ActiveStep != 0 || view.ZoomTitle.IsVisible || !scan.IsVisible)
                         throw new InvalidOperationException("Unexpected pairing steps.");
@@ -426,7 +430,7 @@ public partial class MainWindow
                     await WaitForWizardCondition(() => !busy);
                     await Layout();
                     if (FluentTheme.UseUsbFiles || !Equals(next.Content, "Saved")) throw new InvalidOperationException("Pairing not saved.");
-                    await EscapeToSettings();
+                    await EscapeToSecurity();
                 }
                 finally
                 {
@@ -451,6 +455,16 @@ public partial class MainWindow
                 CheckStorageChoice(sftp, pc);
                 await Shot("sftp");
                 await Scroll("server-end", FormDialogHost, true);
+                var disclosure = Descendants(FormDialogHost).OfType<Expander>().Single(x =>
+                    AutomationProperties.GetName(x) == "Server setup & local backup");
+                var surface = Descendants(disclosure).OfType<Border>().Single(x => x.Name == "HeaderSurface");
+                if (surface.CornerRadius != new CornerRadius(7) || disclosure.Parent is not Border { CornerRadius.TopLeft: 8 })
+                    throw new InvalidOperationException("Profile Location disclosure corners.");
+                disclosure.IsExpanded = true;
+                await Layout();
+                if (surface.CornerRadius != new CornerRadius(7, 7, 0, 0))
+                    throw new InvalidOperationException("Expanded disclosure corners.");
+                disclosure.IsExpanded = false;
                 CheckStorageChoice(pc, sftp);
                 await Layout();
                 Log("storage return " + pc.IsChecked);
@@ -461,7 +475,36 @@ public partial class MainWindow
                 await Test(name, async () => { await Page("wallets"); ShowActivityPanel(name); await Shot(name); CloseActivityPanel(); });
             await Test("donate", async () => { await Page("about"); var modal = ShowDonation(CreateDonationDialog()); await Shot("donate"); await Scroll("donate-end", FormDialogOverlay, true); closeFormDialog!.Invoke(); await modal; });
 
-            await Test("rebind", async () => { await Page("phone"); ShowRebindTpmEditor(true); await Shot("rebind"); });
+            await Test("rebind", async () =>
+            {
+                await Page("phone");
+                ShowRebindTpmEditor(true);
+                await Shot("rebind");
+                var flow = (WizardFlowPage)PageHost.Content;
+                var start = (Button)flow.PhoneAction.Content;
+                if (flow.PhoneState.IsVisible || start.IsEnabled || AutomationProperties.GetName(start) != "Start" ||
+                    Area(start).Left <= Area(flow.Refresh).Right || Math.Abs(Area(start).Top - Area(flow.Refresh).Top) > 1)
+                    throw new InvalidOperationException("Replacement actions are not aligned.");
+                Descendants(flow).OfType<PasswordBox>().Single().Password = "synthetic";
+                var result = new TaskCompletionSource<JsonObject>(TaskCreationOptions.RunContinuationsAsynchronously);
+                core.ExecuteForSmokeTest = (request, optical, secret, token) => Equals(request["action"], "rebind_tpm_records")
+                    ? result.Task : fixture(request, optical, secret, token);
+                try
+                {
+                    if (!start.IsEnabled) throw new InvalidOperationException("Replacement Start disabled.");
+                    Click(start);
+                    await Shot("rebind-started");
+                    if (!start.IsVisible || start.IsEnabled || !Equals(start.Content, "Started"))
+                        throw new InvalidOperationException("Replacement Start state.");
+                }
+                finally
+                {
+                    result.TrySetCanceled();
+                    core.ExecuteForSmokeTest = fixture;
+                    await WaitForWizardCondition(() => !busy);
+                    await Layout();
+                }
+            });
             await Test("backup", async () =>
             {
                 await Page("backups");
@@ -521,14 +564,16 @@ public partial class MainWindow
             {
                 await Page("wallets");
                 var file = records.First(p => Network(p.Value) == "monero");
+                long checkpoint = 0;
                 async Task<JsonObject> Read(CancellationToken token, Action<JsonObject> progress)
                 {
+                    checkpoint += 128;
                     progress(new()
                     {
                         ["event"] = "monero_scan_progress",
                         ["phase"] = "saved",
-                        ["saved_height"] = 128L,
-                        ["scan_height"] = 128L,
+                        ["saved_height"] = checkpoint,
+                        ["scan_height"] = checkpoint,
                         ["chain_height"] = 10000L,
                         ["downloaded_bytes"] = 1024L * 1024
                     });
@@ -540,6 +585,14 @@ public partial class MainWindow
                 Click(Descendants(ContentHost).OfType<Button>().Single(b => AutomationProperties.GetName(b) == "Stop scan"));
                 await scan.WaitAsync(TimeSpan.FromSeconds(4));
                 await Shot("xmr-stop");
+                var resume = Descendants(ContentHost).OfType<Button>().Single(b => Equals(b.Content, "Resume"));
+                if (!resume.IsEnabled || Descendants(ContentHost).OfType<Button>().Any(b => AutomationProperties.GetName(b) == "Back to wallets"))
+                    throw new InvalidOperationException("Unexpected paused scan actions.");
+                Click(resume);
+                await WaitForWizardCondition(() => balances.GetValueOrDefault(file.Key) == "Scanning 256/10000");
+                await Shot("xmr-resume");
+                Click(Descendants(ContentHost).OfType<Button>().Single(b => AutomationProperties.GetName(b) == "Stop scan"));
+                await balanceJobs[file.Key].Task.WaitAsync(TimeSpan.FromSeconds(4));
             });
             await Test("retry", async () => { await CheckPaymentUsbRetry(Save); Log("retry OK"); });
             await Test("restore", async () => { await CheckRecoveryPhraseRetry(Save); Log("restore OK"); });

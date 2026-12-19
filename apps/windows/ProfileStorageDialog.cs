@@ -118,7 +118,7 @@ public partial class MainWindow
         {
             if(File.Exists(SftpProfileSession.BootstrapPath))
                 await ReconnectSavedSftpProfile();
-            else if(await ShowConfirmationPrompt("Profile storage","Set a PC password before moving a new profile, or reconnect an existing server profile.",
+            else if(await ShowConfirmationPrompt("Profile Location","Set a PC password before moving a new profile, or reconnect an existing server profile.",
                 "Connect existing SFTP profile"))ShowExistingSftpProfile();
             return;
         }
@@ -320,7 +320,7 @@ public partial class MainWindow
         localFolder.TextChanged+=(_,_)=>{if(!SelectRemote())UpdateLocation(false);};
         remote.Checked+=(_,_)=>UpdateLocation(true);
         local.Checked+=(_,_)=>UpdateLocation(false);
-        var dialogCard=FormDialogCard("Profile storage","Choose where WalletVault keeps your encrypted profile. Your wallets, keys and protection mode stay the same.",
+        var dialogCard=FormDialogCard("Profile Location","Choose where WalletVault keeps your encrypted profile. Your wallets, keys and protection mode stay the same.",
             body,()=>closeFormDialog?.Invoke(),actions);
 
         var trusted=profileStorageTrust ?? ReadProfileStorageTrust();
@@ -529,7 +529,7 @@ public partial class MainWindow
                     string action=SelectRemote()?"move_profile_sftp":"move_profile_local";
                     var failure=SafeActivityFailure(action,error);
                     activityHub?.RecordRecordFailure(Guid.NewGuid(),action,failure);
-                    await ShowErrorPrompt("Profile storage",error is CoreOperationException?WizardFlowPage.PcPasswordRejected:StorageConnectionError(error,failure));
+                    await ShowErrorPrompt("Profile Location",error is CoreOperationException?WizardFlowPage.PcPasswordRejected:StorageConnectionError(error,failure));
                 }
             }
             finally
@@ -816,7 +816,7 @@ public partial class MainWindow
         if(localCopy!=null)AddFact("Local copy",localCopy);
         if(!toSftp)AddFact("Server copy","Kept on SFTP");
         body.Children.Add(facts);
-        string guidance=toSftp?"The local copy was kept. Use Profile storage to move back to this PC.":
+        string guidance=toSftp?"The local copy was kept. Use Profile Location to move back to this PC.":
             localCopy==null?"The verified local copy is now active.":"WalletVault keeps this previous local copy until the next successful move into this folder. For longer retention, create a full backup.";
         if(cleanupPending!=null)guidance+=$" The older copy was retained at {cleanupPending}.";
         var note=T(guidance,"Caption");note.TextWrapping=TextWrapping.Wrap;

@@ -21,7 +21,7 @@ public sealed class PixelQrImage : Image
         var dpi = VisualTreeHelper.GetDpi(this);
         double available = Math.Min(1024, Math.Min(constraint.Width * dpi.DpiScaleX, constraint.Height * dpi.DpiScaleY));
         int modules = source.PixelWidth;
-        double pixels = Math.Max(1, Math.Floor(available / modules)) * modules;
+        double pixels = FillAvailableArea ? Math.Floor(available) : Math.Max(1, Math.Floor(available / modules)) * modules;
         return new Size(pixels / dpi.DpiScaleX, pixels / dpi.DpiScaleY);
     }
 
@@ -35,8 +35,8 @@ public sealed class PixelQrImage : Image
         var dpi = VisualTreeHelper.GetDpi(this);
         double available = Math.Min(RenderSize.Width * dpi.DpiScaleX / source.PixelWidth,
             RenderSize.Height * dpi.DpiScaleY / source.PixelHeight);
-        // Every module must occupy whole physical pixels, including enlarged views.
-        double scale = Math.Floor(available + 1e-8);
+        // Pairing uses nearest-neighbor sampling across the full pixel-aligned square.
+        double scale = FitWholeModules && FillAvailableArea ? available : Math.Floor(available + 1e-8);
         if (scale < 1) return;
         double width = source.PixelWidth * scale / dpi.DpiScaleX;
         double height = source.PixelHeight * scale / dpi.DpiScaleY;

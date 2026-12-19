@@ -41,7 +41,7 @@
    <TextBlock x:Name="AddressLabel" AutomationProperties.AutomationId="DonationAddressLabel" Text="Bitcoin address" Margin="0,12,0,4"/>
    <Grid>
     <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-    <TextBox x:Name="Address" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Consolas" FontSize="12"
+    <TextBox x:Name="Address" Margin="{StaticResource TableControlGap}" IsReadOnly="True" TextWrapping="Wrap" FontFamily="Consolas" FontSize="12"
              AutomationProperties.Name="Donation Bitcoin address" AutomationProperties.LabeledBy="{Binding ElementName=AddressLabel}" AutomationProperties.AutomationId="DonationAddress"/>
     <Button x:Name="CopyButton" Grid.Column="1" Content="Copy" FocusVisualStyle="{StaticResource FormKeyboardFocus}" AutomationProperties.AutomationId="CopyDonationAddress" MinWidth="82" VerticalAlignment="Stretch"/>
    </Grid>

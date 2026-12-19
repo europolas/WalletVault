@@ -14,8 +14,19 @@ public partial class MainWindow
         var progress=new ProgressBar{Minimum=0,Maximum=100,Height=4,Margin=new Thickness(0,12,0,12)};body.Children.Add(progress);
         var detail=T("","Caption");body.Children.Add(detail);
         BalanceJob? job=null;
-        var stop=ActionButton("Stop scan",()=>{userPausedBalances.Add(id);if(job?.Running==true)job.Cancel.Cancel();});
-        var done=ActionButton("Back to wallets",()=>Navigate("wallets"));ActionRow(body,stop,done);
+        bool CanResume()=>job is {Running:false} && job.Result?["balance_complete"]?.GetValue<bool>()!=true
+            && balances.GetValueOrDefault(id)?.StartsWith("Scan paused",StringComparison.Ordinal)==true;
+        Button action=null!;
+        action=AsyncButton("Stop scan",async()=>{
+            if(!Current()||job==null||!ReferenceEquals(balanceJobs.GetValueOrDefault(id),job))return;
+            if(job.Running){
+                userPausedBalances.Add(id);
+                job.Cancel.Cancel();
+                Update(id);
+            }
+            else if(CanResume())await ShowMoneroScan(file,id,provider,readForTest);
+        });
+        ActionRow(body,action);
         bool Active()=>navigationGeneration==generation&&storageEpoch==epoch&&!sftpLocked;
         bool Current()=>Active()&&ReferenceEquals(PageHost.Content,view);
         void Update(string key){
@@ -23,13 +34,13 @@ public partial class MainWindow
             string value=balances.GetValueOrDefault(id,"Preparing scan…");
             status.Text=job.Error!=null?"Balance unavailable":value=="Approval needed"?"Phone approval needed":value;
             detail.Text=job.Error??$"Official Monero wallet2 · Saved through {job.Saved:N0} / {job.Chain:N0} blocks.";
-            if(userPausedBalances.Contains(id))detail.Text+=" Refresh the balance to resume scanning.";
+            if(CanResume())detail.Text+=" Choose Resume to continue from the last saved block.";
             else if(job.Running && job.WaitingForNode)detail.Text="Synchronizing the local pruned blockchain directly with Monero peers. Wallet scanning starts when the node is synchronized. Other pages remain available.";
             else if(job.Result?["scan_elapsed_ms"]?.GetValue<long>() is long elapsed&&elapsed>0&&job.Result["blocks_scanned"]?.GetValue<long>() is long blocks)detail.Text+=$" Last batch: {blocks*1000d/elapsed:N1} blocks/s.";
             if(job.Running && !job.WaitingForNode && !userPausedBalances.Contains(id))detail.Text+=" Scanning continues across pages.";
             progress.IsIndeterminate=job.Running&&job.WaitingForNode&&job.NodeTarget<=job.NodeHeight;
             progress.Value=job.WaitingForNode&&job.NodeTarget>0?100d*job.NodeHeight/job.NodeTarget:job.Result?["balance_complete"]?.GetValue<bool>()==true?100:job.Chain>0?100d*job.Height/job.Chain:0;
-            stop.IsEnabled=job.Running;
+            action.IsEnabled=job.Running&&!job.Cancel.IsCancellationRequested;
         }
         // This token only detaches this observer; it never cancels a session job.
         using var observer=new CancellationTokenSource();
@@ -51,6 +62,16 @@ public partial class MainWindow
                 if(approved["balance_complete"]?.GetValue<bool>()==true){balances[id]=Text(approved["amount"])+" XMR";balanceTimes[id]=DateTimeOffset.UtcNow;status.Text="Balance: "+balances[id];progress.Value=100;detail.Text="Scan complete. Spent status was checked with the selected daemon.";NotifyBalance(id);break;}
             }
         }catch(OperationCanceledException){}
-        finally{BalanceChanged-=Update;if(view is FrameworkElement element2)element2.Unloaded-=Unload;if(Current())stop.IsEnabled=false;}
+        finally{
+            BalanceChanged-=Update;
+            if(view is FrameworkElement element2)element2.Unloaded-=Unload;
+            if(Current()){
+                action.IsEnabled=CanResume();
+                if(action.IsEnabled){
+                    action.Content="Resume";
+                    System.Windows.Automation.AutomationProperties.SetName(action,"Resume");
+                }else action.Visibility=Visibility.Collapsed;
+            }
+        }
     }
 }

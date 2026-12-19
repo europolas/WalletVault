@@ -68,8 +68,6 @@ public partial class MainWindow
                         if (escape) Escape();
                         else { capture(prefix + files[i]); Click(BackButton); }
                         await Layout();
-                        if (escape && page != "settings") throw new InvalidOperationException("Pairing Esc destination.");
-                        if (escape) { Navigate("phone"); await Layout(); }
                         VerifyHome();
                         continue;
                     }
@@ -89,18 +87,12 @@ public partial class MainWindow
                         var refresh = wizard.Refresh;
                         var send = GetButton(wizard, "Send to phone");
                         if (Descendants(wizard).OfType<Button>().Any(b => AutomationProperties.GetName(b)=="Done") ||
-                            refresh.Content is not StackPanel || !send.IsVisible ||
+                            !Equals(refresh.Content,"Refresh") || !send.IsVisible ||
                             Math.Abs(refresh.ActualHeight - wizard.UsbDevices.ActualHeight) > 1)
                             throw new InvalidOperationException("Recovery actions are duplicated, wrapped, or misaligned.");
                         if (!escape) Click(send);
                     }
                     if (escape) Escape(); else Click(wizard.Back);
-                    if (escape && files[i] == "pin")
-                    {
-                        await Layout();
-                        if (page != "settings") throw new InvalidOperationException("PIN Esc destination.");
-                        Navigate("phone");
-                    }
                     await Layout(); VerifyHome();
                 }
             }

@@ -70,8 +70,9 @@ public partial class MainWindow
         try{
             var scan=ShowMoneroScan(file.Value,id,new ProviderConnection(),Read);await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));await layout();
             if(calls!=2||balances[id]!="Scanning 256/10000")throw new InvalidOperationException("Monero scan did not continue/update live progress.");
-            var stop=Descendants(ContentHost).OfType<Button>().Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="Stop scan");var back=Descendants(ContentHost).OfType<Button>().Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="Back to wallets");
-            if(!ReferenceEquals(stop.Parent,back.Parent)||Math.Abs(stop.TransformToAncestor(ContentHost).Transform(new Point()).Y-back.TransformToAncestor(ContentHost).Transform(new Point()).Y)>1)throw new InvalidOperationException("Monero actions must share one row.");
+            var stop=Descendants(ContentHost).OfType<Button>().Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="Stop scan");
+            if(!BackButton.IsVisible||Descendants(ContentHost).OfType<Button>().Any(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="Back to wallets"))
+                throw new InvalidOperationException("Monero must use the page back arrow.");
             var row=(FrameworkElement)stop.Parent;var parent=(StackPanel)row.Parent;int index=parent.Children.IndexOf(row);var previous=(FrameworkElement)parent.Children[index-1];double gap=row.TransformToAncestor(parent).Transform(new Point()).Y-previous.TransformToAncestor(parent).Transform(new Point(0,previous.ActualHeight)).Y;
             if(Math.Abs(gap-FormActionGap)>1)throw new InvalidOperationException("Monero action gap must be 12 DIP.");
             save("ui-wpf-monero-live-progress-light.png");
@@ -83,7 +84,7 @@ public partial class MainWindow
             scan=ShowMoneroScan(file.Value,id,new ProviderConnection(),Read);await layout();
             stop=Descendants(ContentHost).OfType<Button>().Single(b=>System.Windows.Automation.AutomationProperties.GetName(b)=="Stop scan");
             stop.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));await scan;await layout();
-            if(balances[id]!="Scan paused 256/10000"||stop.IsEnabled)throw new InvalidOperationException("Stopped Monero scan must show its saved checkpoint.");
+            if(balances[id]!="Scan paused 256/10000"||!stop.IsEnabled||!Equals(stop.Content,"Resume"))throw new InvalidOperationException("Stopped Monero scan must show its saved checkpoint.");
             save("ui-wpf-monero-paused-light.png");
         }finally{if(old==null)balances.Remove(id);else balances[id]=old;if(hadTime)balanceTimes[id]=oldTime;else balanceTimes.Remove(id);Navigate("wallets");}
     }
