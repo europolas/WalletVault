@@ -1,6 +1,6 @@
 using System.Windows.Markup;
 namespace WalletVault;
-/// <summary>Local vector artwork also available in the XAML visual designer.</summary>
+/// <summary>Local asset artwork also available in the XAML visual designer.</summary>
 public sealed class AssetIconExtension : MarkupExtension
 {
     public AssetIconExtension()

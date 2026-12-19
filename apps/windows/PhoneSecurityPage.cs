@@ -218,21 +218,21 @@ public partial class MainWindow
         var body=FormBody("Change phone","Restore your current phone protection on the replacement phone. Existing wallets and the PC identity are retained.");
         body.Children.Add(T("You need the current 24-word WalletVault recovery phrase and its original PIN. Enter both only on the replacement phone. A phone with different existing data will not be overwritten. This restores the same protection; it does not revoke copies on the old phone. Keep the old phone secure or erase it yourself after verifying the replacement."));
         bool usb=FluentTheme.UseUsbFiles;
-        Button connect=null!;
-        connect=Compact(AsyncButton(usb?"Start":"Show replacement phone QR",async()=>{
-            if(busy||!connect.IsEnabled)return;
-            if(usb)SetReplacementStarted(connect,true);
+        async Task Connect()
+        {
+            if(busy)return;
             var result=await Run(new(){["action"]="replace_phone"},notifyFailure:false);
             var failure=lastOperationFailure;await RefreshRecords();
             if (sftpLocked) return;
-            if (usb && result==null)SetReplacementStarted(connect,false);
             if (lastOperationCancelled) { LeaveSecurityWizard(); return; }
             if (result != null) LeaveSecurityWizard();
             await ShowErrorPrompt(result==null?"Phone was not changed":"Replacement phone verified",result==null?failure??"The action was cancelled. Existing phone protection was kept.":"The replacement phone proved the same protection. Test a key verification before erasing the old phone.");
-        },true));
+        }
         var wizard=FrameForm(body, LeaveSecurityWizard, new("Connect replacement phone", "Start recovery on the replacement phone."),
             new("Approve recovery", "Use the matching recovery words and original PIN."));
-        ConfigureReplacementSession(wizard,usb,connect);
+        wizard.SetTransport(usb?"USB files":"QR",countdown:true,manual:false);
+        if(usb) BindPhoneStart(wizard,_=>Connect());
+        else wizard.SetSessionAction(Compact(AsyncButton("Show replacement phone QR",Connect,true)));
     }
     private void ShowRebindTpmEditor(bool replacement=false)
     {
@@ -245,9 +245,9 @@ public partial class MainWindow
             new("Connect the replacement phone", "Confirm the current PC password."),
             new("Approve recovery on the phone", "Use the existing recovery words and original PIN."),
             new("Re-bind TPM records", "Verify the encrypted reply and reload the records."));
-        Button continueWithUsb=null!;
-        continueWithUsb=Compact(AsyncButton(replacement?"Start":"Continue with USB",async()=>{
-            if(busy||!continueWithUsb.IsEnabled)return;
+        async Task Continue()
+        {
+            if(busy)return;
             if(string.IsNullOrEmpty(password.Password))
             {
                 await ShowErrorPrompt("PC password required","Enter the existing PC password.",password);
@@ -257,9 +257,7 @@ public partial class MainWindow
                 ["action"]="rebind_tpm_records",["password"]=password.Password,["_usb_transport"]=true
             };
             password.Clear();
-            if(replacement)SetReplacementStarted(continueWithUsb,true);
             var result=await Run(request,notifyFailure:false);
-            if(replacement && result==null)SetReplacementStarted(continueWithUsb,false,WizardFlowPage.HasPassword(password));
             string? failure=lastOperationFailure;
             bool cancelled=lastOperationCancelled;
             if(result!=null)
@@ -275,26 +273,17 @@ public partial class MainWindow
                 if(cancelled) Exit();
                 else wizard.FailActive(failure??"The TPM record update could not be confirmed.");
             }
-        },true));
-        WizardFlowPage.BindPcPasswordConfirmation(password,continueWithUsb,()=>!busy);
-        if(replacement)ConfigureReplacementSession(wizard,true,continueWithUsb);
-        else body.Children.Add(continueWithUsb);
-    }
-
-    private static void SetReplacementStarted(Button start,bool started,bool ready=true)
-    {
-        string label=started?"Started":"Start";
-        start.Content=label;
-        AutomationProperties.SetName(start,label);
-        start.IsEnabled=!started&&ready;
-    }
-
-    private static void ConfigureReplacementSession(WizardFlowPage wizard,bool usb,Button start)
-    {
-        wizard.SetTransport(usb?"USB files":"QR",countdown:true,manual:false);
-        if(usb)wizard.SetPhoneStart(start);
-        else wizard.SetSessionAction(start);
-        wizard.PhoneState.Visibility=Visibility.Collapsed;
-        wizard.Refresh.IsEnabled=wizard.UsbDevices.IsEnabled=false;
+        }
+        if(replacement)
+        {
+            wizard.SetTransport("USB files",countdown:true,manual:false);
+            BindPhoneStart(wizard,_=>Continue(),password);
+        }
+        else
+        {
+            var next=Compact(AsyncButton("Continue with USB",Continue,true));
+            WizardFlowPage.BindPcPasswordConfirmation(password,next);
+            body.Children.Add(next);
+        }
     }
 }

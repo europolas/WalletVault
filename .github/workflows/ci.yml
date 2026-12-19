@@ -70,6 +70,8 @@ jobs:
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
           set -o pipefail
           log="$RUNNER_TEMP/android-build.log"
+          # Only switch the Central endpoint after it explicitly rate-limits this runner.
+          export GRADLE_USER_HOME="${GRADLE_USER_HOME:-$HOME/.gradle}"
           for attempt in 1 2 3; do
             if python3 scripts/build-android.py 2>&1 | tee "$log"; then
               exit 0
@@ -79,6 +81,20 @@ jobs:
             if (( attempt < 3 )) && grep -Eq 'Could not (resolve all (artifacts|files|dependencies) for configuration|GET |HEAD |download )' "$log" &&
                ! grep -Eq '(^error|^e: | > .* FAILED$|tests completed, .* failed|Lint found .* errors)' "$log"; then
               echo "::warning::Gradle dependency resolution failed on attempt $attempt. Retrying."
+              if grep -Eq 'repo.maven.apache.org/.*(429|Too Many Requests)' "$log"; then
+                mkdir -p "$GRADLE_USER_HOME/init.d"
+                cat > "$GRADLE_USER_HOME/init.d/central-retry.gradle" <<'GRADLE'
+          settingsEvaluated { settings ->
+              [settings.pluginManagement.repositories, settings.dependencyResolutionManagement.repositories].each { repos ->
+                  repos.withType(MavenArtifactRepository).configureEach { repo ->
+                      if (repo.url.host == 'repo.maven.apache.org') {
+                          repo.url = 'https://maven-central.storage-download.googleapis.com/maven2/'
+                      }
+                  }
+              }
+          }
+          GRADLE
+              fi
               sleep "$((attempt * 30))"
               continue
             fi

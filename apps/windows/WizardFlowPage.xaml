@@ -18,6 +18,10 @@
      <Grid.ColumnDefinitions>
       <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
      </Grid.ColumnDefinitions>
+     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+     <TextBlock x:Name="PhoneHint" Grid.Row="1" Grid.ColumnSpan="4" Style="{StaticResource Caption}"
+                Visibility="Collapsed" TextWrapping="Wrap" Margin="0,8,0,0" AutomationProperties.LiveSetting="Polite"
+                Text="Connect in File transfer mode and tap Start USB setup on the phone."/>
      <Grid x:Name="DeviceSlot" Grid.Column="0">
       <local:AccessibleComboBox x:Name="UsbDevices" Width="280" MinWidth="0" MaxWidth="{Binding ActualWidth, ElementName=DeviceSlot}"
                                 HorizontalAlignment="Left" VerticalAlignment="Center" DisplayMemberPath="Name" IsSynchronizedWithCurrentItem="False"

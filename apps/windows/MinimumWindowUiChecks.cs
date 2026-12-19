@@ -132,9 +132,18 @@ public partial class MainWindow
                 await Fit();
             }
             Rect Area(FrameworkElement e) => e.TransformToAncestor(root).TransformBounds(new Rect(e.RenderSize));
-            async Task Shot(string name)
+            async Task Shot(string name, bool tall = false)
             {
-                await Fit();
+                if (!tall) await Fit();
+                else
+                {
+                    // The QA desktop may be shorter than the simulated high-DPI monitor.
+                    MinHeight += 240;
+                    Height = MinHeight;
+                    if (!SetQaWindowBounds(handle, IntPtr.Zero, bounds.Left, bounds.Top, (int)Math.Round(MinWidth * scale),
+                        (int)Math.Round(MinHeight * scale), 0x0014)) throw new Exception("size");
+                    await Layout();
+                }
                 var all = Descendants(root).OfType<FrameworkElement>().Where(x => x.IsVisible && x.ActualHeight > 0 && x.ActualWidth > 0).ToList();
                 string steps = "";
                 if (ContentHost.Content is WizardFlowPage w)
@@ -159,7 +168,7 @@ public partial class MainWindow
                     ActualWidth,
                     ActualHeight,
                     scroll = all.OfType<ScrollViewer>().Where(s => s.ScrollableHeight > .01 || s.ScrollableWidth > .01).Select(s => new { s.Name, s.ScrollableHeight, s.ScrollableWidth, s.ViewportHeight, s.ActualWidth, v = s.ComputedVerticalScrollBarVisibility.ToString() }),
-                    data = all.Where(e => e is TextBlock or ButtonBase or TextBox or ComboBox or PasswordBox or Expander or DataGrid or ScrollViewer || e is Border b && b.CornerRadius.TopLeft >= 5).Select(e =>
+                    data = all.Where(e => e is PixelQrImage or TextBlock or ButtonBase or TextBox or ComboBox or PasswordBox or Expander or DataGrid or ScrollViewer || e is Border b && b.CornerRadius.TopLeft >= 5).Select(e =>
                     {
                         var a = Area(e);
                         var t = e as TextBlock;
@@ -313,6 +322,32 @@ public partial class MainWindow
                 await Layout();
                 if (page != "phone" || PageTitle.Text != "Security") throw new InvalidOperationException("Escape did not open Security.");
             }
+            async Task SelectPhone(WizardFlowPage wizard, string name, bool passwordRequired = false)
+            {
+                var start = (Button)wizard.PhoneAction.Content;
+                var picker = wizard.UsbDevices;
+                if (start.IsEnabled || !wizard.Refresh.IsEnabled || !wizard.PhoneHint.IsVisible || wizard.PhoneState.IsVisible ||
+                    Area(wizard.PhoneHint).Top < Area(picker).Bottom || Math.Abs(Area(wizard.PhoneHint).Left - Area(picker).Left) > 1)
+                    throw new InvalidOperationException("USB initial state: " + name);
+                var target = new UsbTarget("Test phone", "synthetic", true);
+                picker.SetTargets([target]);
+                if (start.IsEnabled) throw new InvalidOperationException("Start before selection");
+                picker.SelectedItem = target;
+                if (start.IsEnabled == passwordRequired) throw new InvalidOperationException("Start after selection");
+                picker.SetTargets([]);
+                if (start.IsEnabled) throw new InvalidOperationException("Disconnected phone left Start enabled");
+                picker.SetTargets([target]);
+                picker.SelectedItem = target;
+                await Shot(name);
+            }
+            await Test("recovery-start", async () =>
+            {
+                await Page("phone");
+                ShowRecoveryPhrase();
+                await Shot("phrase-fresh");
+                await SelectPhone((WizardFlowPage)PageHost.Content, "phrase-ready");
+                await EscapeToSecurity();
+            });
             await Test("pin", async () =>
             {
                 await Page("phone");
@@ -324,6 +359,7 @@ public partial class MainWindow
                 if (pin.PhoneState.IsVisible || !Equals(pin.Refresh.Content,"Refresh") || Area(start).Left <= Area(pin.Refresh).Right ||
                     Math.Abs(Area(start).Top - Area(pin.Refresh).Top) > 1)
                     throw new InvalidOperationException("PIN actions are not aligned.");
+                await SelectPhone(pin, "pin-ready");
                 var result = new TaskCompletionSource<JsonObject>(TaskCreationOptions.RunContinuationsAsynchronously);
                 core.ExecuteForSmokeTest = (request, optical, secret, token) => Equals(request["action"], "phone_maintenance")
                     ? result.Task : fixture(request, optical, secret, token);
@@ -340,7 +376,7 @@ public partial class MainWindow
                     core.ExecuteForSmokeTest = fixture;
                     await Layout();
                 }
-                if (!start.IsEnabled || !Equals(start.Content, "Retry")) throw new InvalidOperationException("PIN Retry state.");
+                if (start.IsEnabled || !Equals(start.Content, "Start")) throw new InvalidOperationException("PIN retry requires device.");
                 await EscapeToSecurity();
                 await Page("phone");
                 ShowVerifiedPinChange();
@@ -355,10 +391,11 @@ public partial class MainWindow
                 };
                 try
                 {
+                    await SelectPhone(pin, "pin-retry");
                     Click((Button)pin.PhoneAction.Content);
                     await Layout();
                     await Shot("pin-usb");
-                    if (!pin.Refresh.IsEnabled || !pin.PhoneState.IsVisible || pin.PhoneAction.Content is not Button { IsEnabled: false, Content: "Started" })
+                    if (!pin.Refresh.IsEnabled || pin.PhoneState.IsVisible || pin.PhoneAction.Content is not Button { IsEnabled: false, Content: "Started" })
                         throw new InvalidOperationException("PIN USB actions.");
                     await EscapeToSecurity();
                 }
@@ -408,6 +445,13 @@ public partial class MainWindow
                         throw new InvalidOperationException("QR scan card does not fit.");
                     if (check.FinalStep != 2 || check.ActiveStep != 0 || view.ZoomTitle.IsVisible || !scan.IsVisible)
                         throw new InvalidOperationException("Unexpected pairing steps.");
+                    double small = view.ZoomQr.ActualWidth;
+                    await Shot("pairing-tall", tall:true);
+                    if (view.ZoomQr.ActualWidth < small + 100 || Area(view.CloseZoom).Bottom > Area(check.PageScroll).Bottom + 1 ||
+                        Area(view.CloseZoom).IntersectsWith(Area(view.ZoomQr)))
+                        throw new InvalidOperationException("QR did not grow in a taller window.");
+                    await Fit();
+                    if (Math.Abs(view.ZoomQr.ActualWidth - small) > 1) throw new InvalidOperationException("QR did not shrink back.");
                     Click(check.Back);
                     await WaitForWizardCondition(() => !busy);
                     await Layout();
@@ -485,7 +529,12 @@ public partial class MainWindow
                 if (flow.PhoneState.IsVisible || start.IsEnabled || AutomationProperties.GetName(start) != "Start" ||
                     Area(start).Left <= Area(flow.Refresh).Right || Math.Abs(Area(start).Top - Area(flow.Refresh).Top) > 1)
                     throw new InvalidOperationException("Replacement actions are not aligned.");
+                await SelectPhone(flow,"rebind-selected",passwordRequired:true);
                 Descendants(flow).OfType<PasswordBox>().Single().Password = "synthetic";
+                flow.UsbDevices.SelectedItem = null;
+                if (start.IsEnabled) throw new InvalidOperationException("Password alone enabled Start.");
+                flow.UsbDevices.SelectedIndex = 0;
+                await Shot("rebind-ready");
                 var result = new TaskCompletionSource<JsonObject>(TaskCreationOptions.RunContinuationsAsynchronously);
                 core.ExecuteForSmokeTest = (request, optical, secret, token) => Equals(request["action"], "rebind_tpm_records")
                     ? result.Task : fixture(request, optical, secret, token);

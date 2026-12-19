@@ -85,12 +85,12 @@ public partial class MainWindow
                     if (files[i] == "recovery-phrase")
                     {
                         var refresh = wizard.Refresh;
-                        var send = GetButton(wizard, "Send to phone");
+                        var send = GetButton(wizard, "Start");
                         if (Descendants(wizard).OfType<Button>().Any(b => AutomationProperties.GetName(b)=="Done") ||
                             !Equals(refresh.Content,"Refresh") || !send.IsVisible ||
                             Math.Abs(refresh.ActualHeight - wizard.UsbDevices.ActualHeight) > 1)
                             throw new InvalidOperationException("Recovery actions are duplicated, wrapped, or misaligned.");
-                        if (!escape) Click(send);
+                        if (send.IsEnabled || !wizard.PhoneHint.IsVisible) throw new InvalidOperationException("Recovery requires a device.");
                     }
                     if (escape) Escape(); else Click(wizard.Back);
                     await Layout(); VerifyHome();

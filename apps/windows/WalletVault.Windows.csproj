@@ -10,8 +10,8 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>WalletVault</AssemblyName>
-    <Version>0.4.37-dev</Version>
-    <AssemblyVersion>0.4.37.0</AssemblyVersion>
+    <Version>0.4.38-dev</Version>
+    <AssemblyVersion>0.4.38.0</AssemblyVersion>
     <NeutralLanguage>en</NeutralLanguage>
     <!-- UI and fallback resources are English. Keep globalization/region support. -->
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
@@ -22,6 +22,7 @@
   <ItemGroup>
     <Compile Remove="AirgapDialog.cs;Dialogs.cs;HelpForm.cs;MainForm.cs;MainLayout.cs;ManualApprovalDialog.cs;NetworkSettingsForm.cs;ProviderSettings.cs;Theme.cs;WalletTreeView.cs;WindowChrome.cs;WindowCaption.cs" />
     <Resource Include="Assets/WalletVault.ico" />
+    <EmbeddedResource Include="Assets/Currencies/*.png" LogicalName="WalletVault.Currencies.%(Filename).png" />
     <None Update="UiFixture.json" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
     <AssemblyMetadata Include="WalletVault.MoneroDaemonSha256" Value="$(WalletVaultMoneroDaemonSha256)" Condition="'$(WalletVaultMoneroDaemonSha256)' != ''" />
     <EmbeddedResource Include="StarterGuideContent.json" LogicalName="WalletVault.StarterGuideContent.json" />

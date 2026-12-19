@@ -145,6 +145,8 @@ public partial class WizardFlowPage : UserControl
     {
         start.Margin = new Thickness(0);
         start.MinWidth = 80;
+        PhoneHint.Visibility = Visibility.Visible;
+        PhoneState.Visibility = Visibility.Collapsed;
         PhoneAction.Content = start;
         PhoneAction.Visibility = Visibility.Visible;
     }

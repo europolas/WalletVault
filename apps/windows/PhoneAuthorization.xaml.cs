@@ -87,16 +87,35 @@ public partial class PhoneAuthorization : UserControl
         var grid = (Grid)ZoomPanel.Child;
         grid.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
         grid.ColumnDefinitions.Add(new());
-        grid.ColumnDefinitions.Add(new() { Width = new GridLength(88) });
+        // Release the balancing space as the square grows, then use the full row
+        // once there is enough height for the response button below the image.
+        var balance = new ColumnDefinition();
+        grid.ColumnDefinitions.Add(balance);
         Grid.SetRow(CloseZoom, 1);
         CloseZoom.HorizontalAlignment = HorizontalAlignment.Left;
         CloseZoom.VerticalAlignment = VerticalAlignment.Bottom;
         CloseZoom.Margin = new Thickness(0);
         Grid.SetColumn(ZoomQr, 1);
         ZoomQr.Margin = new Thickness(8, 0, 8, 0);
+        ZoomQr.MaxWidth = ZoomQr.MaxHeight = double.PositiveInfinity;
         ZoomQr.FillAvailableArea = true;
         // Reserve the first step heading, subtitle and card insets above the QR.
-        void FitScan() => ZoomPanel.Height = Math.Max(320, pageScroll.ActualHeight - 88);
+        void FitScan()
+        {
+            double height = Math.Max(320, pageScroll.ActualHeight - 88);
+            ZoomPanel.Height = height;
+            double width = grid.ActualWidth;
+            if (width <= 0) return;
+            double adjacent = width - CloseZoom.DesiredSize.Width - 16;
+            bool stacked = height - 26 >= adjacent + CloseZoom.DesiredSize.Height - CloseZoom.Margin.Top + 12;
+            balance.Width = new GridLength(stacked ? 0 : Math.Clamp(adjacent - (height - 26), 0, 88));
+            Grid.SetRow(CloseZoom, stacked ? 2 : 1);
+            CloseZoom.Margin = stacked ? new Thickness(0, 12, 0, 0) : new Thickness(0);
+            Grid.SetColumn(ZoomQr, stacked ? 0 : 1);
+            Grid.SetColumnSpan(ZoomQr, stacked ? 3 : 1);
+            ZoomQr.Margin = stacked ? new Thickness(0) : new Thickness(8, 0, 8, 0);
+        }
+        grid.SizeChanged += (_, _) => FitScan();
         pageScroll.SizeChanged += (_, _) => FitScan();
         FitScan();
     }

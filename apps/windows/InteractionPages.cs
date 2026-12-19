@@ -66,6 +66,9 @@ public partial class MainWindow
         var existingRecovery = purpose == "restore_full" && restoringFullProfile ? PageHost.Content as WizardFlowPage : null;
         var existingPin = purpose == "change_pin" && PageHost.Content is WizardFlowPage { StableSteps: true } pin ? pin : null;
         var existingWizard = existingPayment ?? existingRecovery ?? existingPin;
+        var chosenPhone = fileMode && (existingPin != null || replacing || rebinding) &&
+            PageHost.Content is WizardFlowPage { PhoneAction.Content: Button } origin
+            ? origin.UsbDevices.SelectedItem as UsbTarget : null;
         if (existingPin != null)
         {
             existingPin.ContainsApproval = true;
@@ -74,7 +77,7 @@ public partial class MainWindow
             existingPin.UsbDevices.SelectedItem = null;
             existingPin.UsbDevices.IsEnabled = existingPin.Refresh.IsEnabled = existingPin.Manual.IsEnabled = fileMode;
             existingPin.PhoneState.Text = "Waiting for device";
-            existingPin.PhoneState.Visibility = fileMode ? Visibility.Visible : Visibility.Collapsed;
+            existingPin.PhoneState.Visibility = Visibility.Collapsed;
         }
         if(existingRecovery?.GetStepContent(Math.Max(0,existingRecovery.PasswordStep)) is StackPanel recoveryForm)
             foreach(var input in recoveryForm.Children.OfType<PasswordBox>()) input.Clear();
@@ -93,7 +96,12 @@ public partial class MainWindow
             : null;
         var wizard = (WizardFlowPage?)batch ?? existingWizard ?? PhoneApprovalWizard(purpose, fileMode, qrEnrollment, pairingQr);
         if (replacementStarted && wizard != null)
-            wizard.SetPhoneStart(new Button { Content = "Started", IsEnabled = false });
+        {
+            var started = new Button { Content = "Started", IsEnabled = false };
+            started.SetResourceReference(StyleProperty, "Primary");
+            AutomationProperties.SetName(started,"Started");
+            wizard.SetPhoneStart(started);
+        }
         int phoneStep = pairingQr ? 0 : existingRecovery!=null ? Math.Max(0,existingRecovery.PasswordStep)+1 : existingPayment == null ? 1 : 2;
         bool steppedUsb = fileMode && !qrEnrollment && wizard != null && batch == null && existingPin == null && existingRecovery == null;
         var usbInstructions = steppedUsb ? new StackPanel() : null;
@@ -501,6 +509,14 @@ public partial class MainWindow
                         return;
                     }
                     if (batch != null) batch.WaitingForDevice(null, lost: previous != null);
+                    if (chosenPhone != null)
+                    {
+                        // Never redirect this request to a different automatically detected phone.
+                        usbDevices.SelectedItem = found.FirstOrDefault(t => t.Path == chosenPhone.Path && t.Portable == chosenPhone.Portable);
+                        if (usbDevices.SelectedItem == null && wizard != null)
+                            wizard.PhoneHint.Text = "Reconnect the selected phone in File transfer mode.";
+                        return;
+                    }
                     var portable = found.Where(t => t.Portable).Take(2).ToArray();
                     view.UsbState.Text = found.Length > 0 ? "Select your phone or removable USB storage."
                         : "Connect your phone in File transfer (MTP) mode and tap Start USB setup in WalletVault.";
@@ -826,11 +842,7 @@ public partial class MainWindow
                 Margin=VerticalBlockPanel.Before,Child=new Image{Source=QrImage(packet),Width=240,Height=240}});
             return;
         }
-        var phone = wizard.UsbDevices;
-        var state=T("Connect in File transfer mode and tap Start USB setup on the phone.","Caption");
-        state.Margin = new Thickness(0, 0, 12, 12);
-        var controls=new StackPanel();
-        controls.Children.Add(state);
+        var state=wizard.PhoneHint;
         var lifetime=new CancellationTokenSource();
         var clock=Stopwatch.StartNew();
         var timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
@@ -852,12 +864,8 @@ public partial class MainWindow
         timer.Tick+=(_,_)=>wizard.SetCountdown(timeoutMs-clock.ElapsedMilliseconds);
         wizard.SetCountdown(timeoutMs);timer.Start();
 
-        bool transferring=false;
-        Button? send=null;
-        send=Compact(AsyncButton("Send to phone",async()=>
+        BindPhoneStart(wizard, async target =>
         {
-            if(transferring||token.IsCancellationRequested||phone.SelectedItem is not UsbTarget target)return;
-            transferring=true;send!.IsEnabled=wizard.Refresh.IsEnabled=phone.IsEnabled=false;
             try
             {
                 wizard.MoveTo(1,"Waiting for phone",true);
@@ -873,36 +881,9 @@ public partial class MainWindow
             {
                 if(wizard.IsLoaded)wizard.FailActive("Session ended. Open Show recovery phrase again.");
             }
-            finally
-            {
-                transferring=false;
-                wizard.Refresh.IsEnabled=phone.IsEnabled=!token.IsCancellationRequested;
-                UpdateSend();
-            }
-        },true));
-        controls.Children.Add(send);
-        wizard.SetSessionAction(controls);
-        void UpdateSend()=>send.IsEnabled=!transferring&&!token.IsCancellationRequested&&
-            !wizard.NavigationUnlocked&&phone.SelectedItem is UsbTarget;
-        phone.SelectionChanged+=(_,_)=>UpdateSend();
-        async Task Refresh()
-        {
-            if(transferring||token.IsCancellationRequested)return;
-            using var exchange=new UsbExchange();
-            var devices=testing ? new[] { new UsbTarget("Test phone", "synthetic", false) } : await exchange.Targets(token);
-            if(!wizard.IsLoaded||token.IsCancellationRequested)return;
-            var previous = phone.SelectedItem as UsbTarget;
-            phone.SetTargets(devices);
-            phone.SelectedItem = devices.Length == 1 ? devices[0] : devices.FirstOrDefault(device => device == previous);
-            wizard.PhoneState.Text=devices.Length>0?"Connected":"No phone found";
-            UpdateSend();
-        }
-        wizard.Refresh.Click+=async(_,_)=>await RunUiAction(Refresh);
-        // The form may already be loaded when its controls are configured.
-        if (wizard.IsLoaded) _ = RunUiAction(Refresh);
-        else wizard.Loaded += async (_, _) => await RunUiAction(Refresh);
-        UpdateSend();
+        }, lifetime:token);
     }
+
     private const string PinSubtitle = "Authorize on your paired offline phone.";
 
     private void ShowVerifiedPinChange()
@@ -922,13 +903,11 @@ public partial class MainWindow
             new("Confirm with PC password", "Enter your current PC password."));
         PageHeading.Visibility = Visibility.Collapsed;
         host.Content = intro;
-        Button start = null!;
-        start = Compact(AsyncButton("Start", async () =>
+        Button? qrStart = null;
+        async Task ChangePin()
         {
-            if (busy || !start.IsEnabled) return;
-            start.IsEnabled = false;
-            start.Content = "Started";
-            System.Windows.Automation.AutomationProperties.SetName(start, "Started");
+            if (busy) return;
+            if (qrStart != null) qrStart.IsEnabled = false;
             intro.MoveTo(0, "Starting…", true);
             long epoch = storageEpoch;
             pinChangeReceiptVerified = false;
@@ -958,16 +937,23 @@ public partial class MainWindow
                 string reason = lastOperationFailure ?? "No valid completion receipt was received. Check the phone before trying again.";
                 current.FailActive(pinChangeReceiptVerified ? reason + " " + PinAlreadyChanged : reason);
                 if (pinChangeReceiptVerified) return;
-                start.Content = "Retry";
-                System.Windows.Automation.AutomationProperties.SetName(start, "Retry");
-                start.IsEnabled = true;
-                if (intro.PhoneAction.Content == null) current.SetStepContent(current.ActiveStep, start);
+                if (qrStart != null)
+                {
+                    qrStart.Content = "Retry";
+                    AutomationProperties.SetName(qrStart, "Retry");
+                    qrStart.IsEnabled = true;
+                    current.SetStepContent(current.ActiveStep, qrStart);
+                }
             }
-        }, true));
-        start.Loaded += (_, _) => { if (start.IsEnabled) start.Focus(); };
+        }
         if (intro.PhoneCard.Visibility == Visibility.Visible)
-            intro.SetPhoneStart(start);
-        else intro.SetStepContent(0, start);
+            BindPhoneStart(intro, _ => ChangePin());
+        else
+        {
+            qrStart = Compact(AsyncButton("Start", ChangePin, true));
+            qrStart.Loaded += (_, _) => { if (qrStart.IsEnabled) qrStart.Focus(); };
+            intro.SetStepContent(0, qrStart);
+        }
         intro.MoveTo(0, "Ready");
         HoldWizardNavigation(intro);
     }

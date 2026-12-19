@@ -19,7 +19,7 @@ public sealed class PixelQrImage : Image
         if (!FitWholeModules || Source is not BitmapSource source)
             return base.MeasureOverride(constraint);
         var dpi = VisualTreeHelper.GetDpi(this);
-        double available = Math.Min(1024, Math.Min(constraint.Width * dpi.DpiScaleX, constraint.Height * dpi.DpiScaleY));
+        double available = Math.Min(constraint.Width * dpi.DpiScaleX, constraint.Height * dpi.DpiScaleY);
         int modules = source.PixelWidth;
         double pixels = FillAvailableArea ? Math.Floor(available) : Math.Max(1, Math.Floor(available / modules)) * modules;
         return new Size(pixels / dpi.DpiScaleX, pixels / dpi.DpiScaleY);
