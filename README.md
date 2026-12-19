@@ -7,32 +7,32 @@ WalletVault is a self-custody wallet for **Windows 11 x64**. You can create or i
 > [!WARNING]
 > **Development build for testing.** WalletVault has not undergone an independent security audit. It can broadcast real transactions. Use a disposable profile and empty wallets while evaluating it. Keep existing keys and backups independent of WalletVault. Never put real secrets in a bug report, an AI prompt or a test fixture.
 
-![WalletVault on Windows showing the wallet list with example balances](https://walletvault.dev/wave-0431/assets/screens/light-wallets.png)
+![WalletVault on Windows showing the wallet list with example balances](https://walletvault.dev/wave-0439/assets/screens/light-wallets.png)
 
 ## Current downloads
 
-The **17 December 2026** Windows build keeps the Send Crypto form in place when the address book opens. The recipient picker replaces the transaction overview. The first launch uses the minimum window size for the display. Subsequent launches restore the saved window size and position.
+The **19 December 2026** builds let you change the phone pairing type before creating a wallet. Install both updates to use this feature. In **Security → Pairing type**, choose QR or USB. Confirm the method on your paired phone and enter your PC password in Windows to save it.
 
 | Package | Requirements | Download | Bytes |
 | --- | --- | --- | ---: |
-| Windows **0.4.38-dev** | Windows 11 x64, TPM 2.0 | [Portable ZIP](https://walletvault.dev/chatgpt/downloads/WalletVault-Windows-x64-0.4.38-dev.zip) · [SHA-256](https://walletvault.dev/chatgpt/downloads/WalletVault-Windows-x64-0.4.38-dev.zip.sha256) | 97,871,990 |
-| Phone **0.3.49-dev** | Android 11 or later, ARM64 | [Separate APK](https://walletvault.dev/chatgpt/downloads/WalletVault-Phone-arm64-0.3.49-dev.apk) · [SHA-256](https://walletvault.dev/chatgpt/downloads/WalletVault-Phone-arm64-0.3.49-dev.apk.sha256) | 7,015,332 |
+| Windows **0.4.39-dev** | Windows 11 x64, TPM 2.0 | [Portable ZIP](https://walletvault.dev/chatgpt/downloads/WalletVault-Windows-x64-0.4.39-dev.zip) · [SHA-256](https://walletvault.dev/chatgpt/downloads/WalletVault-Windows-x64-0.4.39-dev.zip.sha256) | 97,873,446 |
+| Phone **0.3.50-dev** | Android 11 or later, ARM64 | [Separate APK](https://walletvault.dev/chatgpt/downloads/WalletVault-Phone-arm64-0.3.50-dev.apk) · [SHA-256](https://walletvault.dev/chatgpt/downloads/WalletVault-Phone-arm64-0.3.50-dev.apk.sha256) | 8,683,508 |
 
-The ZIP includes the Windows runtime. The phone app is a separate download for Maximum protection. The [release manifest](releases/0.4.38-dev/qa-release.json) records the source commit, URL, size and digest of each file. The two packages have independent release histories. See the [Windows changes and test scope](releases/0.4.38-dev/README.md).
+The ZIP includes the Windows runtime. The phone app is a separate download for Maximum protection. The [release manifest](releases/0.4.39-dev/qa-release.json) records the source commit, URL, size and digest of each file. The two packages have independent release histories. See the [Windows changes and test scope](releases/0.4.39-dev/README.md).
 
 ### Check the downloads
 
 Run the applicable command in PowerShell from the download directory.
 
 ```powershell
-Get-FileHash .\WalletVault-Windows-x64-0.4.38-dev.zip -Algorithm SHA256
-Get-FileHash .\WalletVault-Phone-arm64-0.3.49-dev.apk -Algorithm SHA256
+Get-FileHash .\WalletVault-Windows-x64-0.4.39-dev.zip -Algorithm SHA256
+Get-FileHash .\WalletVault-Phone-arm64-0.3.50-dev.apk -Algorithm SHA256
 ```
 
 | File | Expected SHA-256 |
 | --- | --- |
-| ZIP | `4825051c0b3d50596e8253ef4d1002b56dc8798169d256309ed92049bb5cb745` |
-| APK | `b3a75f814b74034cb285335c48ad6f9062e872ac6457275ba5f32dcaf4cae933` |
+| ZIP | `e222fbd068134d9c1977705c665c6c28b7fcc0a2dcf3f90449a07f283281554c` |
+| APK | `7f54ee86967c5956bcd4f706f7cef120beba41915f151c1d34c16a34d901cd76` |
 
 Compare all 64 characters, ignoring case. Stop if anything differs. A matching hash checks file integrity against that reference. A compromised download site could replace both the file and its checksum. These QA packages have no production signing assurance.
 
@@ -109,7 +109,7 @@ cd WalletVault
 git status --short
 ```
 
-The commands below build your checkout. The release manifest identifies the original Windows and Android source commits. In a clone with the original release history, use `git switch --detach win-v0.4.38-dev` or `git switch --detach android-v0.3.49-dev` in the respective checkout to inspect those versions. Local builds have their own signing identity and may differ byte for byte from the downloads.
+The commands below build your checkout. The release manifest identifies the original Windows and Android source commits. In a clone with the original release history, use `git switch --detach win-v0.4.39-dev` or `git switch --detach android-v0.3.50-dev` in the respective checkout to inspect those versions. Local builds have their own signing identity and may differ byte for byte from the downloads.
 
 ### Windows desktop
 
