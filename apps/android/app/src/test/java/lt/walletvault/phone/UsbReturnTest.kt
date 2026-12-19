@@ -74,6 +74,16 @@ class UsbReturnTest {
         assertTrue(all(activity.window.decorView).filterIsInstance<TextView>().any{it.text=="Checking for request…"})
         assertFalse(all(activity.window.decorView).filterIsInstance<EditText>().any())
         capture(activity,"android-auto-waiting.png")
+        val buttons = all(activity.window.decorView).filterIsInstance<Button>().filter { it.visibility == View.VISIBLE }
+        assertEquals(listOf("Open a request file manually", "Stop process"), buttons.map { it.text.toString() })
+        assertTrue(buttons.all { it.backgroundTintList == null && it.background is android.graphics.drawable.GradientDrawable })
+        assertEquals(buttons.first().height, buttons.last().height)
+        assertEquals(buttons.first().width, buttons.last().width)
+        buttons.last().performClick()
+        assertNull(field.get(activity))
+        assertTrue(all(activity.window.decorView).filterIsInstance<Button>().any { it.text == "Scan QR code" && it.visibility == View.VISIBLE })
+        field.set(activity, UsbMailbox(folder))
+        MainActivity::class.java.getDeclaredMethod("showUsbWaiting").apply { isAccessible = true }.invoke(activity)
         controller.pause();assertNull(field.get(activity));controller.stop().destroy()
     }
     @Test fun nativeUsbPairProducesOnlyEncryptedFileAndComparisonAndSavePickerDoesNotDiscardIt() {

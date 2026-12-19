@@ -156,7 +156,13 @@ class UsbWizardTest {
         capture(a, if (usb) "pairing-usb.png" else "pairing-qr.png")
         val pin = all(a.window.decorView).filterIsInstance<EditText>().single()
         pin.setText(f.getString("pin"))
-        pin.onEditorAction(EditorInfo.IME_ACTION_DONE)
+        assertFalse(screen.contains("Review the action"))
+        val proceed = all(a.window.decorView).filterIsInstance<Button>().single { it.text == "Proceed" }
+        assertTrue(proceed.filterTouchesWhenObscured)
+        assertTrue(proceed.top >= pin.bottom)
+        assertEquals(pin.width, proceed.width)
+        if (usb) pin.onEditorAction(EditorInfo.IME_ACTION_DONE) else click(a, "Proceed")
+        assertFalse(proceed.isEnabled)
         if (usb) {
             await { texts(a).contains("Response sent") }
             assertEquals(1, flow.folder.files.keys.count { it.endsWith(".wvresponse") })
@@ -219,7 +225,10 @@ class UsbWizardTest {
         val request=JSONObject().put("protocol","WalletVault/PhoneAction/1").put("action","recovery_phrase").toString()
         val flow=prepare(a,request,f.getString("store"));flow.approve()
         await { all(a.window.decorView).filterIsInstance<EditText>().size==1 }
-        val pin=all(a.window.decorView).filterIsInstance<EditText>().single();pin.setText(f.getString("pin"));pin.onEditorAction(EditorInfo.IME_ACTION_DONE)
+        capture(a, "recovery-pin.png")
+        val pin = all(a.window.decorView).filterIsInstance<EditText>().single()
+        pin.setText(f.getString("pin"))
+        click(a, "Proceed")
         await { texts(a).any { it.contains("Record all 24 words") } }
         assertFalse(flow.storage.isUnlocked);assertEquals(1,flow.authCount());assertFalse(flow.folder.files.keys.any{it.endsWith(".wvresponse")})
         controller.pause().stop().destroy()

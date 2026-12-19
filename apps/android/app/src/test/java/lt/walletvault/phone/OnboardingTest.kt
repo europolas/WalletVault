@@ -92,7 +92,7 @@ class OnboardingTest {
         assertTrue(inputs[0].hasFocus()); assertTrue(inputs[0].showSoftInputOnFocus)
         assertFalse(inputs[0].isSaveEnabled)
         assertEquals(EditorInfo.IME_ACTION_DONE, inputs[1].imeOptions and EditorInfo.IME_MASK_ACTION)
-        assertEquals(0, all(activity.window.decorView).filterIsInstance<Button>().count { it.visibility == View.VISIBLE })
+        assertEquals("Proceed", all(activity.window.decorView).filterIsInstance<Button>().single { it.visibility == View.VISIBLE }.text)
         for (field in inputs) {
             field.requestFocus()
             for (digit in "72645183") {
@@ -110,7 +110,8 @@ class OnboardingTest {
     }
     @Test fun invalidOrMismatchedSetupPinStaysOnSamePageWithoutCreatingStore() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible(); val activity = controller.get(); showPair(activity)
-        val inputs = all(activity.window.decorView).filterIsInstance<EditText>(); inputs[0].setText("123"); inputs[1].setText("123"); inputs[1].onEditorAction(EditorInfo.IME_ACTION_DONE)
+        val inputs = all(activity.window.decorView).filterIsInstance<EditText>(); inputs[0].setText("123"); inputs[1].setText("123")
+        all(activity.window.decorView).filterIsInstance<Button>().single { it.text == "Proceed" }.performClick()
         assertNotNull(inputs[0].error); assertTrue(inputs[0].hasFocus())
         inputs[0].setText("72645183"); inputs[1].setText("72645184"); inputs[1].onEditorAction(EditorInfo.IME_ACTION_DONE)
         assertNotNull(inputs[1].error); assertTrue(inputs[1].hasFocus()); assertEquals("", inputs[1].text.toString())
@@ -137,7 +138,7 @@ class OnboardingTest {
         shadowOf(activity).receiveResult(started.intent, Activity.RESULT_OK, null)
         shadowOf(android.os.Looper.getMainLooper()).idle()
         assertEquals(2, all(activity.window.decorView).filterIsInstance<EditText>().size)
-        assertEquals(0, all(activity.window.decorView).filterIsInstance<Button>().count { it.visibility == View.VISIBLE })
+        assertEquals("Proceed", all(activity.window.decorView).filterIsInstance<Button>().single { it.visibility == View.VISIBLE }.text)
         controller.pause().stop().destroy()
     }
     @Test fun pairingIdentityUsesTheSameGroupedPublicKeyAsWindows() {

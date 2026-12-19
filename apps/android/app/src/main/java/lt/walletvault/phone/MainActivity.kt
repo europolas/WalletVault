@@ -271,19 +271,27 @@ class MainActivity : FragmentActivity() {
     }
     private fun showUsbWaiting() {
         showMessage("Checking for request…", "Connect USB and enable Android File transfer (MTP). Select this phone in the Windows authorization page. Requests and encrypted responses transfer automatically. Keep WalletVault open. Your PIN and Android security approval remain required.")
-        scan.visibility=View.GONE;openRequest.text="Stop process";openRequest.visibility=View.VISIBLE
-        openRequest.setOnClickListener{clearFlow();showIdle()}
-        val actions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        actions.addView(Button(this).apply{
-            text="Open a request file manually";isAllCaps=false;minHeight=dp(48);setTextColor(ink)
-            background=panel(surface,12)
-            setOnClickListener{clearFlow();pickerOpen=true;loadRequest.launch(arrayOf("application/octet-stream","*/*"))}
-        }, LinearLayout.LayoutParams(-1,-2))
-        (openRequest.parent as ViewGroup).removeView(openRequest)
-        openRequest.background=panel(surface,12)
-        openRequest.minHeight=dp(48)
-        actions.addView(openRequest,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(8)})
-        body.addView(actions,LinearLayout.LayoutParams(-1,-2).apply{topMargin=dp(20)})
+        scan.visibility = View.GONE
+        openRequest.visibility = View.GONE
+        fun secondaryButton(title: String, action: () -> Unit) = Button(this).apply {
+            text = title
+            isAllCaps = false
+            minHeight = dp(48)
+            setTextColor(ink)
+            backgroundTintList = null
+            background = panel(surface, 12)
+            filterTouchesWhenObscured = true
+            setOnClickListener { action() }
+        }
+        body.addView(secondaryButton("Open a request file manually") {
+            clearFlow()
+            pickerOpen = true
+            loadRequest.launch(arrayOf("application/octet-stream", "*/*"))
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(20) })
+        body.addView(secondaryButton("Stop process") {
+            clearFlow()
+            showIdle()
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
     }
     private val loadRequest = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         pickerOpen = false
@@ -363,6 +371,17 @@ class MainActivity : FragmentActivity() {
     private fun panel(fill: Int = surface, radius: Int = 16) = GradientDrawable().apply {
         setColor(fill); cornerRadius = dp(radius).toFloat(); setStroke(dp(1), Color.rgb(36, 57, 76))
     }
+    private fun primaryButton(title: String) = Button(this).apply {
+        text = title
+        isAllCaps = false
+        textSize = 17f
+        setTextColor(this@MainActivity.background)
+        background = panel(accent, 12)
+        backgroundTintList = ColorStateList.valueOf(accent)
+        setPadding(dp(16), dp(8), dp(16), dp(8))
+        minHeight = dp(56)
+        filterTouchesWhenObscured = true
+    }
     private fun label(value: CharSequence, size: Float = 15f, color: Int = ink, strong: Boolean = false) = TextView(this).apply {
         text = value; textSize = size; setTextColor(color); if (strong) setTypeface(typeface, Typeface.BOLD)
         setLineSpacing(dp(3).toFloat(), 1f); isSaveEnabled = false
@@ -402,10 +421,9 @@ class MainActivity : FragmentActivity() {
         surfaceCard=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; background=panel() }
         surfaceCard.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(surfaceCard, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(20); bottomMargin = dp(16) })
-        scan = Button(this).apply {
-            id = View.generateViewId(); setText(R.string.scan_qr); isAllCaps = false; textSize = 17f
-            setTextColor(this@MainActivity.background); background = panel(accent, 12); backgroundTintList = ColorStateList.valueOf(accent); setPadding(dp(16), dp(8), dp(16), dp(8)); minHeight = dp(56)
-            filterTouchesWhenObscured = true; setOnClickListener { if (jobs == 0) primaryAction() }
+        scan = primaryButton(getString(R.string.scan_qr)).apply {
+            id = View.generateViewId()
+            setOnClickListener { if (jobs == 0) primaryAction() }
             contentDescription = "Scan the computer QR code"
         }
         surfaceCard.addView(scan, cardActionParams())
@@ -674,33 +692,38 @@ class MainActivity : FragmentActivity() {
         val second = if (create) pinField("Repeat new WalletVault PIN") else null
         repeated = second
         if (second != null) { body.addView(second, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) }); first.imeOptions = EditorInfo.IME_ACTION_NEXT or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING }
-        if (!compact) body.addView(label(if (create) "WalletVault PIN: 4–8 digits; 8 random digits recommended. It is separate from Android screen lock. A forgotten PIN cannot be reset." else "Review the action. Approve using the keyboard ✓ key.", 12f, muted), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        val proceed = primaryButton("Proceed")
+        body.addView(proceed, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(if (compact) 8 else 12) })
+        if (create) body.addView(label("WalletVault PIN: 4–8 digits; 8 random digits recommended. It is separate from Android screen lock. A forgotten PIN cannot be reset.", 12f, muted), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
         fun submit(): Boolean {
-            if (jobs != 0) return true
+            if (jobs != 0 || !proceed.isEnabled || input !== first) return true
             val pin = first.text.toString()
             if (pin.length !in 4..8 || pin.any { it !in '0'..'9' }) { first.error = "Enter a 4–8 digit PIN"; focusPin(first); return true }
             if (second != null && second.text.toString() != pin) { second.text.clear(); second.error = "PINs do not match"; focusPin(second); return true }
+            proceed.isEnabled = false
             first.text.clear(); second?.text?.clear(); first.isEnabled = false; second?.isEnabled = false
             WindowCompat.getInsetsController(window, first).hide(WindowInsetsCompat.Type.ime())
             pinSubmitted = true; done(pin); return true
         }
+        proceed.setOnClickListener { submit() }
         if (second != null) first.setOnEditorActionListener { _, action, _ -> if (action == EditorInfo.IME_ACTION_NEXT) { focusPin(second); true } else false }
         (second ?: first).setOnEditorActionListener { _, action, event -> if (action == EditorInfo.IME_ACTION_DONE || event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_UP) submit() else false }
-        status(if (changingPin) "Choose a new WalletVault PIN and repeat it." else if (create) "First use · create and repeat your WalletVault PIN. This is not your Android screen PIN." else "Waiting for WalletVault PIN. Do not enter your PC password here.")
+        status(if (compact) "WalletVault PIN only. No PC password." else if (changingPin) "Choose a new WalletVault PIN and repeat it." else if (create) "First use · create and repeat your WalletVault PIN. This is not your Android screen PIN." else "Waiting for WalletVault PIN. Do not enter your PC password here.")
         focusPin(first)
     }
     private fun showPaymentPin(transfer: JSONObject, allowRecentBlockhashRefresh: Boolean, done: (String) -> Unit) {
         pinSubmitted = false
         newBody(); content.removeAllViews(); compactApprovalLayout(true)
         scan.visibility = View.GONE; openRequest.visibility = View.GONE
-        body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(12), dp(14), dp(12)); tag = "payment_approval" }
-        content.addView(body, FrameLayout.LayoutParams(-1, -1))
+        body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(6), dp(14), dp(6)); tag = "payment_approval" }
+        // Keep the summary and controls in view together. Allow overflow on small displays.
+        content.addView(ScrollView(this).apply { isFillViewport = true; addView(body) }, FrameLayout.LayoutParams(-1, -1))
         body.addView(label("Approve payment", 20f, ink, true))
         fun summaryRow(name: String, value: String, strong: Boolean = false) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
             row.addView(label(name, 13f, muted), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
             row.addView(label(value, 15f, ink, strong).apply { gravity = android.view.Gravity.END }, LinearLayout.LayoutParams(0, -2, 1f))
-            body.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
+            body.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
         }
         summaryRow("Network", transfer.getString("network"))
         summaryRow("Amount", "${transfer.getString("amount")} ${transfer.getString("symbol")}", true)
