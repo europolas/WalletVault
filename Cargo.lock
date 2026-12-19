@@ -2919,7 +2919,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "walletvault-cli"
-version = "0.4.39-dev"
+version = "0.4.40-dev"
 dependencies = [
  "futures",
  "hex",
@@ -2936,7 +2936,7 @@ dependencies = [
 
 [[package]]
 name = "walletvault-launcher"
-version = "0.4.39-dev"
+version = "0.4.40-dev"
 dependencies = [
  "windows-sys 0.61.2",
 ]
@@ -3177,7 +3177,7 @@ checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
 
 [[package]]
 name = "wv-core"
-version = "0.4.39-dev"
+version = "0.4.40-dev"
 dependencies = [
  "argon2",
  "base64 0.22.1",
@@ -3218,7 +3218,7 @@ dependencies = [
 
 [[package]]
 name = "wv-phone-bridge"
-version = "0.4.39-dev"
+version = "0.4.40-dev"
 dependencies = [
  "hex",
  "serde_json",
@@ -3231,7 +3231,7 @@ dependencies = [
 
 [[package]]
 name = "wv-platform"
-version = "0.4.39-dev"
+version = "0.4.40-dev"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",

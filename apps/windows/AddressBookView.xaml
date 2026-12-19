@@ -11,7 +11,7 @@
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
   <Grid x:Name="Toolbar" Margin="{x:Static local:VerticalBlockPanel.After}"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
    <Grid Grid.Column="1" Margin="{StaticResource TableControlGap}"><TextBox x:Name="Search" Style="{StaticResource TableSearchBox}" AutomationProperties.Name="Search recipients"/><TextBlock Text="&#xE721;" FontSize="16" FontFamily="{DynamicResource SymbolThemeFontFamily}" Margin="10,0,0,0" IsHitTestVisible="False" HorizontalAlignment="Left"/><TextBlock x:Name="SearchHint" Text="Search name or address…" Style="{StaticResource Caption}" FontSize="{DynamicResource BodyFontSize}" Margin="36,0,12,0" TextTrimming="CharacterEllipsis" IsHitTestVisible="False"/></Grid>
-   <local:AccessibleComboBox x:Name="Networks" Grid.Column="0" Width="{StaticResource TableFilterWidth}" Margin="{StaticResource TableControlGap}" AutomationProperties.Name="Filter recipients by network"/>
+   <local:AccessibleComboBox x:Name="Networks" Grid.Column="0" Width="{DynamicResource TableFilterWidth}" Margin="{StaticResource TableControlGap}" AutomationProperties.Name="Filter recipients by network"/>
    <Button x:Name="AddRecipient" Style="{StaticResource TableToolbarButton}" Grid.Column="2" Content="Add recipient"/>
   </Grid>
   <Grid Grid.Row="1">

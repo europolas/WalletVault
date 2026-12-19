@@ -48,6 +48,7 @@ public partial class SendCryptoView
         };
         string previous = AutomationProperties.GetName(signal.Text);
         if (previous == name) return;
+        signal.Text.Text = name;
         signal.Icon.Text=passed?"\uE73E":"\uEA18";
         signal.Icon.SetResourceReference(TextBlock.ForegroundProperty, passed ? "SuccessBrush" : "SecondaryTextBrush");
         signal.Text.SetResourceReference(ForegroundProperty, passed ? "SuccessBrush" : "SecondaryTextBrush");

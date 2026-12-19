@@ -456,7 +456,7 @@ Protection: common PC password + paired phone</value>
     <value>XMR restore height (0 scans from genesis)</value>
   </data>
   <data xml:space="preserve" name="Ui_PaymentPages_015">
-    <value>PC password (at least 12 characters)</value>
+    <value>PC password (12 to 1024 UTF-8 bytes)</value>
   </data>
   <data xml:space="preserve" name="Ui_PaymentPages_016">
     <value>Repeat PC password</value>
@@ -642,7 +642,7 @@ The one-operation signing process has already exited. Only the signed transactio
     <value>The PIN stays on your phone. The password is used only by the current one-operation process.</value>
   </data>
   <data xml:space="preserve" name="Ui_InteractionPages_021">
-    <value>New password (at least 12 characters)</value>
+    <value>New password (12 to 1024 UTF-8 bytes)</value>
   </data>
   <data xml:space="preserve" name="Ui_InteractionPages_022">
     <value>PC password</value>
@@ -657,7 +657,7 @@ The one-operation signing process has already exited. Only the signed transactio
     <value>Continue</value>
   </data>
   <data xml:space="preserve" name="Ui_InteractionPages_026">
-    <value>Passwords must match and contain at least 12 characters.</value>
+    <value>Passwords must match and contain 12 to 1024 UTF-8 bytes.</value>
   </data>
   <data xml:space="preserve" name="Ui_InteractionPages_027">
     <value>Cancel</value>

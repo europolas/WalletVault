@@ -163,10 +163,16 @@ class MainActivity : FragmentActivity() {
     private var primaryAction: () -> Unit = { beginScan() }
     private var securityResume: (() -> Unit)? = null
     private var securityGeneration = -1
+    private var settingScreenLock = false
+    private var requestDeadline = 0L
     private val secureLockSettings = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        val resume = securityResume; securityResume = null
+        settingScreenLock = false
+        val resume = securityResume ?: return@registerForActivityResult
+        securityResume = null
         if (securityGeneration != generation) return@registerForActivityResult
-        if (deviceSecure()) resume?.invoke()
+        if (SystemClock.elapsedRealtime() >= requestDeadline) expireFlow.run()
+        else if (deviceSecure()) resume()
+        else if (usbApprovalActive) showUsbInterrupted()
         else { showMessage("Screen lock required", "Android secure screen lock is not enabled. Your WalletVault PIN is separate and cannot replace it."); resetScanAction(); status("Set up Android screen lock, then scan a new QR code.") }
     }
     private class AlwaysMaskedPassword : PasswordTransformationMethod() {
@@ -182,11 +188,19 @@ class MainActivity : FragmentActivity() {
     private fun requireSecureDevice(packet: String): Boolean {
         if (deviceSecure()) return true
         showMessage("Screen lock required", "Set up an Android screen PIN, pattern or password before continuing. Your WalletVault PIN is separate. Pairing will resume when you return from Settings.")
-        securityGeneration = generation; securityResume = { connectOptical(packet) }
+        securityGeneration = generation; securityResume = { openRequestPacket(packet, requestDeadline) }
         if (::openRequest.isInitialized) openRequest.visibility = View.GONE; scan.setText(R.string.configure_screen_lock); scan.contentDescription = scan.text; scan.visibility = View.VISIBLE
         primaryAction = {
-            try { secureLockSettings.launch(Intent(DevicePolicyManager.ACTION_SET_NEW_PASSWORD)) }
-            catch (_: android.content.ActivityNotFoundException) { secureLockSettings.launch(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
+            if (!settingScreenLock) {
+                settingScreenLock = true
+                try {
+                    try { secureLockSettings.launch(Intent(DevicePolicyManager.ACTION_SET_NEW_PASSWORD)) }
+                    catch (_: android.content.ActivityNotFoundException) { secureLockSettings.launch(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
+                } catch (_: android.content.ActivityNotFoundException) {
+                    settingScreenLock = false
+                    status("Open Android Settings to enable screen lock, then start a new request.")
+                }
+            }
         }
         status("Android screen lock is required for hardware Keystore protection.")
         return false
@@ -292,7 +306,7 @@ class MainActivity : FragmentActivity() {
             require(JSONObject(packet).optString("protocol") in listOf("WalletVault/USBRequest/1", "WalletVault/PhoneAction/1")) { "Select the .wvrequest file saved by Windows in USB mode." }
             connectOptical(packet)
         } catch (e: Exception) { fail(e.message ?: "Could not read the PC request file.") }
-        else status("Request selection cancelled.")
+        else showIdle()
     }
     private val saveResponse = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         pickerOpen = false
@@ -402,7 +416,10 @@ class MainActivity : FragmentActivity() {
         }
         brand = LinearLayout(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
         brand.addView(ImageView(this).apply { setImageResource(R.drawable.ic_walletvault); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }, LinearLayout.LayoutParams(dp(36), dp(40)))
-        brand.addView(label("WalletVault", 25f, ink, true), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(12) })
+        brand.addView(label("WalletVault", 25f, ink, true).apply {
+            maxLines = 1
+            setAutoSizeTextTypeUniformWithConfiguration(14, 25, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
+        }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(12) })
         settingsButton = ImageButton(this).apply {
             contentDescription = "Settings"
             setImageResource(R.drawable.ic_settings)
@@ -457,6 +474,21 @@ class MainActivity : FragmentActivity() {
         (surfaceCard.layoutParams as LinearLayout.LayoutParams).apply { topMargin = dp(if (compact) 0 else 20); bottomMargin = dp(if (compact) 4 else 16); surfaceCard.layoutParams = this }
         ViewCompat.dispatchApplyWindowInsets(root, lastInsets)
     }
+    private inner class FormScroll : ScrollView(this@MainActivity) {
+        var pinAction: Button? = null
+        init { isSmoothScrollingEnabled = false }
+        override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
+            super.onLayout(changed, left, top, right, bottom)
+            val action = pinAction ?: return
+            val form = getChildAt(0)
+            val ime = lastInsets.getInsets(WindowInsetsCompat.Type.ime()).bottom
+            if (ime <= lastInsets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom || height <= 0) return
+            val focused = form.findFocus() as? EditText ?: input ?: return
+            if (focused.parent !== form) return
+            val offset = minOf(focused.top, action.bottom + dp(6) - height).coerceAtLeast(0)
+            if (changed || scrollY == 0) scrollTo(0, offset)
+        }
+    }
     private fun newBody(center: Boolean = false) {
         protectedPhraseWords?.removeAllViews()
         protectedPhraseWords=null
@@ -470,8 +502,24 @@ class MainActivity : FragmentActivity() {
         if(::settingsButton.isInitialized)settingsButton.visibility=View.GONE
         restoreActionButtons()
         content.removeAllViews()
-        body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(24), dp(20), dp(24)); if (center) gravity = android.view.Gravity.CENTER_VERTICAL }
-        content.addView(ScrollView(this).apply { isFillViewport = true; clipToPadding = false; addView(body) }, FrameLayout.LayoutParams(-1, -1))
+        body = object : LinearLayout(this) {
+            override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+                if (!homeVisible || childCount != 2) return super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+                // Measure both cards before assigning equal space. Let the outer scroll view
+                // grow past its viewport when the longer instructions need more room.
+                val natural = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED)
+                for (i in 0..1) getChildAt(i).measure(widthMeasureSpec, natural)
+                val cards = 2 * maxOf(getChildAt(0).measuredHeight, getChildAt(1).measuredHeight)
+                val gap = (getChildAt(1).layoutParams as LayoutParams).topMargin
+                val height = maxOf(cards + gap, MeasureSpec.getSize(heightMeasureSpec))
+                super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY))
+            }
+        }.apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(24), dp(20), dp(24))
+            if (center) gravity = android.view.Gravity.CENTER_VERTICAL
+        }
+        content.addView(FormScroll().apply { isFillViewport = true; clipToPadding = false; addView(body) }, FrameLayout.LayoutParams(-1, -1))
     }
     private fun showIdle() {
         resetScanAction()
@@ -530,7 +578,7 @@ class MainActivity : FragmentActivity() {
     private fun releaseResetFolder(){val saved=resetTreeUri;resetTreeUri=null;if(saved!=null)runCatching {val uri=android.net.Uri.parse(saved);val grant=contentResolver.persistedUriPermissions.firstOrNull {it.uri==uri};if(grant!=null)contentResolver.releasePersistableUriPermission(uri,(if(grant.isReadPermission)Intent.FLAG_GRANT_READ_URI_PERMISSION else 0) or (if(grant.isWritePermission)Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0))}}
 
     private fun cardActionParams() = LinearLayout.LayoutParams(-1,-2).apply {
-        marginStart=dp(16); marginEnd=dp(16); topMargin=dp(4); bottomMargin=dp(8)
+        marginStart=dp(20); marginEnd=dp(20); topMargin=dp(4); bottomMargin=dp(8)
     }
     private fun restoreActionButtons() {
         if (!::footer.isInitialized) return
@@ -584,7 +632,7 @@ class MainActivity : FragmentActivity() {
         message.contains("secure lock screen", true) -> "Enable secure Android screen lock. Your WalletVault PIN cannot replace it."
         message.contains("permanently invalidated", true) || message.contains("KeyPermanentlyInvalidated", true) -> "The phone hardware key is no longer valid. Restore a full WalletVault backup using your recovery phrase, its original WalletVault PIN and PC password. Legacy backups still need their original factor recovery kit."
         message.contains("java.") || message.contains("android.security.") -> "The phone security operation failed. Check Android screen lock and hardware Keystore availability."
-        else -> message
+        else -> message.removePrefix("reason=")
     }; showMessage("Action failed", explanation); if (wasUsb) { openRequest.visibility = View.GONE; scan.text = "Retry USB setup"; scan.contentDescription=scan.text; scan.visibility = View.VISIBLE; primaryAction = { startUsbProcess() }; status("Restart this step in Windows, then retry here.") } else status("Scan a new QR code and try again.") } }
     private fun backgroundWork(message: String, action: () -> Unit) {
         val token = generation; jobs++; scan.isEnabled = false; status(message)
@@ -619,7 +667,7 @@ class MainActivity : FragmentActivity() {
         resumeApprovalAuthentication = false
         flowExpiry.removeCallbacks(diagnosticsRefresh)
         val previousMailbox=mailbox;mailbox=null;usbPolling=false;flowExpiry.removeCallbacks(usbPoll);if(previousMailbox!=null)worker.execute{try{previousMailbox.stop()}catch(_:Exception){}}
-        generation++; authentication.close(); flowExpiry.removeCallbacks(expireFlow); deviceStorage.close(); securityResume = null; securityGeneration = -1; if (::scan.isInitialized) resetScanAction(); showingResponse = false; pendingBackup = null; pendingResponse = null; pickerOpen = false; backupAcknowledgment = null; usbFlow = false; pinSubmitted = false; camera?.pause(); camera = null; frames.clear(); seenFrames.clear()
+        generation++; authentication.close(); flowExpiry.removeCallbacks(expireFlow); deviceStorage.close(); securityResume = null; settingScreenLock = false; securityGeneration = -1; if (::scan.isInitialized) resetScanAction(); showingResponse = false; pendingBackup = null; pendingResponse = null; pickerOpen = false; backupAcknowledgment = null; usbFlow = false; pinSubmitted = false; camera?.pause(); camera = null; frames.clear(); seenFrames.clear()
         approvalDetails?.dismiss(); approvalDetails = null
         input?.text?.clear(); repeated?.text?.clear(); input = null; repeated = null
         runCatching { activeManual?.close() }; activeManual = null
@@ -681,16 +729,19 @@ class MainActivity : FragmentActivity() {
         showMessage(title, message)
         scan.visibility = View.GONE; if (::openRequest.isInitialized) openRequest.visibility = View.GONE
         pinInputs(create, done)
-        if (changingPin) status("Choose a new WalletVault PIN and repeat it.")
+        if (changingPin) repeated?.contentDescription = "Repeat new WalletVault PIN"
     }
     private fun pinInputs(create: Boolean, done: (String) -> Unit) {
-        val first = pinField(if (create) "New WalletVault PIN" else "WalletVault PIN")
+        val first = pinField(if (create) "New PIN" else "WalletVault PIN")
         input = first; body.addView(first, formItemParams())
-        val second = if (create) pinField("Repeat new WalletVault PIN") else null
+        val second = if (create) pinField("Repeat PIN") else null
         repeated = second
         if (second != null) { body.addView(second, formItemParams()); first.imeOptions = EditorInfo.IME_ACTION_NEXT or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING }
         val proceed = primaryButton("Proceed")
+        // Keep the action reachable while the keyboard occupies the lower screen.
+        // On very short viewports leave the entire form scrollable.
         body.addView(proceed, formItemParams())
+        (body.parent as FormScroll).pinAction = proceed
         fun submit(): Boolean {
             if (jobs != 0 || !proceed.isEnabled || input !== first) return true
             val pin = first.text.toString()
@@ -732,13 +783,12 @@ class MainActivity : FragmentActivity() {
             setOnClickListener {
                 if (jobs != 0 || pinSubmitted) return@setOnClickListener
                 val requestedGeneration = generation
-                val details = label(fullDetails, 14f).apply { setPadding(dp(16), dp(12), dp(16), dp(12)); isSaveEnabled = false }
-                val scroll = ScrollView(this@MainActivity).apply { addView(details) }
-                android.app.AlertDialog.Builder(this@MainActivity).setTitle("Verify payment details").setView(scroll).setPositiveButton("Back to approval", null).show().also { dialog ->
-                    dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE).styleAction(false)
+                val fields = dialogPanel("Verify payment details", fullDetails)
+                val back = outlinedButton("Back to approval")
+                fields.addView(back, formItemParams())
+                showPanel(fields).also { dialog ->
+                    back.setOnClickListener { dialog.dismiss() }
                     approvalDetails = dialog
-                    dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                    if (android.os.Build.VERSION.SDK_INT >= 31) dialog.window?.setHideOverlayWindows(true)
                     dialog.setOnDismissListener { if (approvalDetails === dialog) approvalDetails = null; if (generation == requestedGeneration && body.tag == "payment_approval") input?.takeIf { it.isAttachedToWindow && it.isEnabled }?.let(::focusPin) }
                 }
             }
@@ -779,7 +829,8 @@ class MainActivity : FragmentActivity() {
             }
         }
     }
-    private fun connectOptical(packet: String) {
+    private fun connectOptical(packet: String) = openRequestPacket(packet, null)
+    private fun openRequestPacket(packet: String, previousDeadline: Long?) {
         try {
             usbFlow = JSONObject(packet).optString("protocol") == "WalletVault/USBRequest/1"
             recoveryFlow = false
@@ -793,8 +844,11 @@ class MainActivity : FragmentActivity() {
                 require(expires > issued && expires - issued <= 600_000) { "Invalid QR session lifetime." }
                 expires - issued
             }
-            val expiresAt = SystemClock.elapsedRealtime() + lifetime
-            flowExpiry.removeCallbacks(expireFlow); flowExpiry.postDelayed(expireFlow, lifetime)
+            val now = SystemClock.elapsedRealtime()
+            val expiresAt = previousDeadline ?: (now + lifetime)
+            if (expiresAt <= now) { expireFlow.run(); return }
+            requestDeadline = expiresAt
+            flowExpiry.removeCallbacks(expireFlow); flowExpiry.postDelayed(expireFlow, expiresAt - now)
             scan.visibility = View.GONE; if (::openRequest.isInitialized) openRequest.visibility = View.GONE
             when (parsed.optString("protocol")) {
                 "WalletVault/ManualPair/3", "WalletVault/ManualPair/4", "WalletVault/ManualPair/5", "WalletVault/ManualPair/6" -> {
@@ -1193,10 +1247,9 @@ class MainActivity : FragmentActivity() {
             return
         }
         if (reply.has("response_file")) {
-            val automatic=mailbox
             pendingResponse = reply.getString("response_file")
             val comparison = reply.getString("comparison_code")
-            showMessage("Encrypted response ready", if(automatic!=null) "Your encrypted response returns to Windows automatically. First pairing or new-device recovery needs one code comparison; later paired operations verify automatically. No file copying or code typing is required. If a recovery phrase is shown, record it before continuing." else "Save this session response to a LOCAL folder on this phone. Copy the .wvresponse file to Windows by USB, import it and compare the file code below. It is not a private wallet key or a recovery phrase. No characters need to be typed.")
+            showMessage("Encrypted response ready", "Save this session response to a LOCAL folder on this phone. Copy the .wvresponse file to Windows by USB, import it and compare the file code below. It is not a private wallet key or a recovery phrase. No characters need to be typed.")
             body.addView(label(comparison.split(" ").chunked(4).joinToString("\n") { it.joinToString(" ") }, 18f).apply { typeface = Typeface.MONOSPACE; setPadding(0, dp(20), 0, dp(16)) })
             val phrase = reply.optString("recovery_phrase")
             var recorded: CheckBox? = null
@@ -1205,18 +1258,11 @@ class MainActivity : FragmentActivity() {
                 recorded = CheckBox(this).apply { text = "I recorded the recovery phrase separately"; setTextColor(ink); isSaveEnabled = false }
                 body.addView(recorded)
             }
-            if(automatic!=null) {
-                val deliver: () -> Unit = { backgroundWork("Sending encrypted response to Windows…") {
-                    try { automatic.respond(pendingResponse ?: error("No pending response"));ui { status("Encrypted response sent automatically. Windows verifies and completes the operation. Press Back, then Start USB setup for the next operation.") } }
-                    catch (_: Exception) { ui { status("Automatic USB response could not be saved. Keep this session open and use manual export.") } }
-                } }
-                if(recorded==null) deliver() else recorded.setOnCheckedChangeListener { _,checked -> if(checked) { recorded.isEnabled=false;deliver() } }
-            }
             val save = primaryButton("Save encrypted response file").apply { isEnabled = recorded == null; alpha = if (isEnabled) 1f else .45f; setOnClickListener { if (pendingResponse != null) { pickerOpen = true; saveResponse.launch("WalletVault-${java.util.UUID.randomUUID()}.wvresponse") } } }
-            if(automatic==null) recorded?.setOnCheckedChangeListener { _, checked -> save.isEnabled = checked; save.alpha = if (checked) 1f else .45f }
-            if(automatic==null) body.addView(save, formItemParams())
+            recorded?.setOnCheckedChangeListener { _, checked -> save.isEnabled = checked; save.alpha = if (checked) 1f else .45f }
+            body.addView(save, formItemParams())
             reply.remove("recovery_phrase"); reply.remove("response_file")
-            status(if(automatic!=null) "Windows verifies the automatic reply. First setup still requires recording the recovery phrase and comparing the code." else "Windows completes the action only after importing this file and checking its code. Session limit: 10 minutes.")
+            status("Windows completes the action only after importing this file and checking its code. Session limit: 10 minutes.")
             return
         }
         if (reply.optBoolean("short_code")) {
@@ -1374,33 +1420,46 @@ class MainActivity : FragmentActivity() {
             wizardAction("Hide recovery phrase") { clearFlow(); showIdle() }
         }
     }
+    private fun dialogPanel(title: String, message: String) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(20), dp(24), dp(20), dp(24))
+        addView(label(title, 20f, ink, true))
+        addView(label(message, 15f, muted), formItemParams())
+    }
+    private fun showPanel(fields: LinearLayout): android.app.AlertDialog {
+        val scroll = ScrollView(this).apply { addView(fields) }
+        return android.app.AlertDialog.Builder(this).setView(scroll).create().apply {
+            window?.setBackgroundDrawable(panel())
+            window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            if (android.os.Build.VERSION.SDK_INT >= 31) window?.setHideOverlayWindows(true)
+            show()
+        }
+    }
     private fun promptPhrasePassword(saving: Boolean, usePassword: (String) -> Unit) {
-        val fields=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(dp(24),0,dp(24),dp(16)) }
-        fun field(caption: String) = EditText(this).apply {
-            hint=caption; inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        val fields = dialogPanel(
+            if (saving) "Protect recovery phrase file" else "Open recovery phrase file",
+            if (saving) "Choose a separate password of at least 16 characters. Keep the file and password apart from your backup and WalletVault PIN. Anyone with this file and password can read your recovery words."
+            else "Enter the export password. You still need your WalletVault PIN for recovery."
+        )
+        fun field(caption: String) = pinField(caption).apply {
+            inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            textSize = 17f
             transformationMethod=AlwaysMaskedPassword(); isSaveEnabled=false
             filterTouchesWhenObscured=true; filters=arrayOf(InputFilter.LengthFilter(256))
-            fields.addView(this)
+            fields.addView(this, formItemParams())
         }
-        val password=field("Independent export password")
-        val confirmation=if(saving)field("Repeat export password") else null
+        val password=field("Password")
+        val confirmation=if(saving)field("Repeat") else null
         val confirm = outlinedButton(if (saving) "Choose file location" else "Open")
         val cancel = outlinedButton("Cancel")
         fields.addView(confirm, formItemParams())
         fields.addView(cancel, formItemParams())
-        val dialog=android.app.AlertDialog.Builder(this)
-            .setTitle(if(saving)"Protect recovery phrase file" else "Open recovery phrase file")
-            .setMessage(if(saving)
-                "Choose a separate password of at least 16 characters. Keep the file and password apart from your WalletVault PIN and PC password. The file grants access to your recovery words if its password is learned."
-                else "Enter the password chosen when saving this file. Your WalletVault PIN is still required for actual recovery.")
-            .setView(ScrollView(this).apply { addView(fields) }).create()
+        val dialog = showPanel(fields)
         phrasePasswordDialog=dialog
         dialog.setOnDismissListener {
             password.text.clear(); confirmation?.text?.clear()
             if(phrasePasswordDialog===dialog)phrasePasswordDialog=null
         }
-        dialog.show()
-        dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         cancel.setOnClickListener { dialog.dismiss() }
         confirm.setOnClickListener {
             val value=password.text.toString()
@@ -1509,13 +1568,13 @@ class MainActivity : FragmentActivity() {
     }
     private fun promptSecret(title: String, numeric: Boolean, warning: String? = null, correction: String = "", done: (String) -> Unit) {
         showMessage(title, "Enter this only on the phone. Approve using the keyboard ✓ key.")
-        val recoveryPhraseField = title == "24-word WalletVault recovery phrase"
+        val recoveryPhraseField = title == "24-word WalletVault recovery phrase" || title == "Replacement phone: 24-word recovery phrase"
         val field = pinField(title).apply {
             if (!numeric) {
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
                 filters = if (recoveryPhraseField) arrayOf(InputFilter.LengthFilter(512)) else emptyArray()
             }
-            if (recoveryPhraseField) hint = "Enter 24 words"
+            if (recoveryPhraseField) hint = "24 words"
             if (warning != null) {
                 setText(correction)
                 setSelection(text.length)
@@ -1565,7 +1624,7 @@ class MainActivity : FragmentActivity() {
         if (showingResponse && approvalFile.baseFile.exists()) {
             clearFlow(preserveApproval = true)
             showRetainedApproval()
-        } else if (!authInProgress && !pickerOpen && pendingBackup == null &&
+        } else if (!authInProgress && !pickerOpen && !settingScreenLock && pendingBackup == null &&
             (showingResponse || mailbox != null || deviceStorage.isUnlocked || input?.text?.isNotEmpty() == true || activeManual != null || jobs > 0)) {
             if(usbApprovalActive)showUsbInterrupted() else {clearFlow();showIdle()}
         }

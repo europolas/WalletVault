@@ -38,6 +38,86 @@ import java.io.File
 @Config(sdk = [34], qualifiers = "w407dp-h904dp-480dpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class Qa0343AndroidTest {
+    @Test fun compactLayouts() {
+        val out = File(requireNotNull(System.getProperty("walletvault.uiOutput")), "extra").apply { mkdirs() }
+        for (font in listOf(1f, 1.5f, 2f)) {
+            RuntimeEnvironment.setFontScale(font)
+            shadowOf(RuntimeEnvironment.getApplication()).grantPermissions("android.permission.HIDE_OVERLAY_WINDOWS")
+            val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+            val a = controller.get()
+            fun call(n: String, vararg v: Any?) = MainActivity::class.java.declaredMethods.single {
+                it.name == n && it.parameterCount == v.size
+            }.apply { isAccessible = true }.invoke(a, *v)
+            val root = field(a, "root") as View
+            val d = a.resources.displayMetrics.density
+            val cb: (String) -> Unit = {}
+            fun shot(name: String, ww: Int = 360, hh: Int = 800, ime: Int = 0, r: View = root) {
+                val width = (ww*d).toInt()
+                val h = (hh*d).toInt()
+                if (r === root) ViewCompat.dispatchApplyWindowInsets(root, WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0,0,0,(ime*d).toInt()))
+                    .setInsets(WindowInsetsCompat.Type.systemBars(), Insets.of(0,(24*d).toInt(),0,(24*d).toInt())).build())
+                repeat(2) {
+                    r.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(h,if(r === root) View.MeasureSpec.EXACTLY else View.MeasureSpec.AT_MOST))
+                    r.layout(0,0,r.measuredWidth,r.measuredHeight)
+                    shadowOf(Looper.getMainLooper()).idle()
+                }
+                val img = Bitmap.createBitmap(width,r.height,Bitmap.Config.ARGB_8888)
+                r.draw(Canvas(img))
+                if (ime > 0) {
+                    val button = all(root).filterIsInstance<Button>().single { it.text == "Proceed" }
+                    val viewport = button.parent.parent as ScrollView
+                    assertTrue("$name $font must expose Proceed", button.bottom <= viewport.height + viewport.scrollY)
+                }
+                File(out,"$name-$font.png").outputStream().use { img.compress(Bitmap.CompressFormat.PNG,100,it) }
+                img.recycle()
+            }
+            fun click(text: String) = all(root).filterIsInstance<Button>().first { it.text == text && it.visibility == View.VISIBLE }.performClick()
+            shot("idle")
+            shot("small-home",320,640)
+            val scroll = all(root).filterIsInstance<ScrollView>().first()
+            scroll.scrollTo(0,100000)
+            shot("home-end",320,640)
+            call("showPhoneSettings")
+            shot("settings")
+            call("showUsbWaiting")
+            shot("waiting")
+            click("Open a request file manually")
+            val launch = shadowOf(a).nextStartedActivityForResult
+            shadowOf(a).receiveResult(launch.intent,android.app.Activity.RESULT_CANCELED,null)
+            shadowOf(Looper.getMainLooper()).idle()
+            shot("cancel-file")
+            assertFalse(all(root).filterIsInstance<TextView>().any { it.isShown && it.text.startsWith("Checking for request") })
+            call("showIdle")
+            call("showUsbFolderSetup",null,false)
+            shot("prepare")
+            call("showPin","New WalletVault PIN","Create and repeat a new PIN. Record the new matching recovery phrase after the change. Old matching pairs remain valid.",true,true,cb)
+            shot("change")
+            shot("change-ime",360,800,312)
+            call("promptSecret","Replacement phone: 24-word recovery phrase",false,null,"",cb)
+            shot("replace")
+            call("showPaymentPin",transfer(),true,cb)
+            shot("payment",360,800,315)
+            shot("payment-small",320,640,280)
+            all(root).filterIsInstance<ScrollView>().first().scrollTo(0,100000)
+            shot("pay-end",320,640,280)
+            click("Verify full address and details")
+            val details = field(a,"approvalDetails") as android.app.AlertDialog
+            shot("details",320,680,0,details.window!!.decorView)
+            details.dismiss()
+            for (save in listOf(false,true)) {
+                call("promptPhrasePassword",save,cb)
+                val dialog = field(a,"phrasePasswordDialog") as android.app.AlertDialog
+                shot(if(save) "save-file" else "open-file",320,680,0,dialog.window!!.decorView)
+                dialog.dismiss()
+            }
+            call("showPaymentPin",transfer().put("network","tron").put("symbol","USDT").put("fee_symbol","TRX").put("tron_fees_estimated",true).put("energy_limit","15").put("fee","15"),false,cb)
+            shot("tron",360,800,312)
+            controller.pause().stop().destroy()
+        }
+        RuntimeEnvironment.setFontScale(1f)
+    }
     private fun all(view: View): List<View> = listOf(view) + if (view is ViewGroup) (0 until view.childCount).flatMap { all(view.getChildAt(it)) } else emptyList()
     private fun field(activity: MainActivity, name: String) = MainActivity::class.java.getDeclaredField(name).apply { isAccessible = true }.get(activity)
     private fun transfer() = JSONObject().apply {
@@ -111,7 +191,7 @@ class Qa0343AndroidTest {
         assertTrue(detailText.contains("0.001 SOL")); assertTrue(detailText.contains("0.000005 SOL"))
         assertTrue(detailText.contains("recipient, amount, instructions and approved fee must stay unchanged"))
         assertTrue(dialog.window!!.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_SECURE != 0)
-        val back = dialog.getButton(android.app.AlertDialog.BUTTON_POSITIVE)
+        val back = all(dialog.window!!.decorView).filterIsInstance<Button>().single { it.text == "Back to approval" }
         assertNull(back.backgroundTintList)
         back.performClick()
         shadowOf(Looper.getMainLooper()).idle()

@@ -78,11 +78,11 @@ public partial class MainWindow
     {
         if(masterPasswordConfigured){ShowPasswordChange();return;}
         var body=FormBody("Create PC password","Set this first. Then finish your chosen protection setup.");
-        var password=SecretField(body,"New PC password");var repeat=SecretField(body,"Confirm PC password");
+        var password=SecretField(body,"New PC password (12 to 1024 UTF-8 bytes)");var repeat=SecretField(body,"Confirm PC password");
         var note=new Grid{Margin=new Thickness(0,8,0,24)};note.ColumnDefinitions.Add(new(){Width=new GridLength(30)});note.ColumnDefinitions.Add(new());note.Children.Add(AssetIcons.Symbol("\uE72E",20));var explanation=T("Application lock turns on automatically. You can disable it later in PC settings.","Caption");explanation.SetResourceReference(TextBlock.ForegroundProperty,"TextBrush");Grid.SetColumn(explanation,1);note.Children.Add(explanation);body.Children.Add(note);
         var create=Compact(AsyncButton("Create PC password",async()=>{
-            int length=System.Text.Encoding.UTF8.GetByteCount(password.Password);
-            if(length is <12 or >1024 || password.Password!=repeat.Password){await ShowErrorPrompt("PC password was not created",length is <12 or >1024?"Use a PC password containing 12 to 1024 UTF-8 bytes.":"The two PC passwords do not match.",repeat);return;}
+            bool validLength=ValidPcPassword(password.Password);
+            if(!validLength || password.Password!=repeat.Password){await ShowErrorPrompt("PC password was not created",!validLength?"Use a PC password containing 12 to 1024 UTF-8 bytes.":"The two PC passwords do not match.",repeat);return;}
             var result=await Run(new(){["action"]="set_pc_password",["password"]=password.Password},[password,repeat],false);
             if(result==null){await ShowErrorPrompt("PC password was not created",lastOperationFailure??"The action was cancelled.",password);return;}
             password.Clear();repeat.Clear();await SaveAppLock(true);await RefreshRecords();if (onboardingProtection != null) ContinueProtectionSetup(onboardingProtection); else LeaveSecurityWizard();

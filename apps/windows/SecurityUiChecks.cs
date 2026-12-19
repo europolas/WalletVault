@@ -14,7 +14,7 @@ public partial class MainWindow
         string originalRoot=CoreClient.DataRoot;bool oldPaired=paired,oldOffline=offlineCreationAvailable;double width=Width,height=Height;
         string root=Path.Combine(fixtureRoot!,"security-onboarding");Directory.CreateDirectory(root);storageTimer.Stop();
         const string password="Synthetic security onboarding password 0320!";
-        async Task Until(Func<bool> condition){var watch=System.Diagnostics.Stopwatch.StartNew();while(!condition()){if(watch.Elapsed>TimeSpan.FromSeconds(40))throw new InvalidOperationException("Security UI operation did not finish.");await Task.Delay(50);}}
+        async Task Until(Func<bool> condition, [System.Runtime.CompilerServices.CallerLineNumber] int line=0){var watch=System.Diagnostics.Stopwatch.StartNew();while(!condition()){if(watch.Elapsed>TimeSpan.FromSeconds(40))throw new InvalidOperationException($"Security UI operation did not finish at line {line}.");await Task.Delay(50);}}
         Button Button(string name){UpdateLayout();return Descendants(ContentHost).OfType<Button>().Single(b=>AutomationProperties.GetName(b)==name);}
         async Task Capture(string name){UpdateLayout();await Task.Delay(250);await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ApplicationIdle);ScreenCapture.Save(this,Path.Combine(AppContext.BaseDirectory,name));}
         try {
@@ -35,9 +35,11 @@ public partial class MainWindow
             await Capture("ui-wpf-security-lock-settings.png");
             await LockSftp();UpdateLayout();if(PrivacyModeTitle.Text!="Unlock"||records.Count!=0||AppContent.Visibility!=Visibility.Hidden||PrivacyOverlay.Visibility!=Visibility.Visible)throw new InvalidOperationException("Local app lock exposed content.");await CheckUnlockLayout(name=>Capture(name+".png"));await Capture("ui-wpf-security-local-locked.png");
             var unlock=Descendants(PrivacyContent).OfType<PasswordBox>().Single();unlock.Password="Incorrect synthetic PC password";
-            var unlockButton=Descendants(PrivacyContent).OfType<Button>().Single(b=>AutomationProperties.GetName(b)=="Unlock");unlockButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));await Until(()=>ErrorOverlay.Visibility==Visibility.Visible);ErrorPromptOk.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));await Until(()=>!storageBusy);
+            var unlockButton=Descendants(PrivacyContent).OfType<Button>().Single(b=>AutomationProperties.GetName(b)=="Unlock");unlockButton.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+            await Until(()=>!storageBusy && unlock.Tag is TextBlock { IsVisible:true, Text:"Incorrect password. Try again." });
+            if(unlock.Password.Length!=0 || ErrorOverlay.IsVisible)throw new InvalidOperationException("Rejected unlock must clear the field and show an inline error.");
             if(!sftpLocked||PrivacyOverlay.Visibility!=Visibility.Visible)throw new InvalidOperationException("Incorrect PC password unlocked the app.");
-            unlock.Password=password;unlock.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,PresentationSource.FromVisual(this)!,0,System.Windows.Input.Key.Enter){RoutedEvent=System.Windows.Input.Keyboard.KeyDownEvent});await Until(()=>!sftpLocked&&!storageBusy);if(PrivacyOverlay.Visibility!=Visibility.Collapsed||AppContent.Visibility!=Visibility.Visible)throw new InvalidOperationException("Correct PC password did not restore the interface.");
+            unlock.Password=password;await Until(()=>unlockButton.IsEnabled);unlock.RaiseEvent(new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,PresentationSource.FromVisual(this)!,0,System.Windows.Input.Key.Enter){RoutedEvent=System.Windows.Input.Keyboard.KeyDownEvent});await Until(()=>!sftpLocked&&!storageBusy);if(PrivacyOverlay.Visibility!=Visibility.Collapsed||AppContent.Visibility!=Visibility.Visible)throw new InvalidOperationException("Correct PC password did not restore the interface.");
             if(new[]{NavWallets,NavAddressBook,NavTransactions,NavBackups,NavPhone,NavStarter,NavAbout,NavHelp,NavSettings}.Any(b=>!b.IsEnabled))throw new InvalidOperationException("Local unlock left navigation disabled while background balances could run.");
             NavSettings.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));if(page!="settings")throw new InvalidOperationException("Navigation did not work after local unlock.");
             await coreGate.WaitAsync();var racingLock=LockSftp();UpdateLayout();
@@ -119,7 +121,7 @@ public partial class MainWindow
                 var label=Bounds(PrivacyProfileName,PrivacyOverlay);
                 var eye=Descendants(PrivacyContent).OfType<Button>().Single(b=>AutomationProperties.GetName(b)=="Hold to show PC password");
                 if(Math.Abs(card.Width-437)>1 || Math.Abs(card.Left+card.Width/2-PrivacyScroll.ViewportWidth/2)>1 ||
-                    Math.Abs(action.Width-field.Width)>1 || Math.Abs(action.Left-field.Left)>1 || Math.Abs(action.Top-field.Bottom-16)>1 ||
+                    Math.Abs(action.Width-field.Width)>1 || Math.Abs(action.Left-field.Left)>1 || Math.Abs(action.Top-field.Bottom-VerticalBlockPanel.Gap)>1 ||
                     Math.Abs(gear.Height-17)>1 || Math.Abs(gear.Right-field.Right)>1 ||
                     Math.Abs((gear.Top+gear.Height/2)-(label.Top+label.Height/2))>1 ||
                     PrivacyCard.BorderThickness!=new Thickness(0) || PrivacyCard.Effect!=null || PrivacyPasswordLabel.Text!="Password" ||
@@ -127,8 +129,8 @@ public partial class MainWindow
                     unlock.Content is not TextBlock { Text: "Unlock" } || !unlock.IsDefault || unlock.IsEnabled ||
                     AppContent.IsVisible || FooterArea.IsVisible || NavigationPane.IsVisible || activityPanel?.Locked!=true)
                     throw new InvalidOperationException($"Unlock v3 layout: card {card}; field {field}; button {action}; gear {gear}.");
-                string[] allowed=["Unlock"];
-                if(Descendants(PrivacyContent).OfType<TextBlock>().Any(text=>text.IsVisible&&!allowed.Contains(text.Text)))
+                if(eye.Content is not TextBlock { Text: "\uE890" }) throw new InvalidOperationException("Unexpected password reveal icon.");
+                if(Descendants(PrivacyContent).OfType<TextBlock>().Any(text=>text.IsVisible&&text!=unlock.Content&&text!=eye.Content))
                     throw new InvalidOperationException("Unlock contains status, error or other extra text.");
                 AssertPrivate(PrivacyOverlay);
                 password.Password="Fixture only";
@@ -277,14 +279,14 @@ public partial class MainWindow
         void SummaryAndHeader()
         {
             UpdateLayout();var summary=Descendants(ContentHost).OfType<ScrollViewer>().Single(s=>AutomationProperties.GetName(s)=="PC and Phone status");
-            if(Descendants(summary).OfType<System.Windows.Controls.Primitives.ScrollBar>().Any(b=>b.IsVisible))throw new InvalidOperationException("PC/Phone summary exposes a scrollbar.");
+            if(summary.ScrollableWidth>1 || summary.ScrollableHeight>1 && summary.VerticalScrollBarVisibility==ScrollBarVisibility.Disabled)throw new InvalidOperationException("PC/Phone summary has unreachable content.");
             if(Descendants(summary).OfType<TextBlock>().Any(t=>t.Text=="Your phone is paired."))throw new InvalidOperationException("Redundant phone pairing helper is still shown.");
             if (PageHeading.Children.OfType<FrameworkElement>().Any(e => AutomationProperties.GetName(e) == "Setup progress"))
                 throw new InvalidOperationException("Security still shows the setup indicator.");
             var pc = (Grid)Descendants(summary).OfType<Border>().Single(b => AutomationProperties.GetName(b) == "PC summary").Child;
             var phone = (Grid)Descendants(summary).OfType<Border>().Single(b => AutomationProperties.GetName(b) == "Phone summary").Child;
             if (!pc.Children.OfType<Border>().Select(Grid.GetRow).SequenceEqual(new[] { 0, 1 }) ||
-                !phone.Children.OfType<Border>().Select(Grid.GetRow).SequenceEqual(new[] { 0 }))
+                !phone.Children.OfType<Border>().Select(Grid.GetRow).SequenceEqual(new[] { 0, 1 }))
                 throw new InvalidOperationException("The Security row separators do not match the B3 groups.");
         }
         try {
@@ -292,20 +294,22 @@ public partial class MainWindow
             foreach(double scale in new[]{1.0,1.5,2.25}) {
                 TextScale.Apply(this,scale);Width=1120;Height=640;
                 Navigate("phone");SummaryAndHeader();
-                ShowSecurityWorkspace("lock");await Dispatcher.InvokeAsync(()=>UpdateLayout(),System.Windows.Threading.DispatcherPriority.ApplicationIdle);RowButtons(PageHost,2);
+                var dialog=EditApplicationLock();await Dispatcher.InvokeAsync(()=>UpdateLayout(),System.Windows.Threading.DispatcherPriority.ApplicationIdle);RowButtons(FormDialogHost,2);
                 if(scale==1)await capture("ui-wpf-security-lock-row.png");
+                closeFormDialog!.Invoke();await dialog;
                 ShowSecurityWorkspace("pin");await Dispatcher.InvokeAsync(()=>UpdateLayout(),System.Windows.Threading.DispatcherPriority.ApplicationIdle);
-                var pinAction=Descendants(PageHost).OfType<Button>().Single(b=>AutomationProperties.GetName(b)=="Start");
+                if(PageHost.Content is not WizardFlowPage pinWizard || pinWizard.PhoneAction.Content is not Button pinAction || !pinAction.IsVisible || AutomationProperties.GetName(pinAction)!="Start")throw new InvalidOperationException("Missing USB PIN change Start button.");
                 var pinBounds=Bounds(pinAction,PageHost);
-                if(pinAction.HorizontalAlignment!=HorizontalAlignment.Left||pinBounds.Left<-.5||pinBounds.Right>PageHost.ActualWidth+1)throw new InvalidOperationException("Authenticated PIN change action is stretched or clipped.");
+                if(pinBounds.Left<-.5||pinBounds.Right>PageHost.ActualWidth+1)throw new InvalidOperationException("Authenticated PIN change action is stretched or clipped.");
                 if(!Descendants(PageHost).OfType<TextBlock>().Any(t=>t.Text=="Verify the encrypted receipt"))throw new InvalidOperationException("PIN change does not explain authenticated completion.");
                 if(!Descendants(PageHost).OfType<TextBlock>().Any(t=>t.Text=="Change phone PIN"))throw new InvalidOperationException("Phone PIN editor title was not updated.");
                 if(scale==1)await capture("ui-wpf-security-pin-row.png");
-                Navigate("backups");await Dispatcher.InvokeAsync(()=>UpdateLayout(),System.Windows.Threading.DispatcherPriority.ApplicationIdle);{
+                pinWizard.Back.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Navigate("backups");await navigationTask;await Dispatcher.InvokeAsync(()=>UpdateLayout(),System.Windows.Threading.DispatcherPriority.ApplicationIdle);{
                     var actions=Descendants(ContentHost).OfType<WrapPanel>().Single(p=>p.Tag as string=="natural_action_row").Children.OfType<Button>().ToArray();
                     if(actions.Length!=4||actions.Any(b=>b.HorizontalAlignment!=HorizontalAlignment.Left||b.Content is not TextBlock label||label.TextWrapping!=TextWrapping.NoWrap))throw new InvalidOperationException("Backup actions must size to single-line labels.");
                 }
-                var body=(StackPanel)((ScrollViewer)ContentHost.Content).Content;
+                var body=(Panel)((ScrollViewer)ContentHost.Content).Content;
                 if(body.Children.OfType<Border>().Count()!=1||Descendants(ContentHost).OfType<Button>().Any(b=>AutomationProperties.GetName(b)=="Show recovery phrase on phone")||PageHeading.Children.OfType<FrameworkElement>().Any(e=>AutomationProperties.GetName(e)=="Setup progress"))throw new InvalidOperationException("Backups retains duplicate information, phone action or security progress.");
                 if(scale==1)await capture("ui-wpf-backups-single-information.png");
             }

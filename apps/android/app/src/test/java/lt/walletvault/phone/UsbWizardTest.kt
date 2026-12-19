@@ -29,6 +29,28 @@ import javax.crypto.spec.SecretKeySpec
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-420dpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class UsbWizardTest {
+    @Test fun usbPairingSurvivesRequestedScreenLockSetup() {
+        val controller = start()
+        val a = controller.get()
+        val lock = shadowOf(a.getSystemService(android.content.Context.KEYGUARD_SERVICE) as KeyguardManager)
+        lock.setIsDeviceSecure(false)
+        MainActivity::class.java.getDeclaredField("usbApprovalActive").apply { isAccessible = true }.set(a, true)
+        prepare(a, fixture().getString("initial_request"), null)
+        capture(a, "require-lock-1.0.png")
+        val deadline = MainActivity::class.java.getDeclaredField("requestDeadline").apply { isAccessible = true }
+        val original = deadline.getLong(a)
+        click(a, "Set up screen lock")
+        val launch = shadowOf(a).nextStartedActivityForResult
+        controller.pause()
+        lock.setIsDeviceSecure(true)
+        controller.resume().visible()
+        shadowOf(a).receiveResult(launch.intent, android.app.Activity.RESULT_OK, null)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(original, deadline.getLong(a))
+        assertEquals(2, all(a.window.decorView).filterIsInstance<EditText>().size)
+        capture(a, "lock-return-1.0.png")
+        controller.pause().stop().destroy()
+    }
     private class Folder : ExchangeFolder {
         val files = java.util.concurrent.ConcurrentHashMap<String, ByteArray>()
         override fun read(name: String, limit: Int) = files[name]?.also { require(it.size <= limit) }

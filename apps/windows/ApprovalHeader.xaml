@@ -17,7 +17,7 @@
      <TextBlock x:Name="Transport" Style="{StaticResource Caption}"/>
     </StackPanel>
    </Border>
-   <TextBlock x:Name="Title" Style="{StaticResource Title}" TextTrimming="CharacterEllipsis"
+   <TextBlock x:Name="Title" Style="{StaticResource Title}" TextWrapping="Wrap"
               ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" AutomationProperties.HeadingLevel="Level1"/>
   </DockPanel>
   <local:SessionCountdown x:Name="Session" Grid.Column="2" Margin="12,0,0,0" VerticalAlignment="Center"/>

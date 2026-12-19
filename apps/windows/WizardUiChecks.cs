@@ -89,6 +89,12 @@ public partial class MainWindow
                         !Descendants(ContentHost).OfType<Button>().Any(b => AutomationProperties.GetName(b)=="Continue"))
                         throw new InvalidOperationException("Missing pairing type controls.");
                 }
+                else if(name=="providers")
+                {
+                    if(PageHost.Content is not ScrollViewer ||
+                       !Descendants(ContentHost).OfType<ComboBox>().Any(c=>c.IsVisible && c.SelectedValue is string))
+                        throw new InvalidOperationException("Missing provider network selection.");
+                }
                 else if(name=="application-lock")
                 {
                     if(!FormDialogOverlay.IsVisible||PageHost.Content is WizardFlowPage)
@@ -241,7 +247,7 @@ public partial class MainWindow
             ShowSecurityWorkspace("phrase");
             await Capture("recovery-phrase");
             Navigate("providers");
-            await Capture("providers");
+            await Capture("providers",false);
             Navigate("wallets");
             operation = new CancellationTokenSource();
             SetNavigationEnabled(false);

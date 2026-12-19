@@ -25,6 +25,8 @@ internal sealed class CreateKeyView : UserControl
         Content=Layout;HorizontalContentAlignment=HorizontalAlignment.Stretch;Layout.HorizontalAlignment=HorizontalAlignment.Left;SizeChanged+=(_,_)=>Layout.Width=Math.Max(0,ActualWidth);
         var top=new Grid();top.ColumnDefinitions.Add(new(){Width=new GridLength(1.5,GridUnitType.Star)});top.ColumnDefinitions.Add(new(){Width=new GridLength(12)});top.ColumnDefinitions.Add(new(){Width=new GridLength(1.6,GridUnitType.Star)});top.ColumnDefinitions.Add(new(){Width=new GridLength(12)});top.ColumnDefinitions.Add(new(){Width=new GridLength(1,GridUnitType.Star)});
         walletSlot.ColumnDefinitions.Add(new());walletSlot.ColumnDefinitions.Add(new(){Width=new GridLength(0)});walletSlot.ColumnDefinitions.Add(new(){Width=new GridLength(0)});walletSlot.Children.Add(Wallet);Grid.SetColumn(WalletName,2);walletSlot.Children.Add(WalletName);
+        top.RowDefinitions.Add(new(){Height=GridLength.Auto});
+        top.RowDefinitions.Add(new(){Height=GridLength.Auto});
         Field(top,"Wallet",walletSlot,0);Field(top,"Key label",Label,2);Field(top,"Keys quantity",Quantity,4);Layout.Children.Add(top);
         var surface=new Border{BorderThickness=new Thickness(1),CornerRadius=new CornerRadius(8),Margin=new Thickness(0,12,0,12),Child=Matrix,ClipToBounds=true};surface.SetResourceReference(Border.BackgroundProperty,"CardBrush");surface.SetResourceReference(Border.BorderBrushProperty,"StrokeBrush");surface.SizeChanged+=(_,_)=>surface.Clip=new RectangleGeometry(new Rect(surface.RenderSize),8,8);
         foreach(double width in new[]{.345,.217,.209,.229})Matrix.ColumnDefinitions.Add(new(){Width=new GridLength(width,GridUnitType.Star)});
@@ -59,7 +61,10 @@ internal sealed class CreateKeyView : UserControl
     private void AddRow()=>Matrix.RowDefinitions.Add(new(){Height=GridLength.Auto,MinHeight=32});
     private TextBlock TableText(string text){var t=new TextBlock{Text=text,VerticalAlignment=VerticalAlignment.Center};t.SetResourceReference(FrameworkElement.StyleProperty,"TableText");return t;}
     private void Cell(UIElement child,int row,int col,bool header=false){var box=new Border{Child=child,Padding=new Thickness(8,0,8,0),BorderThickness=new Thickness(0,0,col==3?0:1,row==7?0:1)};box.SetResourceReference(Border.BorderBrushProperty,"StrokeBrush");if(header)box.SetResourceReference(Border.BackgroundProperty,"CanvasBrush");Grid.SetRow(box,row);Grid.SetColumn(box,col);Matrix.Children.Add(box);}
-    private static void Field(Grid grid,string title,FrameworkElement control,int col){var panel=new StackPanel();var label=Caption(title);panel.Children.Add(label);panel.Children.Add(control);AutomationProperties.SetLabeledBy(control,label);Grid.SetColumn(panel,col);grid.Children.Add(panel);}
+    private static void Field(Grid grid,string title,FrameworkElement control,int col){var label=Caption(title);label.VerticalAlignment=VerticalAlignment.Bottom;
+        AutomationProperties.SetLabeledBy(control,label);
+        Grid.SetColumn(label,col);Grid.SetColumn(control,col);Grid.SetRow(control,1);
+        grid.Children.Add(label);grid.Children.Add(control);}
     private void AssetChanged(string network){if(syncing)return;syncing=true;Networks[network].IsChecked=Assets.Any(p=>p.Key.Network==network&&p.Value.IsChecked==true);syncing=false;UpdateCount();}
     internal TokenAsset[] Selection=>Assets.Where(p=>p.Value.IsChecked==true).Select(p=>p.Key).ToArray();
     internal int Requested=>Selection.Length*(Quantity.SelectedItem is int n?n:1);

@@ -364,7 +364,7 @@ public partial class MainWindow
                 var signal=Signal(key);
                 var peer=System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(signal);
                 bool green=ReferenceEquals(signal.Foreground,send.FindResource("SuccessBrush"));
-                if (peer?.GetName()!=name || peer.GetHelpText().Length==0 || green!=passed)
+                if (signal.Text!=name || peer?.GetName()!=name || peer.GetHelpText().Length==0 || green!=passed)
                     throw new InvalidOperationException("Screen-reader signal differs from the visual state for "+key);
             }
             send.Amount.Text="0";

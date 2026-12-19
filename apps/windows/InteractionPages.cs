@@ -158,7 +158,7 @@ public partial class MainWindow
             foreach (var element in new FrameworkElement[] { view.UsbState, view.FileStatus, view.StepTitle, view.Instructions, view.Cancel })
                 element.Visibility = Visibility.Collapsed;
             view.ManualImport.Visibility = Visibility.Collapsed;
-            wizard.MoveTo(existingRecovery == null && phoneStep > 0 ? phoneStep - 1 : phoneStep, pairingUsb ? "Ready" : fileMode ? "Waiting for device" : "Ready to scan");
+            wizard.MoveTo(existingRecovery == null && phoneStep > 0 ? phoneStep - 1 : phoneStep, pairingUsb ? "Action needed" : fileMode ? "Waiting for device" : "Ready to scan");
             if (usbInstructions != null)
             {
                 wizard.SetStepContent(phoneStep - 1, usbInstructions);
@@ -716,7 +716,7 @@ public partial class MainWindow
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         timer.Tick += (_, _) => { var left = ttl - watch.ElapsedMilliseconds; countdown.SetCountdown(left); if (left <= 0) CancelPassword(expired:true); };
         timer.Start();
-        var confirm = ActionButton(Ui.Get("Ui_InteractionPages_025"), () => { if (watch.ElapsedMilliseconds >= ttl) { CancelPassword(expired:true); return; } if (repeat == null && password.Password.Length == 0) { Notice("Enter your PC password."); return; } if (repeat != null && (password.Password.Length < 12 || password.Password != repeat.Password)) { Notice(Ui.Get("Ui_InteractionPages_026")); return; } completion.TrySetResult(JsonSerializer.Serialize(new { password = password.Password })); }, true);
+        var confirm = ActionButton(Ui.Get("Ui_InteractionPages_025"), () => { if (watch.ElapsedMilliseconds >= ttl) { CancelPassword(expired:true); return; } if (repeat == null && password.Password.Length == 0) { Notice("Enter your PC password."); return; } if (repeat != null && (!ValidPcPassword(password.Password) || password.Password != repeat.Password)) { Notice(Ui.Get("Ui_InteractionPages_026")); return; } completion.TrySetResult(JsonSerializer.Serialize(new { password = password.Password })); }, true);
         WizardFlowPage.BindPcPasswordConfirmation(password,confirm,additionalPasswords:repeat==null?[]:[repeat]);
         ActionRow(body,confirm,ActionButton(Ui.Get("Ui_InteractionPages_027"), () => CancelPassword()));
         password.Focus();
@@ -810,7 +810,7 @@ public partial class MainWindow
         {
             if (reply.Task.IsCompleted || !view.Confirm.IsEnabled) return;
             if (watch.ElapsedMilliseconds >= limit) { Cancel(expired: true); return; }
-            if (Encoding.UTF8.GetByteCount(view.Password.Password) is <12 or >1024)
+            if (!ValidPcPassword(view.Password.Password))
             {
                 await ShowErrorPrompt("Check password length", "Enter your current PC password (12 to 1024 UTF-8 bytes).");
                 view.Password.Focus();
@@ -842,7 +842,7 @@ public partial class MainWindow
             cancelInteraction = null;
         }
     }
-    private void ShowRecoveryPhrase()
+    private void ShowRecoveryPhrase(int timeoutMs = 10*60*1000)
     {
         var body=FormBody("Show recovery phrase","Complete this action on your phone. Your PIN and recovery phrase are never sent to Windows.");
         if(!paired||!masterPasswordConfigured){body.Children.Add(T("Set your PC password and pair the phone first."));FrameForm(body, LeaveSecurityWizard, new WizardStep("Set up phone protection", "Pair your offline phone in Security."));return;}
@@ -865,7 +865,7 @@ public partial class MainWindow
         var lifetime=new CancellationTokenSource();
         var clock=Stopwatch.StartNew();
         var timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};
-        const int timeoutMs=10*60*1000;
+        bool started=false;
         var token=lifetime.Token;
         lifetime.CancelAfter(timeoutMs);
         void CancelRecovery()
@@ -880,13 +880,24 @@ public partial class MainWindow
             CancelRecovery();
             lifetime.Dispose();
         };
-        timer.Tick+=(_,_)=>wizard.SetCountdown(timeoutMs-clock.ElapsedMilliseconds);
+        timer.Tick+=(_,_)=>{
+            long remaining=timeoutMs-clock.ElapsedMilliseconds;
+            wizard.SetCountdown(remaining);
+            if(remaining>0)return;
+            timer.Stop();
+            CancelRecovery();
+            if(!started){
+                wizard.FailActive("Session expired. Open Show recovery phrase again to start a new session.");
+                wizard.NavigationUnlocked=true;
+            }
+        };
         wizard.SetCountdown(timeoutMs);timer.Start();
 
         BindPhoneStart(wizard, async target =>
         {
             try
             {
+                started=true;
                 wizard.MoveTo(1,"Waiting for phone",true);
                 using var exchange=new UsbExchange();
                 await exchange.Exchange(target,packet,new Progress<string>(text=>state.Text=text),token,waitForUtilityCompletion:true);
@@ -973,7 +984,7 @@ public partial class MainWindow
             qrStart.Loaded += (_, _) => { if (qrStart.IsEnabled) qrStart.Focus(); };
             intro.SetStepContent(0, qrStart);
         }
-        intro.MoveTo(0, "Ready");
+        intro.MoveTo(0, intro.PhoneCard.Visibility == Visibility.Visible ? "Action needed" : "Ready");
         HoldWizardNavigation(intro);
     }
 }

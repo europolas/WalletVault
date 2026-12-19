@@ -6,7 +6,7 @@
     "description": "Set one password for all wallet keys.",
     "instructions": [
       "Open Security → PC → PC password (gear).",
-      "Enter a new PC password of at least 12 characters and repeat it.",
+      "Enter a new PC password of 12 to 1024 UTF-8 bytes and repeat it.",
       "Select Create PC password.",
       "Confirm PC password shows Set and Application lock shows On."
     ],

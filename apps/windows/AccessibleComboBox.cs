@@ -4,6 +4,7 @@ using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Data;
+using System.Windows.Media;
 
 namespace WalletVault;
 
@@ -11,6 +12,37 @@ namespace WalletVault;
 internal sealed class AccessibleComboBox : ComboBox
 {
     private Window? owner;
+
+    protected override Size MeasureOverride(Size constraint)
+    {
+        Size size = base.MeasureOverride(constraint);
+        if (IsEditable || SelectedIndex < 0 || !WrapSelection(this)) return size;
+        return base.MeasureOverride(constraint);
+    }
+
+    // The closed Fluent selector generates a TextBlock for string and
+    // DisplayMemberPath values. Leave custom item templates and popups alone.
+    private bool WrapSelection(DependencyObject parent)
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); ++i)
+        {
+            var child = VisualTreeHelper.GetChild(parent, i);
+            if (child is ContentPresenter presenter && presenter.TemplatedParent == this)
+            {
+                if (VisualTreeHelper.GetChildrenCount(presenter) == 1 &&
+                    VisualTreeHelper.GetChild(presenter, 0) is TextBlock text &&
+                    text.TextWrapping == TextWrapping.NoWrap && text.ReadLocalValue(TextBlock.TextWrappingProperty) == DependencyProperty.UnsetValue)
+                {
+                    text.TextWrapping = TextWrapping.Wrap;
+                    return true;
+                }
+            }
+            else if (child is FrameworkElement element && element.TemplatedParent == this && WrapSelection(child))
+                return true;
+        }
+        return false;
+    }
+
     protected override DependencyObject GetContainerForItemOverride() => new AccessibleComboBoxItem();
 
     protected override void PrepareContainerForItemOverride(DependencyObject container,object item)

@@ -16,6 +16,7 @@ internal static class TextScale
         window.Resources["TableFontSize"]=14*TableFactor;
         window.Resources["TableFontFamily"]=new System.Windows.Media.FontFamily(FluentTheme.TableFontFamilyName);
         window.Resources["BodyFontSize"] = 14 * Factor;
+        window.Resources["TableFilterWidth"] = Math.Max(170d, Math.Ceiling(84 * Factor));
         window.Resources["CaptionFontSize"] = 12 * Factor;
         window.Resources["SubtitleFontSize"] = 18 * (1 + (Factor - 1) * .75);
         window.Resources["UnlockCaptionFontSize"] = 12 * Factor;

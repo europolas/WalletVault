@@ -5,6 +5,9 @@ namespace WalletVault;
 
 public partial class MainWindow
 {
+    private static bool ValidPcPassword(string value) =>
+        System.Text.Encoding.UTF8.GetByteCount(value) is >=12 and <=1024;
+
     private bool offlineCreationAvailable, masterPasswordConfigured;
     private void ShowKeySetupRequired(Panel body, bool creating)
     {
@@ -92,16 +95,16 @@ public partial class MainWindow
             new("Authorize and update protection", standardProtection ? "Approve using your registered second factor." : "Existing keys require approval on your paired offline phone."),
             new("Create a new backup", "Save an independent archive with your new PC password."));
         var old = SecretField(body, "Current PC password");
-        var next = SecretField(body, "New PC password (at least 12 characters)");
+        var next = SecretField(body, "New PC password (12 to 1024 UTF-8 bytes)");
         var repeat = SecretField(body, "Confirm new PC password");
         var note = T((standardProtection ? "Approve using your registered second factor. " : "Existing keys require approval on your offline phone. ") + "Existing backups and historical SFTP revisions keep their old protection. Create a new full backup afterward.");
         note.Margin = new Thickness(0, 8, 0, VerticalBlockPanel.Gap);
         body.Children.Add(note);
         var change = AsyncButton("Change password for all records", async () =>
         {
-            if (next.Password.Length < 12 || next.Password != repeat.Password)
+            if (!ValidPcPassword(next.Password) || next.Password != repeat.Password)
             {
-                Notice("Enter matching new WalletVault passwords of at least 12 characters.");
+                Notice("Enter matching new WalletVault passwords of 12 to 1024 UTF-8 bytes.");
                 return;
             }
             var request = new Dictionary<string, object?> { ["action"] = "change_vault_password", ["old_password"] = old.Password, ["new_password"] = next.Password };

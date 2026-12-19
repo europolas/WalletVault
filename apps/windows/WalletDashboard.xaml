@@ -9,7 +9,7 @@
   <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
   <Grid Margin="{x:Static local:VerticalBlockPanel.After}">
    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-   <local:AccessibleComboBox x:Name="WalletSelector" Width="{StaticResource TableFilterWidth}" MinWidth="0" Margin="{StaticResource TableControlGap}" DisplayMemberPath="Name" SelectedValuePath="Id" AutomationProperties.Name="Wallet filter" ToolTip="Choose All wallets or one wallet"/>
+   <local:AccessibleComboBox x:Name="WalletSelector" Width="{DynamicResource TableFilterWidth}" MinWidth="0" Margin="{StaticResource TableControlGap}" DisplayMemberPath="Name" SelectedValuePath="Id" AutomationProperties.Name="Wallet filter" ToolTip="Choose All wallets or one wallet"/>
    <Grid Grid.Column="1" Margin="{StaticResource TableControlGap}">
     <TextBox x:Name="SearchBox" Style="{StaticResource TableSearchBox}" AutomationProperties.Name="Search wallets" ToolTip="Search by label, currency, network or address"/>
     <TextBlock Text="&#xE721;" FontFamily="{DynamicResource SymbolThemeFontFamily}" FontSize="16" HorizontalAlignment="Left" Margin="10,0,0,0" IsHitTestVisible="False"/>

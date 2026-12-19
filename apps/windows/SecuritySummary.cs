@@ -65,6 +65,8 @@ public partial class MainWindow
                 "Unlocks the phone", "Change phone PIN", phoneReady, paired && !phoneSetupMissing ? "Set" : "Not set"),
             SecurityRow("replace", "\uE8EB", "Paired phone", "Pair a different offline phone with this profile.",
                 "Pair a different phone", "Change phone", phoneReady, phoneSetupMissing&&paired?"Re-pair needed":null));
+        for (int i = 0; i < pc.RowDefinitions.Count; i++)
+            pc.RowDefinitions[i].SharedSizeGroup = phone.RowDefinitions[i].SharedSizeGroup = "SecurityRow" + i;
         var phoneSection = SecuritySection("Phone", phone, shadeUnavailable: true);
         phoneSection.IsEnabled = !standardProtection;
         if (standardProtection) phoneSection.Opacity = .48;
@@ -157,19 +159,18 @@ public partial class MainWindow
         row.Children.Add(AssetIcons.Symbol(glyph, 20));
 
         var labels = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new(0, action is "Cancel scheduled switch" or "Configure delay" ? 4 : 8, 0, action is "Cancel scheduled switch" or "Configure delay" ? 4 : 8) };
-        var line = new StackPanel { Orientation = Orientation.Horizontal };
+        var line = new WrapPanel();
         var name = T(title);
         name.FontWeight = FontWeights.SemiBold;
-        name.TextWrapping = TextWrapping.NoWrap;
+        name.TextWrapping = TextWrapping.Wrap;
         line.Children.Add(name);
         if (state != null) line.Children.Add(SecurityStatusChip(state,positiveState,severity,model));
-        labels.Children.Add(new Viewbox { Child = line, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left });
+        labels.Children.Add(line);
 
         var detail = T(description, "Caption");
-        detail.TextWrapping = TextWrapping.NoWrap;
+        detail.TextWrapping = TextWrapping.Wrap;
         AutomationProperties.SetName(detail, description);
-        var detailBox = new Viewbox { Child = detail, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left };
-        labels.Children.Add(detailBox);
+        labels.Children.Add(detail);
         labels.SizeChanged += (_, _) =>
         {
             var full = new FormattedText(description, System.Globalization.CultureInfo.CurrentUICulture,
