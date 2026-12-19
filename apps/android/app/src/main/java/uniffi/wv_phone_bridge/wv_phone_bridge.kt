@@ -679,6 +679,8 @@ internal object IntegrityCheckingUniffiLib {
     internal fun ensureInitialized() = Unit
     external fun uniffi_wv_phone_bridge_checksum_func_app_reset(
     ): Int
+    external fun uniffi_wv_phone_bridge_checksum_func_approve_pairing_type(
+    ): Int
     external fun uniffi_wv_phone_bridge_checksum_func_approve_verify_batch(
     ): Int
     external fun uniffi_wv_phone_bridge_checksum_func_change_phone_pin(
@@ -698,6 +700,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_wv_phone_bridge_checksum_func_open_recovery_phrase_file(
     ): Int
     external fun uniffi_wv_phone_bridge_checksum_func_pair_manual(
+    ): Int
+    external fun uniffi_wv_phone_bridge_checksum_func_pairing_type_is_usb(
     ): Int
     external fun uniffi_wv_phone_bridge_checksum_func_provision_tpm(
     ): Int
@@ -795,6 +799,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_wv_phone_bridge_fn_func_app_reset(`packet`: RustBuffer.ByValue,`storeJson`: RustBuffer.ByValue,`pin`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_wv_phone_bridge_fn_func_approve_pairing_type(`packet`: RustBuffer.ByValue,`storeJson`: RustBuffer.ByValue,`pin`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_wv_phone_bridge_fn_func_approve_verify_batch(`packet`: RustBuffer.ByValue,`storeJson`: RustBuffer.ByValue,`pin`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_wv_phone_bridge_fn_func_change_phone_pin(`storeJson`: RustBuffer.ByValue,`oldPin`: RustBuffer.ByValue,`newPin`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -815,6 +821,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_wv_phone_bridge_fn_func_pair_manual(`challenge`: RustBuffer.ByValue,`storeJson`: RustBuffer.ByValue,`pin`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
+    external fun uniffi_wv_phone_bridge_fn_func_pairing_type_is_usb(`packet`: RustBuffer.ByValue,`storeJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Byte
     external fun uniffi_wv_phone_bridge_fn_func_provision_tpm(`packet`: RustBuffer.ByValue,`storeJson`: RustBuffer.ByValue,`pin`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_wv_phone_bridge_fn_func_recover_full(`packet`: RustBuffer.ByValue,`phrase`: RustBuffer.ByValue,`pin`: RustBuffer.ByValue,`storeJson`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -951,6 +959,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_wv_phone_bridge_checksum_func_app_reset() and 0xFFFF) != 2504) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_wv_phone_bridge_checksum_func_approve_pairing_type() and 0xFFFF) != 4250) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_wv_phone_bridge_checksum_func_approve_verify_batch() and 0xFFFF) != 26370) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -979,6 +990,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_wv_phone_bridge_checksum_func_pair_manual() and 0xFFFF) != 52202) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_wv_phone_bridge_checksum_func_pairing_type_is_usb() and 0xFFFF) != 8637) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_wv_phone_bridge_checksum_func_provision_tpm() and 0xFFFF) != 36822) {
@@ -1193,6 +1207,29 @@ private class AndroidSystemCleanable(
     private val cleanable: java.lang.ref.Cleaner.Cleanable,
 ) : UniffiCleaner.Cleanable {
     override fun clean() = cleanable.clean()
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterBoolean: FfiConverter<Boolean, Byte> {
+    override fun lift(value: Byte): Boolean {
+        return value.toInt() != 0
+    }
+
+    override fun read(buf: ByteBuffer): Boolean {
+        return lift(buf.get())
+    }
+
+    override fun lower(value: Boolean): Byte {
+        return if (value) 1.toByte() else 0.toByte()
+    }
+
+    override fun allocationSize(value: Boolean) = 1UL
+
+    override fun write(value: Boolean, buf: ByteBuffer) {
+        buf.put(lower(value))
+    }
 }
 
 /**
@@ -2342,6 +2379,20 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
     }
     
 
+    @Throws(PhoneException::class) fun `approvePairingType`(`packet`: kotlin.String, `storeJson`: kotlin.String, `pin`: kotlin.String): kotlin.String {
+            return FfiConverterString.lift(
+    uniffiRustCallWithError(PhoneException) { _status ->
+    UniffiLib.uniffi_wv_phone_bridge_fn_func_approve_pairing_type(
+    
+        
+        FfiConverterString.lower(`packet`),
+        FfiConverterString.lower(`storeJson`),
+        FfiConverterString.lower(`pin`),_status)
+}
+    )
+    }
+    
+
     @Throws(PhoneException::class) fun `approveVerifyBatch`(`packet`: kotlin.String, `storeJson`: kotlin.String, `pin`: kotlin.String): kotlin.String {
             return FfiConverterString.lift(
     uniffiRustCallWithError(PhoneException) { _status ->
@@ -2471,6 +2522,22 @@ public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.Str
         FfiConverterString.lower(`challenge`),
         FfiConverterString.lower(`storeJson`),
         FfiConverterString.lower(`pin`),_status)
+}
+    )
+    }
+    
+
+        /**
+         * Only show the method after authenticating the paired PC and transport.
+         */
+    @Throws(PhoneException::class) fun `pairingTypeIsUsb`(`packet`: kotlin.String, `storeJson`: kotlin.String): kotlin.Boolean {
+            return FfiConverterBoolean.lift(
+    uniffiRustCallWithError(PhoneException) { _status ->
+    UniffiLib.uniffi_wv_phone_bridge_fn_func_pairing_type_is_usb(
+    
+        
+        FfiConverterString.lower(`packet`),
+        FfiConverterString.lower(`storeJson`),_status)
 }
     )
     }

@@ -17,7 +17,7 @@ internal sealed class CoreClient
         if (ExecuteForSmokeTest is {} fixture) return await fixture(request, optical, secret, cancellation);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         request.Remove("_managed_monero");
-        bool needsApproval = new[] { "configure_pc_protection", "backup_full", "monero_cross_pc", "phone_maintenance", "pair", "pair_qr_hybrid", "replace_phone", "rebind_tpm_records", "setup_phone", "enable_tpm", "create", "create_offline", "verify", "verify_batch", "export", "sign_transfer", "rotate_pc", "migrate_pc", "recover_pending", "monero_refresh", "restore_full", "prepare_recovery", "change_vault_password", "app_reset" }.Contains(request["action"]?.ToString());
+        bool needsApproval = new[] { "configure_pc_protection", "backup_full", "monero_cross_pc", "phone_maintenance", "check_pairing_type", "pair", "pair_qr_hybrid", "replace_phone", "rebind_tpm_records", "setup_phone", "enable_tpm", "create", "create_offline", "verify", "verify_batch", "export", "sign_transfer", "rotate_pc", "migrate_pc", "recover_pending", "monero_refresh", "restore_full", "prepare_recovery", "change_vault_password", "app_reset" }.Contains(request["action"]?.ToString());
         bool moneroScan=request.Remove("_monero_scan",out var scanHint)&&scanHint is true;
         bool moneroBroadcast=request["action"]?.ToString()=="broadcast_transfer"&&request.GetValueOrDefault("signed") is JsonNode signed&&signed["plan"]?["kind"]?.GetValue<string>()=="monero";
         bool twoStages = request["action"]?.ToString() is "rotate_pc" or "migrate_pc";
@@ -93,7 +93,7 @@ internal sealed class CoreClient
         try
         {
             var ready = await stdout.ReadObjectAsync(16*1024,cancellation).WaitAsync(TimeSpan.FromSeconds(15), cancellation);
-            if (ready?["event"]?.GetValue<string>() != "core_ready" || ready?["version"]?.GetValue<string>() != "0.4.38-dev" || ready?["transport"]?.GetValue<string>() != "manual_noise_kn_psk0")
+            if (ready?["event"]?.GetValue<string>() != "core_ready" || ready?["version"]?.GetValue<string>() != "0.4.39-dev" || ready?["transport"]?.GetValue<string>() != "manual_noise_kn_psk0")
                 throw new InvalidOperationException(Ui.Get("Ui_CoreClient_002"));
         if(changingRemotePassword)await remote!.PreparePasswordChangeAsync((string)request["old_password"]!,(string)request["new_password"]!);
             // Snapshot parsing and large wire JSON serialization run off the UI

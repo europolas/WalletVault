@@ -983,6 +983,23 @@ class MainActivity : FragmentActivity() {
                         }
                     } } }
                 }
+                "WalletVault/PairingType/1" -> {
+                    if (!requirePhoneStore() || !requireSecureDevice(packet)) return
+                    unlockStore { store -> backgroundWork("Checking the paired PC…") {
+                        val usb = pairingTypeIsUsb(packet, store)
+                        val message = if (usb) "Use USB for this PC. After you confirm your WalletVault PIN, the phone returns an encrypted reply."
+                            else "Use QR codes for this PC. Confirm your WalletVault PIN to get three groups of four characters to enter in Windows."
+                        ui { showApprovalPin("Change phone pairing type", message, null) { pin ->
+                            backgroundWork("Confirming the pairing type…") {
+                                val reply = JSONObject(approvePairingType(packet, store, pin))
+                                ui { encryptStore(reply.getString("store")) {
+                                    reply.remove("store")
+                                    showResponse(reply, false)
+                                } }
+                            }
+                        } }
+                    } }
+                }
                 "WalletVault/PhonePinChange/1" -> {
                     if (!requirePhoneStore()) return
                     if (!requireSecureDevice(packet)) return

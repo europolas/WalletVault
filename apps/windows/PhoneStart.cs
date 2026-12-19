@@ -10,7 +10,7 @@ public partial class MainWindow
     // Discover devices before opening a protected operation. The approval flow
     // takes over polling only after the user starts with a specific device.
     private void BindPhoneStart(WizardFlowPage wizard, Func<UsbTarget,Task> run,
-        PasswordBox? password = null, CancellationToken lifetime = default)
+        PasswordBox? password = null, CancellationToken lifetime = default, Task? approval = null)
     {
         var devices = wizard.UsbDevices;
         string hint = wizard.PhoneHint.Text;
@@ -28,7 +28,7 @@ public partial class MainWindow
         void Update()
         {
             if (started) return;
-            bool available = !lifetime.IsCancellationRequested && !wizard.NavigationUnlocked;
+            bool available = approval?.IsCompleted != true && !lifetime.IsCancellationRequested && !wizard.NavigationUnlocked;
             wizard.Refresh.IsEnabled = available && !scanning;
             devices.IsEnabled = available && devices.HasItems;
             start.IsEnabled = available && devices.SelectedItem is UsbTarget &&
@@ -37,7 +37,7 @@ public partial class MainWindow
 
         async Task Refresh()
         {
-            if (started || scanning || discovery == null || discovery.IsCancellationRequested) return;
+            if (approval?.IsCompleted == true || started || scanning || discovery == null || discovery.IsCancellationRequested) return;
             var token = discovery.Token;
             scanning = true;
             Update();
@@ -67,7 +67,7 @@ public partial class MainWindow
 
         async Task Start()
         {
-            if (busy || started || !start.IsEnabled || lifetime.IsCancellationRequested ||
+            if ((busy && approval == null) || approval?.IsCompleted == true || started || !start.IsEnabled || lifetime.IsCancellationRequested ||
                 devices.SelectedItem is not UsbTarget target) return;
             started = true;
             timer.Stop();
@@ -77,7 +77,7 @@ public partial class MainWindow
             try { await run(target); }
             finally
             {
-                if (!wizard.NavigationUnlocked && !lifetime.IsCancellationRequested &&
+                if (approval?.IsCompleted != true && !wizard.NavigationUnlocked && !lifetime.IsCancellationRequested &&
                     ReferenceEquals(PageHost.Content, wizard) && !(wizard.StableSteps && pinChangeReceiptVerified))
                 {
                     started = false;

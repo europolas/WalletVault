@@ -59,7 +59,10 @@ public partial class MainWindow
         bool replacing = Text(message["purpose"]) == "replace_phone";
         bool rebinding = Text(message["purpose"]) == "rebind_tpm_records";
         string purpose = Text(message["purpose"]);
-        bool pairingQr = pairingCheck && !fileMode && purpose == "verify";
+        if (pairingCheck && (purpose != "check_pairing_type" || qrEnrollment || (!fileMode && frames.Length != 1)))
+            throw new InvalidDataException("Unexpected pairing type request.");
+        bool pairingUsb = pairingCheck && fileMode;
+        bool pairingQr = pairingCheck && !fileMode;
         bool protectionRecovery = purpose is "switch_to_standard" or "maximum_delay";
         bool recovery = rebinding || protectionRecovery || purpose == "restore_full";
         var existingPayment = purpose == "sign" ? paymentWizard : null;
@@ -103,7 +106,7 @@ public partial class MainWindow
             wizard.SetPhoneStart(started);
         }
         int phoneStep = pairingQr ? 0 : existingRecovery!=null ? Math.Max(0,existingRecovery.PasswordStep)+1 : existingPayment == null ? 1 : 2;
-        bool steppedUsb = fileMode && !qrEnrollment && wizard != null && batch == null && existingPin == null && existingRecovery == null;
+        bool steppedUsb = !pairingUsb && fileMode && !qrEnrollment && wizard != null && batch == null && existingPin == null && existingRecovery == null;
         var usbInstructions = steppedUsb ? new StackPanel() : null;
         var usbProgressText = steppedUsb ? T("Looking for a connected phone…", "Caption") : null;
         if (usbInstructions != null && usbProgressText != null)
@@ -155,7 +158,7 @@ public partial class MainWindow
             foreach (var element in new FrameworkElement[] { view.UsbState, view.FileStatus, view.StepTitle, view.Instructions, view.Cancel })
                 element.Visibility = Visibility.Collapsed;
             view.ManualImport.Visibility = Visibility.Collapsed;
-            wizard.MoveTo(existingRecovery == null && phoneStep > 0 ? phoneStep - 1 : phoneStep, fileMode ? "Waiting for device" : "Ready to scan");
+            wizard.MoveTo(existingRecovery == null && phoneStep > 0 ? phoneStep - 1 : phoneStep, pairingUsb ? "Ready" : fileMode ? "Waiting for device" : "Ready to scan");
             if (usbInstructions != null)
             {
                 wizard.SetStepContent(phoneStep - 1, usbInstructions);
@@ -299,7 +302,7 @@ public partial class MainWindow
                         view.FileStatus.Text = "PC request saved. Copy it to your phone and open it in WalletVault.";
                         batch?.RequestSent(manual: true);
                         if (usbProgressText != null) usbProgressText.Text=view.FileStatus.Text;
-                        if (purpose == "verify") wizard?.UpdateActive("Waiting for phone to read the file", true);
+                        if (pairingUsb || purpose == "verify") wizard?.UpdateActive("Waiting for phone to read the file", true);
                     }
                     catch (IOException)
                     {
@@ -316,7 +319,7 @@ public partial class MainWindow
         else
         {
             Draw();
-            if (compactQr) view.ShowSingleQr();
+            if (compactQr || pairingQr) view.ShowSingleQr();
         }
         view.ArrangeRequest(deferComparison: fileMode && !qrEnrollment && requireFileComparison);
         if (fileMode && !qrEnrollment && wizard == null) view.UseUsbLayout();
@@ -537,15 +540,9 @@ public partial class MainWindow
                 }
                 finally { discovering = false; }
             }
-            refreshUsbHandler = async (_, _) => { usbDevices.SelectedItem = null; await RefreshDevices(); };
-            refreshUsb.Click += refreshUsbHandler;
-            selectionHandler = async (_, _) =>
+            async Task SendToPhone(UsbTarget target)
             {
-                if (authorizationClosed || paymentRetryPending)
-                    return;
-                transfer?.Cancel();
-                if (usbDevices.SelectedItem is not UsbTarget target)
-                    return;
+                if (authorizationClosed || paymentRetryPending || completion.Task.IsCompleted || WatchExpired()) return;
                 view.ClearResponseFile();
                 batch?.WaitingForDevice(target.Name);
                 if (wizard != null && !paymentRetryActive) wizard.PhoneState.Text = "USB files";
@@ -554,7 +551,7 @@ public partial class MainWindow
                     wizard!.MoveTo(phoneStep - 1, "Waiting for phone", true);
                     usbProgressText.Text = "Phone detected. Waiting for Start USB setup and folder access.";
                 }
-                if (purpose == "verify") wizard?.MoveTo(phoneStep - 1, "Sending request…", true);
+                if (pairingUsb || purpose == "verify") wizard?.MoveTo(phoneStep - 1, "Sending request…", true);
                 if (setupWizardActive) setupPhoneTarget = target;
                 transfer?.Dispose();
                 transfer = CancellationTokenSource.CreateLinkedTokenSource(operation!.Token);
@@ -584,7 +581,7 @@ public partial class MainWindow
                                     wizard.UpdateActive("Request sent", true);
                                 }
                             }
-                            else if (purpose == "verify")
+                            else if (pairingUsb || purpose == "verify")
                             {
                                 if (state == UsbRequestProgress.Received)
                                     wizard.MoveTo(phoneStep, "Waiting for phone", true);
@@ -605,7 +602,8 @@ public partial class MainWindow
                                     description: "Recovery phrase checksum is invalid. Correct the 24 words on your phone to continue this request.");
                         }), paymentSlots:paymentSlots);
                     token.ThrowIfCancellationRequested();
-                    AcceptUsbResponse(bytes);
+                    if (!AcceptUsbResponse(bytes) && pairingUsb && !completion.Task.IsCompleted)
+                        wizard!.FailActive("Invalid USB response. Refresh the device and try again.");
                 }
                 catch (OperationCanceledException) { }
                 catch (PhoneSetupRequiredException error) { phoneSetupMissing = true; completion.TrySetException(error); }
@@ -625,12 +623,27 @@ public partial class MainWindow
                         wizard.FailActive("USB transfer unavailable. Reconnect in File transfer mode, refresh devices or use manual files.");
                     }
                 }
-            };
-            usbDevices.SelectionChanged += selectionHandler;
-            deviceRefresh = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
-            deviceRefresh.Tick += async (_, _) => await RefreshDevices();
-            deviceRefresh.Start();
-            _ = RefreshDevices();
+            }
+            if (pairingUsb)
+            {
+                BindPhoneStart(wizard!, SendToPhone, lifetime: operation!.Token, approval: completion.Task);
+            }
+            else
+            {
+                refreshUsbHandler = async (_, _) => { usbDevices.SelectedItem = null; await RefreshDevices(); };
+                refreshUsb.Click += refreshUsbHandler;
+                selectionHandler = async (_, _) =>
+                {
+                    if (authorizationClosed || paymentRetryPending) return;
+                    transfer?.Cancel();
+                    if (usbDevices.SelectedItem is UsbTarget target) await SendToPhone(target);
+                };
+                usbDevices.SelectionChanged += selectionHandler;
+                deviceRefresh = new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+                deviceRefresh.Tick += async (_, _) => await RefreshDevices();
+                deviceRefresh.Start();
+                _ = RefreshDevices();
+            }
         }
         phoneApprovalOpen = true;
         using var registration = operation!.Token.Register(() => completion.TrySetCanceled());
@@ -646,6 +659,12 @@ public partial class MainWindow
             if (refreshUsbHandler != null) refreshUsb.Click -= refreshUsbHandler;
             if (selectionHandler != null) usbDevices.SelectionChanged -= selectionHandler;
             usbDevices.IsDropDownOpen = false;
+            if (pairingUsb)
+            {
+                wizard!.Manual.IsEnabled = refreshUsb.IsEnabled = usbDevices.IsEnabled = false;
+                wizard.ManualCard.Visibility = Visibility.Collapsed;
+                if (wizard.PhoneAction.Content is Button start) start.IsEnabled = false;
+            }
             if (existingPin == null) usbDevices.SelectedItem = null;
             else
             {

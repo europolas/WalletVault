@@ -34,6 +34,7 @@ public partial class MainWindow
             "maximum_delay" => ("Confirm Maximum protection delay", "Enter the matching recovery words and original PIN on the phone.", "Verify the encrypted recovery response"),
             "restore_full" => ("Restore full backup", "Enter the recovery words and their original PIN on the phone.", "Verify the encrypted recovery response"),
             "create" or "import_key" => ("Add keys", "Check the selected asset and approve on your phone.", "Verify the encrypted reply"),
+            "check_pairing_type" => ("Change phone pairing type", "Confirm USB with your WalletVault PIN.", "Verify the pairing response"),
             "verify" => ("Verify unlock", "Approve verification on your paired offline phone.", "Verify the encrypted reply"),
             "sign" => ("Send Crypto", "Compare the recipient, amount and network fee on the phone.", "Verify the payment approval"),
             "change_password" or "change_vault_password" => ("Change PC password", "Approve the password change on your paired phone.", "Verify the encrypted reply"),
@@ -43,17 +44,17 @@ public partial class MainWindow
         var wizard = new WizardFlowPage { ContainsApproval = true };
         var steps = new List<WizardStep>();
         if (pairingQr)
-            steps.Add(new("Scan QR code with your phone", "Use your phone to scan code and generate response."));
+            steps.Add(new("Scan QR code with your phone", "Confirm your WalletVault PIN to get three groups of four characters."));
         else
         {
-            steps.Add(new("Send request", fileMode && !qrEnrollment
+            steps.Add(new("Send request", purpose == "check_pairing_type" ? "Choose your phone and select Start." : fileMode && !qrEnrollment
                 ? "Transfer the request to your offline phone over USB."
                 : "Scan the request with WalletVault on the phone."));
             steps.Add(new("Approve on your phone", phone));
         }
         if (purpose == "change_pin") steps.Add(new("Record the new recovery phrase", "Record the words privately on the phone and confirm there."));
         steps.Add(new(receipt, "Windows checks that the reply belongs to this request."));
-        if (purpose is "sign" or "change_pin" or "verify") steps.Add(new("Confirm with PC password", "Enter your current PC password."));
+        if (purpose is "sign" or "change_pin" or "verify" or "check_pairing_type") steps.Add(new("Confirm with PC password", "Enter your current PC password."));
         if (purpose == "change_pin") wizard.KeepPinLayout();
         wizard.Configure(title, purpose == "change_pin" ? PinSubtitle : "Authorize on your offline phone.", qrEnrollment ? "QR + encrypted response file" : fileMode ? "USB files" : "QR", true, fileMode && !qrEnrollment, [.. steps]);
         if (purpose == "change_pin")

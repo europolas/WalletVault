@@ -1,4 +1,4 @@
-//! Authenticated, nonfinancial PIN-change completion. No unlock grant or
+//! Authenticated, nonfinancial PIN-change and pairing-type confirmations. No unlock grant or
 //! reusable factor is returned to the PC. The caller persists the changed phone
 //! store before requesting the one-shot completion receipt.
 use crate::{
@@ -17,6 +17,18 @@ use subtle::ConstantTimeEq;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 pub const PROTOCOL: &str = "WalletVault/PhonePinChange/1";
+pub const PAIRING_PROTOCOL: &str = "WalletVault/PairingType/1";
+const PAIRING_REQUEST: &[u8] = b"WalletVault/pairing-type/request/v1\0";
+const PAIRING_REPLY: &[u8] = b"WalletVault/pairing-type/approved/v1\0";
+const PIN_REQUEST: &[u8] = b"WalletVault/phone-maintenance/request/v1\0";
+fn pairing_action(usb: bool) -> &'static str {
+    if usb {
+        "use_usb"
+    } else {
+        "use_qr"
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Packet {
@@ -43,14 +55,17 @@ impl Packet {
         Ok(serde_json::to_string(self)?)
     }
     pub fn parse(text: &str) -> Result<Self> {
+        Self::parse_for(text, PROTOCOL, "change_pin")
+    }
+    fn parse_for(text: &str, protocol: &str, action: &str) -> Result<Self> {
         if text.len() > 8192 {
             return Err(Error::Invalid(
                 "Phone maintenance request exceeds the size limit",
             ));
         }
         let packet: Self = serde_json::from_str(text)?;
-        if packet.protocol != PROTOCOL
-            || packet.action != "change_pin"
+        if packet.protocol != protocol
+            || packet.action != action
             || packet.counter == 0
             || packet.expires_ms.checked_sub(packet.issued_ms) != Some(600000)
             || decode(&packet.nonce)?.len() != 32
@@ -69,28 +84,27 @@ pub struct DesktopSession {
 }
 impl DesktopSession {
     pub fn start(root: &Path) -> Result<Self> {
+        Self::start_for(root, PROTOCOL, "change_pin", PIN_REQUEST)
+    }
+    fn start_for(root: &Path, protocol: &str, action: &str, domain: &[u8]) -> Result<Self> {
         crate::master::Master::require_configured(root)?;
         let (pair, key) = channel::pairing_data(root, false)?;
         let now = channel::now_ms()?;
         let mut packet = Packet {
-            protocol: PROTOCOL.into(),
+            protocol: protocol.into(),
             session_id: Uuid::new_v4(),
             desktop_public: pair["desktop_public"]
                 .as_str()
                 .ok_or(Error::Authentication)?
                 .into(),
             counter: channel::next_counter(root)?,
-            action: "change_pin".into(),
+            action: action.into(),
             nonce: encode(random_key().as_ref()),
             issued_ms: now,
             expires_ms: now + 600000,
             authentication: String::new(),
         };
-        packet.authentication = encode(
-            packet
-                .mac(&key, b"WalletVault/phone-maintenance/request/v1\0")?
-                .as_ref(),
-        );
+        packet.authentication = encode(packet.mac(&key, domain)?.as_ref());
         Ok(Self {
             packet,
             key,
@@ -128,10 +142,33 @@ pub struct PhoneSession {
 impl PhoneSession {
     pub fn open(text: &str, mut store: PhoneStore, pin: &str) -> Result<Self> {
         let packet = Packet::parse(text)?;
+        let (key, lifetime) = packet.authenticate(&store, PIN_REQUEST)?;
+        crate::phone::verify_pin(&store, pin)?;
+        let previous_verifier = Zeroizing::new(store.pin_verifier.clone());
+        store
+            .manual_counters
+            .insert(packet.desktop_public.clone(), packet.counter);
+        Ok(Self {
+            packet,
+            key,
+            pending: store,
+            previous_verifier,
+            started: Instant::now(),
+            lifetime,
+        })
+    }
+}
+impl Packet {
+    fn authenticate(
+        &self,
+        store: &PhoneStore,
+        domain: &[u8],
+    ) -> Result<(Zeroizing<Vec<u8>>, Duration)> {
+        let packet = self;
         let now = channel::now_ms()?;
         if now < packet.issued_ms.saturating_sub(60000) || now > packet.expires_ms {
             return Err(Error::Invalid(
-                "PIN change request expired or phone clock is incorrect",
+                "Phone request expired or phone clock is incorrect",
             ));
         }
         if store.manual_desktops.get(&packet.desktop_public) != Some(&true)
@@ -151,30 +188,13 @@ impl PhoneSession {
                 .ok_or(Error::Authentication)?
                 .0,
         )?);
-        if !bool::from(
-            decode(&packet.authentication)?.ct_eq(
-                packet
-                    .mac(&key, b"WalletVault/phone-maintenance/request/v1\0")?
-                    .as_ref(),
-            ),
-        ) {
+        if !bool::from(decode(&packet.authentication)?.ct_eq(packet.mac(&key, domain)?.as_ref())) {
             return Err(Error::Authentication);
         }
-        crate::phone::verify_pin(&store, pin)?;
-        let previous_verifier = Zeroizing::new(store.pin_verifier.clone());
-        store
-            .manual_counters
-            .insert(packet.desktop_public.clone(), packet.counter);
-        let lifetime = Duration::from_millis(packet.expires_ms - now);
-        Ok(Self {
-            packet,
-            key,
-            pending: store,
-            previous_verifier,
-            started: Instant::now(),
-            lifetime,
-        })
+        Ok((key, Duration::from_millis(packet.expires_ms - now)))
     }
+}
+impl PhoneSession {
     pub fn pending_store(&self) -> Result<&PhoneStore> {
         self.remaining()?;
         Ok(&self.pending)
@@ -210,4 +230,74 @@ impl PhoneSession {
                 .as_ref(),
         )
     }
+}
+
+/// A one-shot check of the existing phone channel. No record ID, grant or wallet metadata.
+pub struct PairingCheck(DesktopSession);
+impl PairingCheck {
+    pub fn start(root: &Path, usb: bool) -> Result<Self> {
+        Ok(Self(DesktopSession::start_for(
+            root,
+            PAIRING_PROTOCOL,
+            pairing_action(usb),
+            PAIRING_REQUEST,
+        )?))
+    }
+    pub fn request(&self) -> Result<String> {
+        self.0.packet.text()
+    }
+    pub fn remaining(&self) -> Result<Duration> {
+        channel::TTL
+            .checked_sub(self.0.started.elapsed())
+            .filter(|v| !v.is_zero())
+            .ok_or(Error::Invalid("Pairing type request expired"))
+    }
+    pub fn finish(self, reply: &str) -> Result<()> {
+        self.remaining()?;
+        let expected = self.0.packet.mac(&self.0.key, PAIRING_REPLY)?;
+        let valid = if self.0.packet.action == pairing_action(true) {
+            crate::manual_words::decode(reply)?.ct_eq(expected.as_ref())
+        } else {
+            crate::manual_words::pairing_code(&expected)
+                .as_bytes()
+                .ct_eq(reply.as_bytes())
+        };
+        if !bool::from(valid) {
+            return Err(Error::Authentication);
+        }
+        Ok(())
+    }
+}
+
+fn pairing_request(
+    text: &str,
+    store: &PhoneStore,
+    usb: bool,
+) -> Result<(Packet, Zeroizing<Vec<u8>>)> {
+    let packet = Packet::parse_for(text, PAIRING_PROTOCOL, pairing_action(usb))?;
+    let (key, _) = packet.authenticate(store, PAIRING_REQUEST)?;
+    Ok((packet, key))
+}
+pub fn check_pairing_request(text: &str, store: &PhoneStore, usb: bool) -> Result<()> {
+    pairing_request(text, store, usb).map(|_| ())
+}
+/// The phone must persist the updated counter before displaying or sending the reply.
+pub fn approve_pairing_type(
+    text: &str,
+    store: &mut PhoneStore,
+    usb: bool,
+    pin: &str,
+) -> Result<Zeroizing<String>> {
+    let (packet, key) = pairing_request(text, store, usb)?;
+    crate::phone::verify_pin(store, pin)?;
+    let tag = packet.mac(&key, PAIRING_REPLY)?;
+    let reply = if usb {
+        Zeroizing::new(crate::manual_words::words(tag.as_ref())?)
+    } else {
+        crate::manual_words::pairing_code(&tag)
+    };
+    store
+        .manual_counters
+        .insert(packet.desktop_public, packet.counter);
+    Ok(reply)
 }

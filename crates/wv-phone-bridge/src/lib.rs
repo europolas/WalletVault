@@ -247,6 +247,44 @@ pub fn approve_verify_batch(
     .map_err(|_| err())
 }
 
+fn pairing_type_request(
+    packet: &str,
+    store: &PhoneStore,
+) -> Result<(String, Option<String>), PhoneError> {
+    let (inner, usb) = usb_or_plain(packet)?;
+    if let Some(ref request) = usb {
+        wv_core::usb_return::Request::parse(request)?.verify_channel(store)?;
+    }
+    Ok((inner, usb))
+}
+
+/// Only show the method after authenticating the paired PC and transport.
+#[uniffi::export]
+pub fn pairing_type_is_usb(packet: String, store_json: String) -> Result<bool, PhoneError> {
+    let store = parse_store(&Zeroizing::new(store_json))?;
+    let (inner, usb) = pairing_type_request(&packet, &store)?;
+    wv_core::phone_maintenance::check_pairing_request(&inner, &store, usb.is_some())?;
+    Ok(usb.is_some())
+}
+
+#[uniffi::export]
+pub fn approve_pairing_type(
+    packet: String,
+    store_json: String,
+    pin: String,
+) -> Result<String, PhoneError> {
+    let pin = Zeroizing::new(pin);
+    let mut store = parse_store(&Zeroizing::new(store_json))?;
+    let (inner, usb) = pairing_type_request(&packet, &store)?;
+    let code =
+        wv_core::phone_maintenance::approve_pairing_type(&inner, &mut store, usb.is_some(), &pin)?;
+    response_json(
+        serde_json::json!({"store":serialize_store(&store)?, "code":code.as_str(),
+        "short_code":usb.is_none(),"no_prefix":true}),
+        usb.as_deref(),
+    )
+}
+
 /// Nonfinancial maintenance; no completion receipt exists until the caller
 /// commits the changed store and explicitly supplies it to complete().
 #[derive(uniffi::Object)]
@@ -624,8 +662,78 @@ mod setup_tests {
         .unwrap();
         let setup_request = transport.request().text().unwrap();
         describe_tpm_provision(setup_request.clone(), store.clone()).unwrap();
+        // A newly paired profile has no wallet. Exercise both transport paths
+        // through the actual CLI and phone bridge, including PC confirmation.
+        let password = "Synthetic pairing check fixture";
+        wv_core::master::Master::create(directory.path(), password).unwrap();
+        let mut fixture =
+            json!({"pin":PIN,"initial_request":request,"tpm_request":setup_request,"store":store});
+        let mut current = store.clone();
+        for usb in [false, true] {
+            let input = std::cell::RefCell::new(None);
+            let mut handle = |msg: Value| {
+                let reply = if msg["event"] == "secret_required" {
+                    json!({"password":password})
+                } else {
+                    assert_eq!(msg["purpose"], "check_pairing_type");
+                    let packet = if usb {
+                        assert_eq!(msg["file_comparison_required"], false);
+                        fixture["pairing_usb"] = msg["request_file"].clone();
+                        msg["request_file"].as_str().unwrap().to_owned()
+                    } else {
+                        assert_eq!(msg["response_characters"], 12);
+                        assert_eq!(msg["frames"].as_array().unwrap().len(), 1);
+                        fixture["pairing_frame"] = msg["frames"][0].clone();
+                        let frame = msg["frames"][0].as_str().unwrap();
+                        wv_core::airgap::Collector::default()
+                            .push(frame)
+                            .unwrap()
+                            .unwrap()
+                    };
+                    let (inner, _) = usb_or_plain(&packet).unwrap();
+                    let parsed: Value = serde_json::from_str(&inner).unwrap();
+                    assert_eq!(parsed["protocol"], "WalletVault/PairingType/1");
+                    assert!(parsed.get("metadata").is_none() && parsed.get("vault_id").is_none());
+                    assert_eq!(
+                        pairing_type_is_usb(packet.clone(), current.clone()).unwrap(),
+                        usb
+                    );
+                    if usb {
+                        assert!(pairing_type_is_usb(inner, current.clone()).is_err());
+                    }
+                    let answer: Value = serde_json::from_str(
+                        &approve_pairing_type(packet.clone(), current.clone(), PIN.into()).unwrap(),
+                    )
+                    .unwrap();
+                    current = answer["store"].as_str().unwrap().to_owned();
+                    assert!(pairing_type_is_usb(packet, current.clone()).is_err());
+                    if usb {
+                        assert!(answer.get("code").is_none());
+                        json!({"response":answer["response_file"],"file_compared":false})
+                    } else {
+                        assert_eq!(answer["code"].as_str().unwrap().len(), 12);
+                        json!({"response":answer["code"]})
+                    }
+                };
+                *input.borrow_mut() = Some(Zeroizing::new(reply.to_string()));
+            };
+            let request = wv_core::service::Request::CheckPairingType {
+                root: directory.path().into(),
+            };
+            let mut read = |_| Ok(input.borrow_mut().take().unwrap());
+            let result = if usb {
+                wv_core::manual_service::execute_usb(request, &mut handle, &mut read)
+            } else {
+                wv_core::manual_service::execute(request, &mut handle, &mut read)
+            }
+            .unwrap();
+            assert_eq!(
+                result,
+                json!({"pairing_type_verified":true,"financial_keys_opened":false})
+            );
+        }
         if let Some(path) = std::env::var_os("WALLETVAULT_USB_SETUP_FIXTURE") {
-            let private = Zeroizing::new(json!({"pin":PIN,"initial_request":request,"tpm_request":setup_request,"store":store}).to_string());
+            let private = Zeroizing::new(fixture.to_string());
             std::fs::write(path, private.as_bytes()).unwrap();
         }
         let mut forged: Value = serde_json::from_str(&setup_request).unwrap();

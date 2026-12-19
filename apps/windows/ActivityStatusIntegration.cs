@@ -266,7 +266,7 @@ public partial class MainWindow
             return;
         }
         if(item.Action is "check_backup" or "backup_full" or "restore_full")Navigate("backups");
-        else if(item.Action is "unlock" or "storage_password_check" or "phone_maintenance" or "change_vault_password")Navigate("phone");
+        else if(item.Action is "unlock" or "storage_password_check" or "phone_maintenance" or "check_pairing_type" or "change_vault_password")Navigate("phone");
         else Navigate("settings");
     }
     private void UpdateActivityPrivacy()

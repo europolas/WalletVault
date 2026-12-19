@@ -77,6 +77,16 @@ pub fn words(payload: &[u8]) -> Result<String> {
     }
     Ok(text)
 }
+/// First 60 bits of a pairing receipt, without the full-message prefix or CRC.
+pub(crate) fn pairing_code(tag: &[u8; 32]) -> Zeroizing<String> {
+    Zeroizing::new(
+        indices(&tag[..8], 5)
+            .iter()
+            .take(12)
+            .map(|&n| ALPHABET[n as usize] as char)
+            .collect(),
+    )
+}
 pub fn code(payload: &[u8]) -> Result<String> {
     let symbols = indices(&pack(payload)?, 5);
     let mut text = String::from("WV3C ");

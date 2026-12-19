@@ -154,3 +154,29 @@ fn usb_pin_change_delivers_an_authenticated_request_and_verifies_the_full_receip
     assert!(phone::verify_pin(changed.as_ref().unwrap(), NEXT).is_ok());
     assert!(phone::verify_pin(changed.as_ref().unwrap(), PIN).is_err());
 }
+
+#[test]
+fn pairing_check_requires_the_paired_phone_pin_method_and_fresh_request() {
+    use wv_core::phone_maintenance::{approve_pairing_type, check_pairing_request, PairingCheck};
+    let (root, mut store) = fixture();
+    let first = PairingCheck::start(root.path(), false).unwrap();
+    let request = first.request().unwrap();
+    assert!(check_pairing_request(&request, &store, true).is_err());
+    assert!(check_pairing_request(&request, &phone::initialize(PIN).unwrap(), false).is_err());
+    let altered = request.replace("use_qr", "use_usb");
+    assert!(check_pairing_request(&altered, &store, true).is_err());
+    assert!(PhoneSession::open(&request, copy(&store), PIN).is_err());
+    assert!(approve_pairing_type(&request, &mut store, false, NEXT).is_err());
+    let code = approve_pairing_type(&request, &mut store, false, PIN).unwrap();
+    assert_eq!(code.len(), 12);
+    assert!(approve_pairing_type(&request, &mut store, false, PIN).is_err());
+    assert!(PairingCheck::start(root.path(), false)
+        .unwrap()
+        .finish(&code)
+        .is_err());
+    assert!(PairingCheck::start(root.path(), true)
+        .unwrap()
+        .finish(&code)
+        .is_err());
+    first.finish(&code).unwrap();
+}

@@ -1032,6 +1032,25 @@ fn execute_inner(
     match request {
         #[cfg(feature="monero-pc")]
         Request::MoneroCrossPc {root,vault_id,command}=>monero_cross_pc::execute(&root,vault_id,command,event,read),
+        Request::CheckPairingType { root } => {
+            let session = crate::phone_maintenance::PairingCheck::start(&root, usb_pair)?;
+            let deadline = Instant::now() + session.remaining()?;
+            let mut message = json!({"event":"manual_required","purpose":"check_pairing_type",
+                "frames":crate::airgap::single_frame(&session.request()?)?,
+                "remaining_ms":session.remaining()?.as_millis(),"response_expected":true});
+            if !usb_pair {
+                message["response_characters"] = json!(12);
+                message["response_encoding"] = json!("base32_no_prefix");
+            }
+            event(message);
+            let reply = get_reply(read, deadline)?;
+            session.finish(&reply.response)?;
+            event(json!({"event":"secret_required","field":"password","remaining_ms":remaining(deadline)?.as_millis()}));
+            let password: Password = serde_json::from_str(&read(remaining(deadline)?)?)?;
+            crate::master::Master::load(&root, &password.password)?;
+            remaining(deadline)?;
+            Ok(json!({"pairing_type_verified":true,"financial_keys_opened":false}))
+        }
         Request::PhoneMaintenance {root,require_pc_confirmation}=>{
             let session=crate::phone_maintenance::DesktopSession::start(&root)?;let deadline=Instant::now()+session.remaining()?;
             event(json!({"event":"manual_required","purpose":"change_pin","frames":crate::airgap::frame(&session.packet.text()?)?,"remaining_ms":session.remaining()?.as_millis(),"response_expected":true,"response_payload_bytes":32}));

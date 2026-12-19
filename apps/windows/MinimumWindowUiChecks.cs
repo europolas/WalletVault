@@ -417,16 +417,20 @@ public partial class MainWindow
                     Descendants(PageHost).OfType<Button>().Any(b => AutomationProperties.GetName(b) == "Save"))
                     throw new InvalidOperationException("Pairing editor layout.");
                 choice.SelectedIndex = 0;
+                var savedRecords = records.ToArray();
+                records.Clear();
                 var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 core.ExecuteForSmokeTest = async (request, optical, secret, token) =>
                 {
-                    if (!Equals(request["action"], "verify")) return await fixture(request, optical, secret, token);
+                    if (request.ContainsKey("vault_id")) throw new InvalidOperationException("Pairing must not use a wallet.");
+                    if (!Equals(request["action"], "check_pairing_type")) return await fixture(request, optical, secret, token);
                     await gate.Task.WaitAsync(token);
-                    await optical!(new JsonObject { ["purpose"] = "verify", ["response_expected"] = true,
-                        ["frames"] = new JsonArray("WVQ4:" + Convert.ToBase64String(System.Text.Encoding.ASCII.GetBytes("WVQ4" + new string('A', 2000)))),
+                    var reply = await optical!(new JsonObject { ["purpose"] = "check_pairing_type", ["response_expected"] = true,
+                        ["frames"] = new JsonArray("WVQR1|synthetic-pairing|" + new string('a', 620)),
                         ["response_characters"] = 12, ["remaining_ms"] = 600000 });
+                    if (Text(JsonNode.Parse(reply)?["response"]) != "ABCDEFGHIJKL") throw new InvalidOperationException("Expected all three QR groups.");
                     await secret!(new JsonObject { ["field"] = "password", ["remaining_ms"] = 60000 });
-                    return new JsonObject { ["verified"] = true };
+                    return new JsonObject { ["pairing_type_verified"] = true };
                 };
                 try
                 {
@@ -443,7 +447,7 @@ public partial class MainWindow
                         !view.ZoomQr.IsVisible || view.ZoomQr.ActualWidth < 280 || Area(view.CloseZoom).Right + 6 > Area(view.ZoomQr).Left ||
                         Area((FrameworkElement)check.Steps.Children[1]).Top < Area(check.PageScroll).Bottom - 1)
                         throw new InvalidOperationException("QR scan card does not fit.");
-                    if (check.FinalStep != 2 || check.ActiveStep != 0 || view.ZoomTitle.IsVisible || !scan.IsVisible)
+                    if (!Descendants(check).OfType<TextBlock>().Any(x => x.Text == "Change phone pairing type") || check.FinalStep != 2 || check.ActiveStep != 0 || view.ZoomTitle.IsVisible || !scan.IsVisible)
                         throw new InvalidOperationException("Unexpected pairing steps.");
                     double small = view.ZoomQr.ActualWidth;
                     await Shot("pairing-tall", tall:true);
@@ -478,7 +482,78 @@ public partial class MainWindow
                 }
                 finally
                 {
+                    foreach (var item in savedRecords) records[item.Key] = item.Value;
                     gate.TrySetCanceled();
+                    if (busy) CancelOperation();
+                    core.ExecuteForSmokeTest = fixture;
+                    FluentTheme.SetFileTransport(true, false);
+                    await Layout();
+                }
+            });
+            await Test("USB pairing change", async () =>
+            {
+                FluentTheme.SetFileTransport(false, false);
+                await Page("phone");
+                ShowSecurityWorkspace("pairing");
+                await Layout();
+                Descendants(PageHost).OfType<ComboBox>().Single().SelectedIndex = 1;
+                var next = Descendants(PageHost).OfType<Button>().Single(b => AutomationProperties.GetName(b) == "Continue");
+                string folder = Path.Combine(CoreClient.DataRoot, "pairing-" + Guid.NewGuid().ToString("N"), "WalletVault");
+                Directory.CreateDirectory(folder);
+                var target = new UsbTarget("Synthetic phone", folder, false);
+                string waitId = Guid.NewGuid().ToString();
+                const string packet = "synthetic-pairing-test";
+                string hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(packet)));
+                string outgoing = Path.Combine(folder, "WV-" + waitId + ".wvrequest");
+                void Waiting(int tick) => File.WriteAllText(Path.Combine(folder, "WalletVault.ready"), JsonSerializer.Serialize(new
+                    { protocol = "WalletVault/USBReady/1", wait_id = waitId, state = "waiting", tick }));
+                core.ExecuteForSmokeTest = async (request, optical, secret, token) =>
+                {
+                    if (request.ContainsKey("vault_id")) throw new InvalidOperationException("Pairing must not use a wallet.");
+                    if (!Equals(request["action"], "check_pairing_type")) return await fixture(request, optical, secret, token);
+                    await optical!(new JsonObject { ["purpose"] = "check_pairing_type", ["frames"] = new JsonArray(),
+                        ["response_transport"] = "encrypted_usb_file", ["request_file"] = packet, ["request_hash"] = hash, ["remaining_ms"] = 60000 });
+                    throw new InvalidOperationException("USB check completed without a reply.");
+                };
+                try
+                {
+                    approvalTargetForTest = null;
+                    Click(next);
+                    await WaitForWizardCondition(() => PageHost.Content is WizardFlowPage);
+                    await Shot("pairing-usb");
+                    var check = (WizardFlowPage)PageHost.Content;
+                    var start = (Button)check.PhoneAction.Content;
+                    if (!check.PhoneHint.IsVisible || check.PhoneState.IsVisible || start.IsEnabled || !check.Refresh.IsEnabled)
+                        throw new InvalidOperationException("USB pairing must require a selected device.");
+                    approvalTargetForTest = target;
+                    Click(check.Refresh);
+                    if (start.IsEnabled || check.UsbDevices.SelectedIndex != -1) throw new InvalidOperationException("USB phone auto-selected.");
+                    check.UsbDevices.SelectedIndex = 0;
+                    if (!start.IsEnabled) throw new InvalidOperationException("USB pairing Start disabled.");
+                    approvalTargetForTest = null;
+                    Click(check.Refresh);
+                    if (start.IsEnabled || check.UsbDevices.SelectedIndex != -1) throw new InvalidOperationException("Stale USB selection.");
+                    Waiting(1);
+                    approvalTargetForTest = target;
+                    Click(check.Refresh);
+                    check.UsbDevices.SelectedIndex = 0;
+                    await Shot("pairing-usb-ready");
+                    if (!start.IsEnabled || File.Exists(outgoing)) throw new InvalidOperationException("USB pairing started before Start.");
+                    Click(start);
+                    await Shot("pairing-usb-started");
+                    if (start.IsEnabled || check.Refresh.IsEnabled || check.UsbDevices.IsEnabled || !Equals(start.Content, "Started"))
+                        throw new InvalidOperationException("USB pairing controls not locked.");
+                    Waiting(2);
+                    await WaitForWizardCondition(() => File.Exists(outgoing));
+                    Click(check.Back);
+                    await WaitForWizardCondition(() => !busy);
+                    await Layout();
+                    if (FluentTheme.UseUsbFiles || !next.IsEnabled) throw new InvalidOperationException("Cancelled USB change persisted.");
+                    await EscapeToSecurity();
+                }
+                finally
+                {
+                    approvalTargetForTest = null;
                     if (busy) CancelOperation();
                     core.ExecuteForSmokeTest = fixture;
                     FluentTheme.SetFileTransport(true, false);

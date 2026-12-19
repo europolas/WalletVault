@@ -724,7 +724,7 @@ public partial class MainWindow : Window
                 operationHost.Content=previousContent;
                 PageTitle.Text=previousTitle;PageSubtitle.Text=previousSubtitle;PageHeading.Visibility=previousHeading;
             }
-            if (actionName is "configure_pc_protection" or "monero_cross_pc" or "phone_maintenance" or "pair" or "pair_qr_hybrid" or "create" or "create_offline" or "verify" or "verify_batch" or "export" or "sign_transfer" or "rotate_pc" or "migrate_pc" or "recover_pending" or "monero_refresh" or "restore_full" or "backup_full" or "prepare_recovery" or "change_vault_password" or "app_reset")
+            if (actionName is "configure_pc_protection" or "monero_cross_pc" or "phone_maintenance" or "check_pairing_type" or "pair" or "pair_qr_hybrid" or "create" or "create_offline" or "verify" or "verify_batch" or "export" or "sign_transfer" or "rotate_pc" or "migrate_pc" or "recover_pending" or "monero_refresh" or "restore_full" or "backup_full" or "prepare_recovery" or "change_vault_password" or "app_reset")
                 ClearSecrets(!completed && !lastOperationCancelled && !operation.IsCancellationRequested && ReferenceEquals(previousContent, operationHost.Content) ? retryInputs : null);
             if(backupOpened&&!completed&&activityId is {} inspectFailed)activityHub?.RecordStage(inspectFailed,ActivityStage.InspectBackup,lastOperationCancelled?ActivityOutcome.Cancelled:ActivityOutcome.Failed,actionClock.Elapsed);
             if (batchAuthorization != null)

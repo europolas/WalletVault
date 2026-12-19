@@ -85,3 +85,8 @@ MIT license: licenses/bootstrap-icons/LICENSE
 Official unmodified monerod v0.18.5.4 (Windows x64) is bundled separately.
 See licenses/monerod-official/LICENSE and PROVENANCE.txt for distribution
 license, official archive URL, verified hashes and signing-key fingerprint.
+
+Microsoft Fluent UI System Icons — MIT.
+The Windows row action uses more_horizontal_20_regular.
+Source: https://github.com/microsoft/fluentui-system-icons
+License: licenses/fluentui-system-icons/LICENSE

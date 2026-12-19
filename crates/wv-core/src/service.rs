@@ -132,6 +132,9 @@ pub enum Request {
         host: String,
         vault_id: Uuid,
     },
+    CheckPairingType {
+        root: PathBuf,
+    },
     PhoneMaintenance {
         root: PathBuf,
         #[serde(default)]
@@ -392,7 +395,8 @@ impl Request {
             Self::RotateOnPhone { root, .. } => root,
             Self::CreateOnPhone { root, .. } => root,
             Self::VerifyOnPhone { root, .. } => root,
-            Self::PhoneMaintenance { root, .. }
+            Self::CheckPairingType { root }
+            | Self::PhoneMaintenance { root, .. }
             | Self::PrepareTransfer { root, .. }
             | Self::PrepareOfflineTransfer { root, .. } => root,
             Self::SignTransfer { root, .. } | Self::InspectOfflineTransfer { root, .. } => root,
@@ -671,6 +675,9 @@ pub fn execute(request: Request, event: &mut impl FnMut(Value)) -> Result<Value>
                 },
             )
         }
+        Request::CheckPairingType { .. } => Err(Error::Invalid(
+            "Pairing type requires the paired manual or USB channel",
+        )),
         Request::PhoneMaintenance { .. } => Err(Error::Invalid(
             "PIN change confirmation requires the paired manual or USB channel",
         )),

@@ -130,8 +130,8 @@ public partial class MainWindow
                 ? usb ? "Connect Android in File transfer (MTP) mode and tap Start USB setup."
                     : "Scan the pairing QR, return the encrypted response file and compare the file code on both devices. Connect USB once to finish TPM setup."
                 : !ready ? "Connect the paired phone over USB once to finish native TPM setup."
-                : usb ? "Connect Android in File transfer mode and tap Start USB setup. If this profile has a wallet, approve a key check to save this pairing type."
-                    : "Scan the request on your paired phone and enter its approval code. A wallet key is needed to verify and save this pairing type.";
+                : usb ? "Choose your paired phone and select Start. Approve USB on your phone, then confirm with your PC password. Requires WalletVault Phone 0.3.50 or later."
+                    : "Scan the QR code with your paired phone. Enter the three groups of four characters, then confirm with your PC password. Requires WalletVault Phone 0.3.50 or later.";
             feedback.Reset();
             feedback.Set(pending?"Please wait...":ready?"Continue":"Start setup");
             next.IsEnabled=!pending&&(!paired||ready||usb);
@@ -156,32 +156,13 @@ public partial class MainWindow
                     await RunSetupWizard(usb);
                     return;
                 }
-                var record=records.Keys.FirstOrDefault();
-                if(record==null)
+                var result=await Run(new(){["action"]="check_pairing_type",["_usb_transport"]=usb,["_qr_transport"]=!usb},
+                    notifyFailure:false,pairingCheck:true);
+                if(result?["pairing_type_verified"]?.GetValue<bool>()!=true || result["incomplete"]?.GetValue<bool>()==true)
                 {
-                    if(!usb){await ShowErrorPrompt("QR connection could not be tested",
-                        "Add a wallet with your existing connection method first, then return to test QR approval.");return;}
-                    using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(15));
-                    using var exchange=new UsbExchange();
-                    bool waiting;
-                    try { waiting=await exchange.HasWaitingPhone(timeout.Token); }
-                    catch(OperationCanceledException)when(timeout.IsCancellationRequested){ waiting=false; }
-                    if(!Current())return;
-                    if(!waiting)
-                    {
-                        await ShowErrorPrompt("No waiting phone found","Connect one phone in File transfer mode and tap Start USB setup.");
-                        return;
-                    }
-                }
-                else
-                {
-                    var result=await Run(new(){["action"]="verify",["vault_id"]=record,["password"]="",["_usb_transport"]=usb,["_qr_transport"]=!usb},notifyFailure:false,pairingCheck:true);
-                    if(result?["verified"]?.GetValue<bool>()!=true || result["incomplete"]?.GetValue<bool>()==true)
-                    {
-                        if(Current()&&!lastOperationCancelled)
-                            await ShowErrorPrompt("Phone connection could not be verified",lastOperationFailure??"Try again with the paired phone.");
-                        return;
-                    }
+                    if(Current()&&!lastOperationCancelled)
+                        await ShowErrorPrompt("Phone connection could not be verified",lastOperationFailure??"Try again with the paired phone.");
+                    return;
                 }
                 if(!Current())return;
                 bool previous=FluentTheme.UseUsbFiles;

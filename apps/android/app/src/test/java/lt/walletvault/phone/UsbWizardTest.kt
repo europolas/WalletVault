@@ -62,10 +62,14 @@ class UsbWizardTest {
         MainActivity::class.java.getDeclaredField("authentication\$delegate").apply { isAccessible = true }.set(a, lazyOf(auth))
         MainActivity::class.java.getDeclaredField("deviceStorage\$delegate").apply { isAccessible = true }.set(a, lazyOf(storage))
         val folder = Folder(); val mailbox = UsbMailbox(folder)
-        mailbox.poll(); folder.files["WV-${mailbox.waitId}.wvrequest"] = JSONObject().put("protocol", "WalletVault/USBMailbox/1").put("wait_id", mailbox.waitId).put("request", packet).toString().toByteArray()
-        assertEquals(packet, mailbox.poll())
-        MainActivity::class.java.getDeclaredField("mailbox").apply { isAccessible = true }.set(a, mailbox)
-        MainActivity::class.java.getDeclaredMethod("connectOptical", String::class.java).apply { isAccessible = true }.invoke(a, packet)
+        if (packet.startsWith("WVQR1|")) {
+            MainActivity::class.java.getDeclaredMethod("collectFrame", String::class.java).apply { isAccessible = true }.invoke(a, packet)
+        } else {
+            mailbox.poll(); folder.files["WV-${mailbox.waitId}.wvrequest"] = JSONObject().put("protocol", "WalletVault/USBMailbox/1").put("wait_id", mailbox.waitId).put("request", packet).toString().toByteArray()
+            assertEquals(packet, mailbox.poll())
+            MainActivity::class.java.getDeclaredField("mailbox").apply { isAccessible = true }.set(a, mailbox)
+            MainActivity::class.java.getDeclaredMethod("connectOptical", String::class.java).apply { isAccessible = true }.invoke(a, packet)
+        }
         return Flow(a, storage, folder, { await { approve != null }; approve!!(); shadowOf(Looper.getMainLooper()).idle() }, { count })
     }
     private fun fixture(): JSONObject = JSONObject(File(requireNotNull(System.getProperty("walletvault.usbSetupFixture"))).readText())
@@ -136,6 +140,35 @@ class UsbWizardTest {
         click(a, "Done"); assertTrue(texts(a).contains("Scan QR code")); assertTrue(File(a.filesDir, "phone-store.device").exists())
         controller.pause().stop().destroy()
     }
+    @Test fun qrPairingChangeShowsOnlyTheMethodThenThreeGroups() = pairingChange(false)
+    @Test fun usbPairingChangeShowsOnlyTheMethodThenSendsTheFile() = pairingChange(true)
+
+    private fun pairingChange(usb: Boolean) {
+        val f = fixture()
+        val controller = start()
+        val a = controller.get()
+        val flow = prepare(a, f.getString(if (usb) "pairing_usb" else "pairing_frame"), f.getString("store"))
+        flow.approve()
+        await { texts(a).contains("Change phone pairing type") }
+        val screen = texts(a).joinToString(" ")
+        assertTrue(screen.contains(if (usb) "Use USB" else "Use QR codes"))
+        assertFalse(listOf("Wallet:", "Record:", "Asset:", "Address:", "Network:", "Verify unlock").any { screen.contains(it) })
+        capture(a, if (usb) "pairing-usb.png" else "pairing-qr.png")
+        val pin = all(a.window.decorView).filterIsInstance<EditText>().single()
+        pin.setText(f.getString("pin"))
+        pin.onEditorAction(EditorInfo.IME_ACTION_DONE)
+        if (usb) {
+            await { texts(a).contains("Response sent") }
+            assertEquals(1, flow.folder.files.keys.count { it.endsWith(".wvresponse") })
+        } else {
+            await { texts(a).contains("12-character response") }
+            assertTrue(texts(a).any { it.matches(Regex("[A-Z2-7]{4}\\s+[A-Z2-7]{4}\\s+[A-Z2-7]{4}")) })
+            assertTrue(flow.folder.files.isEmpty())
+        }
+        assertFalse(flow.storage.isUnlocked)
+        controller.pause().stop().destroy()
+    }
+
     @Test fun existingPairCompletesProtectionWithOneOsApprovalAndTheExistingAppPin() {
         val f = fixture(); val controller = start(); val a = controller.get(); val flow = prepare(a, f.getString("tpm_request"), f.getString("store"))
         flow.approve(); await { all(a.window.decorView).filterIsInstance<EditText>().size == 1 }

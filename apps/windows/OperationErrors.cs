@@ -22,7 +22,7 @@ public partial class MainWindow
             if (message.Contains("unsupported", StringComparison.OrdinalIgnoreCase) || message.Contains("Invalid or unsupported document", StringComparison.OrdinalIgnoreCase))
                 return "The file is not a supported WalletVault full backup, or its structure is invalid or incomplete. Choose an intact .wvbackup file.";
         }
-        bool phone = action is "sign_transfer" or "verify" or "verify_batch" or "export" or "pair" or "pair_qr_hybrid" or "phone_maintenance" or "change_vault_password" or "monero_refresh" or "monero_cross_pc" or "restore_full" or "app_reset";
+        bool phone = action is "sign_transfer" or "verify" or "verify_batch" or "export" or "pair" or "pair_qr_hybrid" or "phone_maintenance" or "check_pairing_type" or "change_vault_password" or "monero_refresh" or "monero_cross_pc" or "restore_full" or "app_reset";
         if (phone && FluentTheme.UseUsbFiles && message.Contains("USB response", StringComparison.OrdinalIgnoreCase))
             return "The USB response could not be authenticated. Create a new request and use its matching phone response. No approval was granted.";
         if (phone && message.Contains("Authentication failed", StringComparison.OrdinalIgnoreCase))

@@ -1,6 +1,6 @@
 {
-  "updated_at_utc": "2026-12-19T19:49:01Z",
-  "reviewed_version": "0.4.38-dev",
-  "topics_sha256": "a44e1dc6655b775d6472a6b46117ca25062f7c7e34aa713528e33f30ad6bb048",
-  "review_scope": "Review Windows 0.4.38-dev device selection, recovery phrase and PIN actions, and unchanged Android compatibility."
+  "updated_at_utc": "2026-12-19T20:37:41Z",
+  "reviewed_version": "0.4.39-dev",
+  "topics_sha256": "04eb51d8cb71a697396ee293060481317bfcf7128538526ab7a33259dcb48e94",
+  "review_scope": "Review Windows 0.4.39-dev and Phone 0.3.50-dev pairing type verification without wallet records."
 }

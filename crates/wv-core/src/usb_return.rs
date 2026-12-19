@@ -48,6 +48,7 @@ impl Request {
             crate::replace_phone::PROTOCOL,
             crate::app_reset::PROTOCOL,
             crate::phone_maintenance::PROTOCOL,
+            crate::phone_maintenance::PAIRING_PROTOCOL,
         ]
         .contains(&inner["protocol"].as_str().unwrap_or(""));
         #[cfg(feature = "tpm-short")]
@@ -238,6 +239,7 @@ pub(crate) fn is_paired_protocol(protocol: &str) -> bool {
         || protocol == crate::replace_phone::PROTOCOL
         || protocol == crate::app_reset::PROTOCOL
         || protocol == crate::phone_maintenance::PROTOCOL
+        || protocol == crate::phone_maintenance::PAIRING_PROTOCOL
     {
         return true;
     }
@@ -252,10 +254,12 @@ pub(crate) fn is_paired_protocol(protocol: &str) -> bool {
 }
 fn validate_response(request: &Request, text: &str) -> Result<()> {
     let inner: serde_json::Value = serde_json::from_str(&request.request)?;
-    if inner["protocol"] == crate::phone_maintenance::PROTOCOL {
+    if inner["protocol"] == crate::phone_maintenance::PROTOCOL
+        || inner["protocol"] == crate::phone_maintenance::PAIRING_PROTOCOL
+    {
         if crate::manual_words::decode(text)?.len() != 32 {
             return Err(Error::Invalid(
-                "PIN change requires the full completion receipt",
+                "Phone maintenance requires the full completion receipt",
             ));
         }
         return Ok(());

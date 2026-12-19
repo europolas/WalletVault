@@ -346,6 +346,18 @@ pub fn frame(text: &str) -> Result<Vec<String>> {
     // Lower density for screen-to-camera scanning. Retain the existing transport bounds
     // for large packets; the collector already accepts variable-sized parts up to 700.
     let chunk_size = 200.max(bytes.len().div_ceil(180));
+    frames_with_size(bytes, chunk_size)
+}
+
+/// A single stationary QR for small, bounded requests.
+pub(crate) fn single_frame(text: &str) -> Result<Vec<String>> {
+    if text.len() > 700 {
+        return Err(Error::Invalid("Request exceeds one QR frame"));
+    }
+    frames_with_size(text.as_bytes(), 700)
+}
+
+fn frames_with_size(bytes: &[u8], chunk_size: usize) -> Result<Vec<String>> {
     let count = bytes.len().div_ceil(chunk_size);
     let hash = digest(bytes);
     let id = Uuid::new_v4();
