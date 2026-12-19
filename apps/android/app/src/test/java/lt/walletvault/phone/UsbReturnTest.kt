@@ -45,7 +45,7 @@ class UsbReturnTest {
         connect.invoke(activity,request());shadowOf(Looper.getMainLooper()).idle()
         val fields=all(activity.window.decorView).filterIsInstance<EditText>();assertEquals(2,fields.size)
         assertTrue(fields.all{it.transformationMethod is android.text.method.PasswordTransformationMethod})
-        assertFalse(all(activity.window.decorView).filterIsInstance<Button>().any{it.visibility==View.VISIBLE})
+        assertEquals("Proceed", all(activity.window.decorView).filterIsInstance<Button>().single { it.visibility == View.VISIBLE }.text)
         capture(activity,"android-usb-first-pin.png");controller.pause().stop().destroy()
     }
     @Test fun startProcessRequestsOnlyTheScopedFolderGrantBeforeAnyPinOrCamera() {
