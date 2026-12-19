@@ -287,11 +287,11 @@ class MainActivity : FragmentActivity() {
             clearFlow()
             pickerOpen = true
             loadRequest.launch(arrayOf("application/octet-stream", "*/*"))
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(20) })
+        }, formItemParams())
         body.addView(secondaryButton("Stop process") {
             clearFlow()
             showIdle()
-        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        }, formItemParams())
     }
     private val loadRequest = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         pickerOpen = false
@@ -368,6 +368,7 @@ class MainActivity : FragmentActivity() {
         } catch (_: Exception) { fail("Invalid or oversized factor backup.") }
     }
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+    private fun formItemParams() = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) }
     private fun panel(fill: Int = surface, radius: Int = 16) = GradientDrawable().apply {
         setColor(fill); cornerRadius = dp(radius).toFloat(); setStroke(dp(1), Color.rgb(36, 57, 76))
     }
@@ -544,7 +545,7 @@ class MainActivity : FragmentActivity() {
         openRequest.backgroundTintList = ColorStateList.valueOf(surface); openRequest.setTextColor(ink)
     }
     private fun showMessage(title: String, message: String) {
-        newBody(); body.addView(label(title, 24f, ink, true).apply { setSingleLine(false); setHorizontallyScrolling(false) }, LinearLayout.LayoutParams(-1, -2)); body.addView(label(message, 15f, muted), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
+        newBody(); body.addView(label(title, 24f, ink, true).apply { setSingleLine(false); setHorizontallyScrolling(false) }, LinearLayout.LayoutParams(-1, -2)); body.addView(label(message, 15f, muted), formItemParams())
     }
     private fun status(text: String) {
         footer.text = if (homeVisible) "" else text
@@ -684,17 +685,17 @@ class MainActivity : FragmentActivity() {
         pinSubmitted = false
         showMessage(title, message)
         scan.visibility = View.GONE; if (::openRequest.isInitialized) openRequest.visibility = View.GONE
-        pinInputs(create, false, changingPin, done)
+        pinInputs(create, done)
+        if (changingPin) status("Choose a new WalletVault PIN and repeat it.")
     }
-    private fun pinInputs(create: Boolean, compact: Boolean, changingPin: Boolean, done: (String) -> Unit) {
+    private fun pinInputs(create: Boolean, done: (String) -> Unit) {
         val first = pinField(if (create) "New WalletVault PIN" else "WalletVault PIN")
-        input = first; body.addView(first, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(if (compact) 8 else 24) })
+        input = first; body.addView(first, formItemParams())
         val second = if (create) pinField("Repeat new WalletVault PIN") else null
         repeated = second
-        if (second != null) { body.addView(second, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) }); first.imeOptions = EditorInfo.IME_ACTION_NEXT or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING }
+        if (second != null) { body.addView(second, formItemParams()); first.imeOptions = EditorInfo.IME_ACTION_NEXT or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING }
         val proceed = primaryButton("Proceed")
-        body.addView(proceed, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(if (compact) 8 else 12) })
-        if (create) body.addView(label("WalletVault PIN: 4–8 digits; 8 random digits recommended. It is separate from Android screen lock. A forgotten PIN cannot be reset.", 12f, muted), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        body.addView(proceed, formItemParams())
         fun submit(): Boolean {
             if (jobs != 0 || !proceed.isEnabled || input !== first) return true
             val pin = first.text.toString()
@@ -708,14 +709,13 @@ class MainActivity : FragmentActivity() {
         proceed.setOnClickListener { submit() }
         if (second != null) first.setOnEditorActionListener { _, action, _ -> if (action == EditorInfo.IME_ACTION_NEXT) { focusPin(second); true } else false }
         (second ?: first).setOnEditorActionListener { _, action, event -> if (action == EditorInfo.IME_ACTION_DONE || event?.keyCode == KeyEvent.KEYCODE_ENTER && event.action == KeyEvent.ACTION_UP) submit() else false }
-        status(if (compact) "WalletVault PIN only. No PC password." else if (changingPin) "Choose a new WalletVault PIN and repeat it." else if (create) "First use · create and repeat your WalletVault PIN. This is not your Android screen PIN." else "Waiting for WalletVault PIN. Do not enter your PC password here.")
         focusPin(first)
     }
     private fun showPaymentPin(transfer: JSONObject, allowRecentBlockhashRefresh: Boolean, done: (String) -> Unit) {
         pinSubmitted = false
         newBody(); content.removeAllViews(); compactApprovalLayout(true)
         scan.visibility = View.GONE; openRequest.visibility = View.GONE
-        body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(6), dp(14), dp(6)); tag = "payment_approval" }
+        body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(14), dp(6), dp(14), dp(8)); tag = "payment_approval" }
         // Keep the summary and controls in view together. Allow overflow on small displays.
         content.addView(ScrollView(this).apply { isFillViewport = true; addView(body) }, FrameLayout.LayoutParams(-1, -1))
         body.addView(label("Approve payment", 20f, ink, true))
@@ -755,9 +755,8 @@ class MainActivity : FragmentActivity() {
             transfer.optBoolean("rollup_l1_fee_additional") -> "Additional L1 / operator fees are not included."
             else -> "The phone stays offline. Windows signs only the payment you approve."
         }
-        body.addView(label(note, 12f, muted), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
-        body.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
-        pinInputs(false, true, false, done)
+        body.addView(label(note, 12f, muted), formItemParams())
+        pinInputs(false, done)
     }
     private fun showApprovalPin(title: String, message: String, transfer: JSONObject?, allowRecentBlockhashRefresh: Boolean = false, done: (String) -> Unit) {
         if (transfer == null) showPin(title, message, done = done)
@@ -1529,10 +1528,10 @@ class MainActivity : FragmentActivity() {
             }
         }
         field.transformationMethod = AlwaysMaskedPassword(); scan.visibility = View.GONE; if (::openRequest.isInitialized) openRequest.visibility = View.GONE
-        input = field; body.addView(field, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(24) })
+        input = field; body.addView(field, formItemParams())
         if (warning != null) body.addView(
             label(warning, 15f, Color.rgb(255, 170, 164)).apply { accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE },
-            LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) }
+            formItemParams()
         )
         field.setOnEditorActionListener { _, action, _ -> if (action == EditorInfo.IME_ACTION_DONE && field.text.isNotBlank()) { val value = field.text.toString(); field.text.clear(); done(value); true } else false }; focusPin(field)
     }

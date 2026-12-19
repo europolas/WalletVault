@@ -62,11 +62,15 @@ class Qa0343AndroidTest {
         root.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)); root.layout(0, 0, width, height)
         shadowOf(Looper.getMainLooper()).idle()
         val approval = all(root).single { it.tag == "payment_approval" }
+        assertEquals(View.GONE, (field(activity, "footer") as View).visibility)
         val viewport = approval.parent as ScrollView
         assertFalse("The approval must fit without scrolling", viewport.canScrollVertically(1) || viewport.canScrollVertically(-1))
         val proceed = all(approval).filterIsInstance<Button>().single { it.text == "Proceed" }
         assertTrue(proceed.height >= 56 * density)
         val pin = all(approval).filterIsInstance<EditText>().single()
+        assertEquals((12 * density).toInt(), proceed.top - pin.bottom)
+        val note = all(approval).filterIsInstance<TextView>().single { it.text.contains("blockhash") }
+        assertEquals((12 * density).toInt(), pin.top - note.bottom)
         val content = field(activity, "content") as View
         val pinBounds = Rect(); val contentBounds = Rect(); pin.getGlobalVisibleRect(pinBounds); content.getGlobalVisibleRect(contentBounds)
         assertEquals("No clipped PIN field at font scale $fontScale", pin.height, pinBounds.height())

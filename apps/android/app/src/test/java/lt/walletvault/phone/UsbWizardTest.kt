@@ -156,10 +156,10 @@ class UsbWizardTest {
         capture(a, if (usb) "pairing-usb.png" else "pairing-qr.png")
         val pin = all(a.window.decorView).filterIsInstance<EditText>().single()
         pin.setText(f.getString("pin"))
-        assertFalse(screen.contains("Review the action"))
+        assertFalse(screen.contains("Review the action") || screen.contains("Waiting for WalletVault PIN"))
         val proceed = all(a.window.decorView).filterIsInstance<Button>().single { it.text == "Proceed" }
         assertTrue(proceed.filterTouchesWhenObscured)
-        assertTrue(proceed.top >= pin.bottom)
+        assertEquals((12 * a.resources.displayMetrics.density).toInt(), proceed.top - pin.bottom)
         assertEquals(pin.width, proceed.width)
         if (usb) pin.onEditorAction(EditorInfo.IME_ACTION_DONE) else click(a, "Proceed")
         assertFalse(proceed.isEnabled)

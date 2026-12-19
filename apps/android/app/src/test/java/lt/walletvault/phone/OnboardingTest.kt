@@ -86,6 +86,10 @@ class OnboardingTest {
         val inputs = all(activity.window.decorView).filterIsInstance<EditText>()
         assertEquals(2, inputs.size)
         capture(activity, "android-first-pin.png")
+        val proceed = all(activity.window.decorView).filterIsInstance<Button>().single { it.text == "Proceed" }
+        val gap = (12 * activity.resources.displayMetrics.density).toInt()
+        assertEquals(gap, inputs[1].top - inputs[0].bottom)
+        assertEquals(gap, proceed.top - inputs[1].bottom)
         shadowOf(android.os.Looper.getMainLooper()).idle()
         val keyboard = activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
         assertTrue("Inline PIN must request the keyboard", shadowOf(keyboard).isSoftInputVisible)
@@ -105,7 +109,9 @@ class OnboardingTest {
             assertEquals("••••••••", field.transformationMethod.getTransformation(field.text, field).toString())
         }
         capture(activity, "android-masked-pin.png")
-        assertTrue(all(activity.window.decorView).filterIsInstance<TextView>().any { it.text.contains("First use") })
+        assertFalse(all(activity.window.decorView).filterIsInstance<TextView>().any {
+            it.text.contains("First use") || it.text.contains("8 random digits recommended")
+        })
         controller.pause().stop().destroy()
     }
     @Test fun invalidOrMismatchedSetupPinStaysOnSamePageWithoutCreatingStore() {

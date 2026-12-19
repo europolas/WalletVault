@@ -77,6 +77,7 @@ class UsbReturnTest {
         val buttons = all(activity.window.decorView).filterIsInstance<Button>().filter { it.visibility == View.VISIBLE }
         assertEquals(listOf("Open a request file manually", "Stop process"), buttons.map { it.text.toString() })
         assertTrue(buttons.all { it.backgroundTintList == null && it.background is android.graphics.drawable.GradientDrawable })
+        assertEquals((12 * activity.resources.displayMetrics.density).toInt(), buttons.last().top - buttons.first().bottom)
         assertEquals(buttons.first().height, buttons.last().height)
         assertEquals(buttons.first().width, buttons.last().width)
         buttons.last().performClick()
