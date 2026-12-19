@@ -197,11 +197,12 @@ public partial class MainWindow
                 {
                     if(System.Windows.Input.Keyboard.FocusedElement is not ToggleButton {IsChecked:true})
                         throw new InvalidOperationException("v71 storage focus is not on the selected option.");
-                    var root=(StackPanel)storageCard.Child;
+                    var shell=(Grid)storageCard.Child;
+                    var root=(StackPanel)shell.Children[0];
                     var header=(FrameworkElement)root.Children[0];
                     var subtitle=(FrameworkElement)root.Children[1];
-                    var form=(VerticalBlockPanel)((StackPanel)root.Children[2]).Children[0];
-                    var visible=form.Children.OfType<FrameworkElement>().Where(x=>x.IsVisible).ToArray();
+                    var form=(VerticalBlockPanel)((StackPanel)((ScrollViewer)shell.Children[1]).Content).Children[0];
+                    var visible=form.Children.OfType<FrameworkElement>().Where(x=>x.IsVisible).Append((FrameworkElement)shell.Children[2]).ToArray();
                     var steps=new[]{subtitle,visible[0],visible[1],visible[2],visible[3]};
                     var gaps=steps.Zip(steps.Skip(1),(upper,lower)=>Bounds(lower,storageCard).Top-Bounds(upper,storageCard).Bottom).ToArray();
                     Near(Bounds(subtitle,storageCard).Top-Bounds(header,storageCard).Bottom,2,"Storage title gap");

@@ -102,6 +102,33 @@ public partial class WizardFlowPage : UserControl
             AddStep(steps[i]);
             SetStep(i, StepState.Next, "Next");
         }
+        TrackLastRow();
+    }
+
+    // Keep the active form and its validation state when the destination changes.
+    internal void ReplaceFollowingSteps(params WizardStep[] following)
+    {
+        Steps.Children.RemoveRange(1, steps.Length - 1);
+        model = [model[0], .. following];
+        steps = [steps[0], .. following.Select(_ => new Step())];
+        foreach (var step in steps.Skip(1)) AddStep(step);
+        TrackLastRow();
+        MoveTo(0, "Action needed");
+    }
+
+    internal void RevealFinalStep()
+    {
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (!IsLoaded || ActiveStep != FinalStep) return;
+            UpdateLayout();
+            var top = steps[^1].Row.TranslatePoint(new Point(), (UIElement)PageScroll.Content).Y;
+            PageScroll.ScrollToVerticalOffset(Math.Max(0, top - 8));
+        }, DispatcherPriority.ContextIdle);
+    }
+
+    private void TrackLastRow()
+    {
         if (steps.LastOrDefault() is {} last)
             last.Row.SizeChanged += (_, _) => Connector.Margin = new Thickness(20, 14, 0, Math.Max(14, last.Row.ActualHeight - 4));
     }
@@ -117,8 +144,10 @@ public partial class WizardFlowPage : UserControl
     internal void SetSessionAction(FrameworkElement? controls)
     {
         if (controls is Button action) action.Margin = new Thickness(0);
-        ActiveContent.Content = controls;
-        ActiveControls.Visibility=controls!=null||StableSteps?Visibility.Visible:Visibility.Collapsed;
+        SessionButton.Content = controls as Button;
+        SessionButton.Visibility = controls is Button ? Visibility.Visible : Visibility.Collapsed;
+        ActiveContent.Content = controls is Button ? null : controls;
+        ActiveControls.Visibility = StableSteps || ActiveContent.Content != null ? Visibility.Visible : Visibility.Collapsed;
     }
 
     internal void SetStepContent(int index, FrameworkElement? content)
@@ -126,8 +155,6 @@ public partial class WizardFlowPage : UserControl
         if (StableSteps)
         {
             SetSessionAction(content);
-            if (content is Button action)
-                Dispatcher.InvokeAsync(() => { if (action.IsVisible) action.BringIntoView(); }, DispatcherPriority.Loaded);
             return;
         }
         // Keep the gap on the body so collapsed or missing content consumes no space.
@@ -150,7 +177,7 @@ public partial class WizardFlowPage : UserControl
     }
 
     internal UIElement? GetStepContent(int index) =>
-        (StableSteps ? ActiveContent.Content : steps[index].Content.Content) as UIElement;
+        (StableSteps ? SessionButton.Content ?? ActiveContent.Content : steps[index].Content.Content) as UIElement;
 
     internal void MoveTo(int index, string status, bool spinning = false)
     {

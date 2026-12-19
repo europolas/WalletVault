@@ -127,7 +127,8 @@ public partial class MainWindow : Window
             UpdateWindowMinimum();
             if (testing)
             {
-                if (args.Contains("--ui-qa-table-restore")) await RunTableRestoreChecks();
+                if (args.Contains("--ui-qa-minimum")) await RunMinimumWindowChecks();
+                else if (args.Contains("--ui-qa-table-restore")) await RunTableRestoreChecks();
                 else if (args.Contains("--ui-qa-donate"))
                 {
                     FluentTheme.SetMode(this, args.Contains("--ui-qa-donate-dark") ? "dark" : "light", false);

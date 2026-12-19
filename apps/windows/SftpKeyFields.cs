@@ -54,7 +54,6 @@ public partial class MainWindow
 
     // Native autosize actions wrap as whole buttons. The key itself is never
     // displayed, copied, logged, or persisted merely by generating it.
-    private static void SftpActionRow(Panel parent, params Button[] buttons) => ActionRow(parent, buttons);
 
     private SftpKeySelection AddSftpKeyFields(Panel parent, Action? selected = null)
     {
@@ -101,7 +100,7 @@ public partial class MainWindow
             Notice("SSH private key saved. Keep the file private and separate from your recovery information.", PromptKind.Success);
         });
         save.IsEnabled = false;
-        SftpActionRow(parent, generate, load, save);
+        FinalActionRow(parent, generate, load, save);
         void Cleanup()
         {
             if(choice.Disposed)return;

@@ -41,16 +41,8 @@ public partial class MainWindow
         }
         var body=new StackPanel();
         hostBody.Children.Add(Card(body));
-        TextBlock Section(string headingText)
-        {
-            var heading=T(headingText,"Caption");
-            heading.FontWeight=FontWeights.SemiBold;
-            body.Children.Add(heading);
-            return heading;
-        }
-        Section("Server");
-        var hostColumn=new StackPanel();
-        var portColumn=new StackPanel();
+        var hostColumn=new StackPanel { Tag="form_body" };
+        var portColumn=new StackPanel { Tag="form_body" };
         var userColumn=new StackPanel();
         var signInColumn=new StackPanel();
         var host=TextField(hostColumn,"Server host",draft?.Host??"");
@@ -73,6 +65,7 @@ public partial class MainWindow
             void Update()=>hint.Visibility=field.Text.Length==0?Visibility.Visible:Visibility.Collapsed;
             field.TextChanged+=(_,_)=>Update();Update();
         }
+        host.Margin=port.Margin=user.Margin=method.Margin=new(0);
         Hint(host,"sftp.example.com");Hint(port,"22");Hint(user,"username");
         var portError=FormValidationMessage(portColumn);
         var userError=FormValidationMessage(userColumn);
@@ -80,7 +73,7 @@ public partial class MainWindow
         body.Children.Add(StorageColumns((userColumn,1),(signInColumn,1)));
         var passwordFields=new StackPanel();
         var directoryColumn=new StackPanel();
-        var accountPassword=SecretField(passwordFields,"SFTP password");accountPassword.MinWidth=0;
+        var accountPassword=SecretField(passwordFields,"SFTP password");accountPassword.MinWidth=0;accountPassword.Margin=new(0);
         var accountError=FormValidationMessage(passwordFields);
         var directory=TextField(directoryColumn,"Profile folder",draft?.Folder??"");directory.MinWidth=0;
         directoryColumn.Children.Remove(directory);
@@ -149,10 +142,10 @@ public partial class MainWindow
             catch(Exception error)when(error is not OutOfMemoryException){if(Current())await ShowErrorPrompt("Cannot browse SFTP folders",SafeStorageError(error));}
         }));
         browse.Margin=new(8,0,0,0);DockPanel.SetDock(browse,Dock.Right);folderInput.Children.Insert(0,browse);
-        Section("Profile").Margin=new(0,12,0,0);
         var password=SecretField(body,"Existing PC password");
         body.Children.Add(advancedBox);
-        var result=T("","Caption");body.Children.Add(result);
+        password.Margin=new(0);
+        var result=T("","Caption");result.Visibility=Visibility.Collapsed;body.Children.Add(result);
         var issue=FormValidationMessage(body);
         SftpProfileSession.ExistingProfile? reviewed=null;
         Button use=null!;
@@ -193,6 +186,7 @@ public partial class MainWindow
                 {
                     reviewed=info;
                     testFeedback.Show("Connected");
+                    result.Visibility=Visibility.Visible;
                     result.Text=$"This folder already contains a WalletVault profile. Revision {info.Revision} · {info.ModifiedUtc.ToLocalTime():yyyy-MM-dd HH:mm zzz} · {info.Bytes:N0} bytes.";
                     return;
                 }
@@ -250,7 +244,7 @@ public partial class MainWindow
         WizardFlowPage.BindPcPasswordConfirmation(password,test,isDefault:false);
         void ClearReview()
         {
-            reviewed=null;use.IsEnabled=false;result.Text="";testFeedback.Reset();
+            reviewed=null;use.IsEnabled=false;result.Visibility=Visibility.Collapsed;result.Text="";testFeedback.Reset();
             foreach(var error in new[]{issue,hostError,portError,userError,accountError,directoryError,keyError})
                 error.Visibility=Visibility.Collapsed;
         }
@@ -259,7 +253,7 @@ public partial class MainWindow
         foreach(var field in new[]{host,port,user,directory})field.TextChanged+=(_,_)=>ClearReview();
         method.SelectionChanged+=(_,_)=>ClearReview();
         classical.Checked+=(_,_)=>ClearReview();classical.Unchecked+=(_,_)=>ClearReview();
-        ActionRow(body,test,use);
+        FinalActionRow(body,test,use);
         ((FrameworkElement)body.Children[^1]).HorizontalAlignment=HorizontalAlignment.Right;
     }
 }

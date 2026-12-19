@@ -139,7 +139,7 @@ public partial class MainWindow
             // The viewport can follow the focused form. The steps must keep their layout within the page.
             Rect[] PinPositions() => new FrameworkElement[] { pin.Title, pin.Subtitle, pin.Back, pin.WizardHeader.CountdownLabel }
                 .Concat(pin.Steps.Children.OfType<Grid>().Select(layer => (FrameworkElement)layer.Children[1]))
-                .Select(element => element.TransformToAncestor((Visual)pin.PageScroll.Content).TransformBounds(new Rect(element.RenderSize))).ToArray();
+                .Select(element => element.TransformToAncestor(pin.WizardHeader.IsAncestorOf(element) ? pin : (Visual)pin.PageScroll.Content).TransformBounds(new Rect(element.RenderSize))).ToArray();
             var ready = PinPositions();
             void Unmoved()
             {

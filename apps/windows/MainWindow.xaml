@@ -63,7 +63,7 @@
    </Grid>
   </Border>
   <Border x:Name="FormDialogOverlay" Panel.ZIndex="99" Visibility="Collapsed" Background="#66000000" KeyboardNavigation.TabNavigation="Cycle" FocusManager.IsFocusScope="True">
-   <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" VerticalContentAlignment="Center">
+   <ScrollViewer x:Name="FormDialogScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" VerticalContentAlignment="Center">
     <ContentControl x:Name="FormDialogHost" Width="{StaticResource DialogWidth}" Margin="16" HorizontalAlignment="Center" VerticalAlignment="Center"/>
    </ScrollViewer>
   </Border>

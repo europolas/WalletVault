@@ -56,6 +56,10 @@ public partial class MainWindow
         CheckBlockSpacing((VerticalBlockPanel)wizard.PageScroll.Content);
         CheckBlockSpacing(wizard.Steps);
         CheckApprovalHeader(wizard.WizardHeader);
+        var header = wizard.WizardHeader;
+        double gap = wizard.PageScroll.TranslatePoint(new Point(), header).Y - header.ActualHeight;
+        if (header.TranslatePoint(new Point(), wizard).Y < -1 || Math.Abs(gap - VerticalBlockPanel.Gap) > 1)
+            throw new InvalidOperationException("Wizard header or content gap moved outside the standard layout.");
         foreach (var layer in wizard.Steps.Children.OfType<Grid>())
         {
             var row = layer.Children.OfType<Grid>().Single();

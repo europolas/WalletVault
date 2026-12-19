@@ -56,7 +56,7 @@ public partial class MainWindow
             saveCopy.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             for(int i=0;i<200&&core.Remote!.LastLocalBackup==null;i++)await Task.Delay(25);
             if(!core.Remote!.Settings.LocalBackupEnabled||core.Remote.LocalBackupError!=null||!File.Exists(Path.Combine(localBackupFolder,LocalSftpBackup.FileName(core.Remote.Settings.LocalBackupId))))throw new InvalidOperationException("The local backup checkbox did not save a real encrypted copy.");
-            var copyScroll=Descendants(FormDialogOverlay).OfType<ScrollViewer>().First();var copyHeading=Descendants(FormDialogHost).OfType<TextBlock>().Single(t=>t.Text=="Local encrypted backup");copyScroll.ScrollToVerticalOffset(copyScroll.VerticalOffset+copyHeading.TranslatePoint(new Point(),copyScroll).Y-16);
+            var copyScroll=Descendants(FormDialogHost).OfType<ScrollViewer>().First();var copyHeading=Descendants(FormDialogHost).OfType<TextBlock>().Single(t=>t.Text=="Local encrypted backup");copyScroll.ScrollToVerticalOffset(copyScroll.VerticalOffset+copyHeading.TranslatePoint(new Point(),copyScroll).Y-16);
             await Dispatcher.InvokeAsync(()=>UpdateLayout(),System.Windows.Threading.DispatcherPriority.ApplicationIdle);await Task.Delay(200);UpdateLayout();
             if(saveCopy.TranslatePoint(new Point(0,saveCopy.ActualHeight),copyScroll).Y>copyScroll.ActualHeight+1)throw new InvalidOperationException("Local backup settings action is clipped.");
             ScreenCapture.Save(this,Path.Combine(AppContext.BaseDirectory,"ui-wpf-sftp-local-backup-connected.png"));

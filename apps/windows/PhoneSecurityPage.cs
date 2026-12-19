@@ -9,6 +9,13 @@ public partial class MainWindow
 {
     private ContentControl PageHost => ContentHost;
     private static Button Compact(Button button) { button.HorizontalAlignment=HorizontalAlignment.Left;button.HorizontalContentAlignment=HorizontalAlignment.Center;button.MinWidth=0;return button; }
+    private static void FinalActionRow(Panel parent, params Button[] buttons)
+    {
+        ActionRow(parent, buttons);
+        // Keep the wrap gutter between buttons, without adding it to the form padding.
+        ((WrapPanel)parent.Children[^1]).Margin = new Thickness(0, 0, -8, -8);
+    }
+
     private static void ActionRow(Panel parent,params Button[] buttons)
     {
         var row = new WrapPanel { Tag = "natural_action_row", HorizontalAlignment = HorizontalAlignment.Stretch };

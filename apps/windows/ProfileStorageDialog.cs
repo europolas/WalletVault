@@ -297,7 +297,8 @@ public partial class MainWindow
         DockPanel.SetDock(hintIcon,Dock.Left);
         hintRow.Children.Add(hintIcon);
         hintRow.Children.Add(hint);
-        actions.Children.Add(hintRow);form.Children.Add(actions);
+        actions.Children.Add(hintRow);
+        actions.SetBinding(IsEnabledProperty, new System.Windows.Data.Binding(nameof(IsEnabled)) { Source = form });
         bool working=false;
         bool SelectRemote()=>remote.IsChecked==true;
         void UpdateLocation(bool useRemote)
@@ -320,7 +321,7 @@ public partial class MainWindow
         remote.Checked+=(_,_)=>UpdateLocation(true);
         local.Checked+=(_,_)=>UpdateLocation(false);
         var dialogCard=FormDialogCard("Profile storage","Choose where WalletVault keeps your encrypted profile. Your wallets, keys and protection mode stay the same.",
-            body,()=>closeFormDialog?.Invoke());
+            body,()=>closeFormDialog?.Invoke(),actions);
 
         var trusted=profileStorageTrust ?? ReadProfileStorageTrust();
         if(source==null&&masterPasswordConfigured&&!testing&&File.Exists(SftpProfileSession.BootstrapPath))

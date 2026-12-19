@@ -116,7 +116,7 @@ internal sealed class ActivityPanel : UserControl, IDisposable
         SetResourceReference(ForegroundProperty, "TextBrush");
         AutomationProperties.SetName(this, "Activity and status panel");
         KeyboardNavigation.SetTabNavigation(this, KeyboardNavigationMode.Continue);
-        var surface = Box(shell, 10, "ControlBrush", "StrokeBrush", 1);
+        var surface = Box(shell, 8, "ControlBrush", "StrokeBrush", 1);
         surface.Effect = new System.Windows.Media.Effects.DropShadowEffect { BlurRadius = 20, ShadowDepth = 5, Opacity = .14 };
         Content = surface;
         shell.RowDefinitions.Add(new() { Height = GridLength.Auto });

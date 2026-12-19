@@ -72,7 +72,7 @@ public partial class MainWindow
             await ShowErrorPrompt("PC password required","Create your PC password first. Application lock turns on automatically.",kind:PromptKind.Information);
             return;
         }
-        var body=new StackPanel();
+        var body=new StackPanel { Tag="form_body" };
         if(core.RemoteRequired)
         {
             var note=T("The PC password is required to reconnect to SFTP, even if automatic locking is disabled.","Caption");
@@ -116,7 +116,7 @@ public partial class MainWindow
         },true);
         WizardFlowPage.BindPcPasswordConfirmation(password,save);
         var lockNow=AsyncButton("Lock now",async()=>{closeFormDialog?.Invoke();await LockSftp();});
-        ActionRow(body,save,lockNow);
+        FinalActionRow(body,save,lockNow);
         try { await ShowFormDialog(FormDialogCard("Application lock","Hide wallet details when WalletVault locks.",body,()=>closeFormDialog?.Invoke()),
             password,()=>!saving); }
         finally { password.Clear();secrets.Remove(password); }

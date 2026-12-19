@@ -56,7 +56,7 @@ public partial class MainWindow
         parent.Children.Add(T("For the recommended chroot recipe use /profile. The administrator sees the same directory as /srv/walletvault/profile on the server.","Caption"));
         var pin=TextField(parent,"Verified server fingerprint",active?.Fingerprint??"");
         var allowClassical = SftpClassicalOption(parent);
-        var authentication=new AccessibleComboBox{ItemsSource=new[]{"SSH private key","SFTP account password"},SelectedIndex=active!=null&&active.PrivateKey.Length==0?1:0};Field(parent,"Backup authentication",authentication);
+        var authentication=new AccessibleComboBox{ItemsSource=new[]{"SSH private key","SFTP account password"},SelectedIndex=active!=null&&active.PrivateKey.Length==0?1:0};Field(parent,"Backup authentication",authentication);authentication.Margin=new(0);
         var keyPanel=new StackPanel();var passwordPanel=new StackPanel();parent.Children.Add(keyPanel);parent.Children.Add(passwordPanel);
         var password=SecretField(passwordPanel,"Backup account password");
         var passwordError=FormValidationMessage(passwordPanel);
@@ -111,26 +111,35 @@ public partial class MainWindow
         NameSftpScrollArea();
         var body=new StackPanel();pageBody.Children.Add(body);
         body.Children.Add(T("This creates an independent archive; your current Local or SFTP working-profile location stays unchanged. Full restore is available only in an empty, unpaired profile.","Caption"));
-        var destination=new AccessibleComboBox{ItemsSource=new[]{"Local file","SFTP server","Both local file and SFTP server"},SelectedIndex=Math.Clamp(initialDestination,0,2)};Field(body,"Destination",destination);
+        var destination=new AccessibleComboBox{ItemsSource=new[]{"Local file","SFTP server","Both local file and SFTP server"},SelectedIndex=Math.Clamp(initialDestination,0,2)};Field(body,"Destination",destination);destination.Margin=new(0);
         var local=new StackPanel();body.Children.Add(local);
         var path=new TextBox{IsReadOnly=true};Field(local,"Local archive",path);
         var pathError=FormValidationMessage(local);
         path.TextChanged+=(_,_)=>pathError.Visibility=Visibility.Collapsed;
         var chooseBackup = Compact(ActionButton("Choose backup file",()=>{var dialog=new SaveFileDialog{Filter="WalletVault full backup (*.wvbackup)|*.wvbackup",FileName=$"WalletVault-full-{DateTime.Now:yyyyMMdd-HHmmss}.wvbackup",OverwritePrompt=false};if(dialog.ShowDialog(this)==true)path.Text=dialog.FileName;}));
-        local.Children.Add(chooseBackup);
+        chooseBackup.Margin=new(0);local.Children.Add(chooseBackup);
         var remote=new StackPanel();body.Children.Add(remote);var (settings,serverPassword,serverPasswordError)=ArchiveConnectionFields(remote);
-        void Toggle(){local.Visibility=destination.SelectedIndex==1?Visibility.Collapsed:Visibility.Visible;remote.Visibility=destination.SelectedIndex==0?Visibility.Collapsed:Visibility.Visible;}
-        destination.SelectionChanged+=(_,_)=>Toggle();Toggle();
         var password=SecretField(body,WizardFlowPage.PcPasswordLabel);
         var passwordError=FormValidationMessage(body);
         password.PasswordChanged+=(_,_)=>passwordError.Visibility=Visibility.Collapsed;
         body.Children.Add(T(standardProtection ? "Recovery requires the backup PC password and one unused recovery code from the time of this backup." : "Full recovery still requires the archive PC password and a matching recovery phrase / phone PIN pair. A completed server upload is read back and verified before success is reported.","Caption"));
         var backupError=FormValidationMessage(body);
         CancellationTokenSource? uploadCancellation=null;
-        FrameForm(pageBody, () => { if (busy) CancelOperation(); else { uploadCancellation?.Cancel(); Navigate("backups"); } },
-            new("Choose the backup destination", "Save locally, to SFTP, or to both destinations."),
-            new("Verify SFTP connection", "Confirm the server fingerprint before using its credentials."),
-            new("Create and verify the backup", "WalletVault encrypts the archive and verifies any uploaded copy."));
+        var wizard=FrameForm(pageBody, () => { if (busy) CancelOperation(); else { uploadCancellation?.Cancel(); Navigate("backups"); } },
+            new WizardStep("Choose the backup destination", "Save locally, to SFTP, or to both destinations."));
+        void Toggle()
+        {
+            local.Visibility = destination.SelectedIndex == 1 ? Visibility.Collapsed : Visibility.Visible;
+            remote.Visibility = destination.SelectedIndex == 0 ? Visibility.Collapsed : Visibility.Visible;
+            if (destination.SelectedIndex == 0)
+                wizard.ReplaceFollowingSteps(new WizardStep("Create encrypted backup", "Save the encrypted archive to the selected local file."));
+            else
+                wizard.ReplaceFollowingSteps(
+                    new("Verify SFTP connection", "Confirm the server fingerprint before using its credentials."),
+                    new("Create and verify the backup", "WalletVault encrypts the archive and verifies any uploaded copy."));
+        }
+        destination.SelectionChanged += (_, _) => Toggle();
+        Toggle();
         long epoch=storageEpoch,generation=navigationGeneration;var origin=PageHost.Content;
         var uploadStatus=T("", "Caption");uploadStatus.TextWrapping=TextWrapping.Wrap;
         var uploadProgress=new ProgressBar{Minimum=0,Maximum=100,Height=4, Margin=new Thickness(0,8,0,8)};
@@ -389,7 +398,7 @@ public partial class MainWindow
                 }
             }catch(OperationCanceledException){}catch(Exception error)when(error is not OutOfMemoryException){ShowArchiveError(error);}
             finally{if(s!=null)s.PrivateKey=s.Password="";Reading(false);}
-        });body.Children.Add(Compact(list));
+        });
         download=AsyncButton("Download and continue to recovery",async()=>{
             if(reading)return;RequireArchiveForm(epoch,generation,origin);
             if(archives.SelectedItem is not SftpArchiveStore.Archive archive){ShowArchiveError(new InvalidOperationException("Select a full backup first."));return;}
@@ -403,7 +412,7 @@ public partial class MainWindow
             }catch(OperationCanceledException){RemoveTemporaryRecoveryArchive(output);}
             catch(Exception error)when(error is not OutOfMemoryException){RemoveTemporaryRecoveryArchive(output);ShowArchiveError(error);}
             finally{if(s!=null)s.PrivateKey=s.Password="";Reading(false);}
-        },true);body.Children.Add(Compact(download));
+        },true);FinalActionRow(body,list,download);
         origin=FrameForm(body, () => { if (!busy) Navigate("backups"); else CancelOperation(); },
             new("Connect to SFTP", "Verify the host and choose the encrypted backup."),
             new("Download the archive", "Download the archive and inspect its structure."),

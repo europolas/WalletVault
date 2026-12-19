@@ -873,6 +873,6 @@ public partial class MainWindow
         var body = FormBody(Ui.Get("Ui_ServicePages_078"), Ui.Get("Ui_ServicePages_079"));
         var account = TextField(body, Ui.Get("Ui_Label_013"), "0");
         var index = TextField(body, Ui.Get("Ui_ServicePages_080"), "0");
-        body.Children.Add(AsyncButton(Ui.Get("Ui_ServicePages_081"), async () => { if (!uint.TryParse(account.Text, out var a) || a > 1 || !uint.TryParse(index.Text, out var i) || i > 20) { Notice(Ui.Get("Ui_ServicePages_082")); return; } var data = await Run(new() { ["action"] = "monero_subaddress", ["vault_id"] = Text(Header(file)["vault_id"]), ["account"] = a, ["index"] = i }); if (data != null) body.Children.Add(Card(T(Text(data["address"])))); }, true));
+        FinalActionRow(body, AsyncButton(Ui.Get("Ui_ServicePages_081"), async () => { if (!uint.TryParse(account.Text, out var a) || a > 1 || !uint.TryParse(index.Text, out var i) || i > 20) { Notice(Ui.Get("Ui_ServicePages_082")); return; } var data = await Run(new() { ["action"] = "monero_subaddress", ["vault_id"] = Text(Header(file)["vault_id"]), ["account"] = a, ["index"] = i }); if (data != null) body.Children.Add(Card(T(Text(data["address"])))); }, true));
     }
 }

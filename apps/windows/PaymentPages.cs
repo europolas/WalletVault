@@ -291,13 +291,14 @@ public partial class MainWindow
         Action cancel = () => choice.TrySetResult(false);
         wizard.CancelOverride = cancel;
         cancelInteraction = cancel;
-        var body = new StackPanel();
+        var body = new StackPanel { Tag = "form_body" };
         body.Children.Add(T(review));
         Field(body, "Transaction ID", new TextBox { Text = txid, IsReadOnly = true, TextWrapping = TextWrapping.Wrap });
         body.Children.Add(T("The signing process has exited. Broadcast sends the signed transaction to the network.", "Caption"));
-        ActionRow(body, ActionButton("Broadcast payment", () => choice.TrySetResult(true), true));
+        FinalActionRow(body, ActionButton("Broadcast payment", () => choice.TrySetResult(true), true));
         wizard.SetStepContent(wizard.FinalStep, body);
         wizard.MoveTo(wizard.FinalStep, "Ready to broadcast");
+        wizard.RevealFinalStep();
         try { return await choice.Task; }
         finally
         {
@@ -314,7 +315,7 @@ public partial class MainWindow
         result.Title.Text = "Payment sent";
         result.Subtitle.Text = "The network accepted the payment.";
         result.CancelOverride = () => Navigate("wallets");
-        var detail = new StackPanel();
+        var detail = new StackPanel { Tag = "form_body" };
         Field(detail, "Transaction ID", new TextBox { Text = txid, IsReadOnly = true, TextWrapping = TextWrapping.Wrap });
         string? explorer = network switch
         {
@@ -329,15 +330,16 @@ public partial class MainWindow
         };
         var history = ActionButton("Open Transactions", () => Navigate("history"), true);
         if (explorer != null && txid.Length > 0)
-            ActionRow(detail, history, ActionButton("Open block explorer", () => System.Diagnostics.Process.Start(
+            FinalActionRow(detail, history, ActionButton("Open block explorer", () => System.Diagnostics.Process.Start(
                 new System.Diagnostics.ProcessStartInfo(explorer + Uri.EscapeDataString(txid)) { UseShellExecute = true })));
-        else ActionRow(detail, history);
+        else FinalActionRow(detail, history);
         result.SetStepContent(result.FinalStep, detail);
         result.MoveTo(result.FinalStep + 1, "Done");
         result.NavigationUnlocked = true;
         PageHeading.Visibility = Visibility.Collapsed;
         PageHost.Content = result;
         HoldWizardNavigation(result);
+        result.RevealFinalStep();
     }
 
 }

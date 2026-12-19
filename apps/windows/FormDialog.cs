@@ -26,6 +26,9 @@ public partial class MainWindow
         dismissFormDialog = finish;
         cancelInteraction = finish;
         FormDialogHost.SetCurrentValue(WidthProperty, width ?? (double)FindResource("DialogWidth"));
+        FormDialogHost.Margin = content is DonationDialog ? new Thickness(16, 0, 16, 0) : new Thickness(16);
+        FormDialogScroll.VerticalScrollBarVisibility = content is Border { Child: Grid { Tag: "fixed_dialog_actions" } }
+            ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
         FormDialogHost.Content = content;
         FormDialogOverlay.Visibility = Visibility.Visible;
         AppContent.IsEnabled = NavigationPane.IsEnabled = FooterArea.IsEnabled = ActivityPaneHost.IsEnabled = false;
@@ -57,7 +60,7 @@ public partial class MainWindow
         }
     }
 
-    private Border FormDialogCard(string title, string description, Panel body, Action close)
+    private Border FormDialogCard(string title, string description, Panel body, Action close, FrameworkElement? footer = null)
     {
         var root = new StackPanel();
         var header = new DockPanel { LastChildFill = true };
@@ -88,8 +91,25 @@ public partial class MainWindow
             root.Children.Add(detail);
         }
         else header.Margin = VerticalBlockPanel.After;
-        root.Children.Add(body);
-        var card = Card(root);
+        Panel layout = root;
+        if (footer == null) root.Children.Add(body);
+        else
+        {
+            var grid = new Grid { Tag = "fixed_dialog_actions" };
+            grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
+            grid.RowDefinitions.Add(new() { Height = new GridLength(1, GridUnitType.Star) });
+            grid.RowDefinitions.Add(new() { Height = GridLength.Auto });
+            grid.Children.Add(root);
+            var scroll = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+            Grid.SetRow(scroll, 1);
+            grid.Children.Add(scroll);
+            footer.Margin = VerticalBlockPanel.Before;
+            Grid.SetRow(footer, 2);
+            grid.Children.Add(footer);
+            layout = grid;
+        }
+        var card = Card(layout);
         card.Margin = new Thickness(0);
         if (!SystemParameters.HighContrast)
             card.Effect = new DropShadowEffect { BlurRadius = 28, ShadowDepth = 8, Direction = 270, Opacity = .22 };

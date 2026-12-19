@@ -26,7 +26,7 @@ public partial class MainWindow
         var choices=new ObservableCollection<SenderChoice>(matches.Select(k=>new SenderChoice(k.Key,WalletNameOf(k.Value),RecordNameOf(k.Value),Text(Record(k.Value)["address"]),BalanceDisplay(k.Value),FiatBalanceOf(k.Value))));
         var table=new DataGrid{ItemsSource=choices,AutoGenerateColumns=false,IsReadOnly=true,CanUserAddRows=false,CanUserDeleteRows=false,CanUserResizeRows=false,CanUserResizeColumns=false,CanUserReorderColumns=false,HeadersVisibility=DataGridHeadersVisibility.Column,RowHeaderWidth=0,SelectionUnit=DataGridSelectionUnit.FullRow,SelectionMode=DataGridSelectionMode.Single,RowHeight=Math.Max(32,28*TextScale.TableFactor),ColumnHeaderHeight=Math.Max(32,28*TextScale.TableFactor),GridLinesVisibility=DataGridGridLinesVisibility.Horizontal,BorderThickness=new Thickness(0)};
         table.SetResourceReference(DataGrid.ColumnHeaderStyleProperty,"RecordColumnHeader");table.SetResourceReference(DataGrid.CellStyleProperty,"RecordCell");table.SetResourceReference(DataGrid.RowStyleProperty,"RecordRow");ScrollViewer.SetHorizontalScrollBarVisibility(table,ScrollBarVisibility.Disabled);
-        foreach(var (heading,path,weight) in new[]{("Wallet","Wallet",1.2),("Label","Label",1.0),("Address","Address",1.5),("Balance","Crypto",1.8),("Balance","Fiat",1.5)}) {
+        foreach(var (heading,path,weight) in new[]{("Wallet","Wallet",1.2),("Label","Label",1.0),("Address","Address",1.5),("Balance","Crypto",1.8),("Value","Fiat",1.5)}) {
             if(path=="Address") {
                 var text=new FrameworkElementFactory(typeof(MiddleAddressTextBlock));text.SetValue(StyleProperty,(Style)FindResource("TableText"));text.SetBinding(MiddleAddressTextBlock.AddressProperty,new Binding(path));text.SetValue(MarginProperty,new Thickness(8,0,8,0));text.SetValue(VerticalAlignmentProperty,VerticalAlignment.Center);
                 table.Columns.Add(new DataGridTemplateColumn{Header=heading,CellTemplate=new DataTemplate{VisualTree=text},Width=new DataGridLength(weight,DataGridLengthUnitType.Star),MinWidth=0});
@@ -55,9 +55,16 @@ public partial class MainWindow
         var source=new TextBox{IsReadOnly=true,ToolTip="Full sending address"};System.Windows.Automation.AutomationProperties.SetName(source,"Selected sending address");bottom.Children.Add(source);
         async Task Choose(){if(table.SelectedItem is not SenderChoice choice||!records.TryGetValue(choice.Id,out var file)||!AssetOf(file).Matches(recipient.Asset))return;selectedId=choice.Id;await OpenSendCrypto(recipient);}
         var use=Compact(AsyncButton("Use this wallet",Choose,true));var cancel=Compact(ActionButton("Cancel",()=>Navigate("address_book")));ActionRow(bottom,use,cancel);
-        table.SelectionChanged+=(_,_)=>{use.IsEnabled=table.SelectedItem is SenderChoice;if(table.SelectedItem is SenderChoice selected)source.Text=selected.Address;};
+        var state=T("","Caption");state.Margin=new Thickness(0,8,0,0);bottom.Children.Add(state);
+        void ShowBalanceTime()
+        {
+            state.Text = table.SelectedItem is SenderChoice choice
+                ? $"Balances in {recipient.Asset.Symbol} and {FluentTheme.FiatCurrency} · " +
+                    (balanceTimes.TryGetValue(choice.Id, out var time) ? "Last checked: " + FluentTheme.FormatDateTime(time) : "Balance has not been checked.")
+                : "Select a sending wallet.";
+        }
+        table.SelectionChanged+=(_,_)=>{use.IsEnabled=table.SelectedItem is SenderChoice;if(table.SelectedItem is SenderChoice selected)source.Text=selected.Address;ShowBalanceTime();};
         table.MouseDoubleClick+=async(_,e)=>{if(e.ChangedButton==System.Windows.Input.MouseButton.Left&&e.OriginalSource is DependencyObject source&&ItemsControl.ContainerFromElement(table,source) is DataGridRow)await Choose();};
-        var state=T("Balances use "+FluentTheme.FiatCurrency+" · saved public balances","Caption");state.Margin=new Thickness(0,8,0,0);bottom.Children.Add(state);
         ContentHost.Content=root;table.SelectedIndex=0;
         var cancelRead=new CancellationTokenSource();bool closed=false;root.Unloaded+=(_,_)=>{if(closed)return;closed=true;cancelRead.Cancel();cancelRead.Dispose();};
         bool Current()=>ReferenceEquals(ContentHost.Content,root)&&!cancelRead.IsCancellationRequested;
@@ -67,7 +74,7 @@ public partial class MainWindow
                 if(!testing)await prices.Get(recipient.Asset,cancelRead.Token);if(!Current())return;
                 choice.Crypto=BalanceDisplay(file);choice.Fiat=FiatBalanceOf(file);
             }
-            if(Current())state.Text="Balances in "+recipient.Asset.Symbol+" and "+FluentTheme.FiatCurrency+" · saved values carry their update time. Monero may need scan approval.";
+            if(Current())ShowBalanceTime();
         }catch(OperationCanceledException){}
     }
 }

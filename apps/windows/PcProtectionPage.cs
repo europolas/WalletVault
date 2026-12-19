@@ -52,6 +52,7 @@ public partial class MainWindow
             closeFormDialog?.Invoke();
         }, true);
         save.SetResourceReference(StyleProperty, "FormDialogPrimary");
+        save.Margin=new(0,8,0,0);
         WizardFlowPage.BindPcPasswordConfirmation(password, save);
         body.Children.Add(new StackPanel { HorizontalAlignment = HorizontalAlignment.Right, Children = { save } });
         try
@@ -287,12 +288,13 @@ public partial class MainWindow
         }
         if(authentication!=null)body.Children.Add(authentication);
         var password = SecretField(AuthColumn(), WizardFlowPage.PcPasswordLabel);
-        if(switchToStandard)password.MinWidth=0;
+        if(switchToStandard){password.MinWidth=0;password.Margin=new(0);}
         AccessibleComboBox? method = null;
         if (setup || action=="add_factor")
         {
             method = new AccessibleComboBox { ItemsSource=new[]{"Authenticator app (TOTP)","Windows Hello / FIDO2 security key"}, SelectedIndex=0 };
             Field(AuthColumn(),"Second factor",method);
+            if(policies)method.Margin=new(0);
             method.Loaded+=(_,_) =>
             {
                 method.ApplyTemplate();
@@ -321,11 +323,12 @@ public partial class MainWindow
         CheckBox? trusted = null;
         if (policies && action != "status")
         {
-            var group = new UniformGrid { Columns = 3, Margin = new(0, switchToStandard?0:12, switchToStandard?-8:0, 0) };
+            var group = new UniformGrid { Columns = 3, Margin = new(0, 0, -8, 0) };
             foreach (var (symbol,suggested) in StandardLimits)
             {
-                var cell = new StackPanel { Margin=new(0,0,8,8) };
+                var cell = new StackPanel { Margin=new(0,0,8,0) };
                 values[symbol] = TextField(cell, symbol + " daily limit", Text(status?["policy"]?["limits"]?[symbol]) is { Length: >0 } prior ? prior : suggested);
+                values[symbol].Margin=new(0);
                 if(switchToStandard)values[symbol].MinWidth=0;
                 group.Children.Add(cell);
             }
@@ -340,7 +343,7 @@ public partial class MainWindow
                 waitSettings.Children.Add(trusted);
                 body.Children.Add(waitSettings);
             }
-            else body.Children.Add(trusted);
+            else { trusted.Margin=VerticalBlockPanel.Before; body.Children.Add(trusted); }
             var waitColumn=body;
             if(waitSettings!=null)
             {
@@ -507,7 +510,7 @@ public partial class MainWindow
         }
         if(switchToStandard)
         {
-            var actions=new DockPanel { LastChildFill=false, Margin=new(0,6,0,0) };
+            var actions=new DockPanel { LastChildFill=false, Margin=new(0,8,0,0) };
             var primary=cancelScheduled ? Done("Cancel scheduled switch","cancel_standard",true) :
                 standardSwitchScheduled ? Done("Complete switch","enable_standard",true) :
                 Done(maximumDelayDays>0?"Schedule switch":"Switch to Standard","schedule_standard",true);

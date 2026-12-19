@@ -126,7 +126,7 @@ public partial class MainWindow
                 var work = WindowWorkArea();
                 if (work.IsEmpty || work.Height <= 0) return;
                 double natural = WindowFrameHeight() + AppContent.Margin.Top + AppContent.Margin.Bottom
-                    + FooterArea.ActualHeight + batch.PageScroll.ExtentHeight;
+                    + FooterArea.ActualHeight + batch.WizardHeader.ActualHeight + VerticalBlockPanel.Gap + batch.PageScroll.ExtentHeight;
                 MinHeight = Math.Max(batchPreviousMinimumHeight ?? 0, Math.Min(work.Height, Math.Ceiling(natural)));
             };
         }
@@ -451,9 +451,9 @@ public partial class MainWindow
                 activityHub?.LogCode("PHONE_APPROVAL_INTERRUPTED","phone",protectedActivity);
                 wizard!.PhoneState.Text="USB interrupted";
                 wizard.MoveTo(phoneStep,"USB interrupted");
-                var body=new StackPanel();
+                var body=new StackPanel { Tag="form_body" };
                 body.Children.Add(T("Reconnect in File transfer mode. Tap Start USB setup on the phone, then select Retry approval. Windows keeps the same request and deadline.","Caption"));
-                ActionRow(body,ActionButton("Retry approval",()=>{
+                FinalActionRow(body,ActionButton("Retry approval",()=>{
                     if(!paymentRetryPending||WatchExpired())return;
                     paymentRetryPending=false;
                     paymentRetryActive=true;
@@ -684,7 +684,7 @@ public partial class MainWindow
     }
     private async Task<string> PromptWizardPassword(WizardFlowPage wizard, JsonObject message)
     {
-        var body = new StackPanel();
+        var body = new StackPanel { Tag = "form_body" };
         var password = SecretField(body, WizardFlowPage.PcPasswordLabel);
         var reply = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var watch = Stopwatch.StartNew();
@@ -703,6 +703,7 @@ public partial class MainWindow
         {
             pinChangeReceiptVerified = true;
             wizard.PhoneState.Text = "Phone approved";
+            ((FrameworkElement)body.Children[0]).Margin = VerticalBlockPanel.Before;
             body.Children.Insert(0, T("Phone saved the new PIN. Enter your PC password to finish.", "Caption"));
             wizard.CancelOverride = () => _ = RunUiAction(ConfirmPinChangeExit);
         }
@@ -716,7 +717,7 @@ public partial class MainWindow
             wizard.UpdateActive("Verifying…", true);
         }, true);
         WizardFlowPage.BindPcPasswordConfirmation(password, confirm);
-        ActionRow(body, confirm);
+        FinalActionRow(body, confirm);
         wizard.UsbDevices.IsEnabled = wizard.Refresh.IsEnabled = wizard.Manual.IsEnabled = false;
         using var cancellation = operation!.Token.Register(() => reply.TrySetCanceled());
         phoneApprovalOpen = true;

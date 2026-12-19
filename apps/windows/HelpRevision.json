@@ -1,6 +1,6 @@
 {
-  "updated_at_utc": "2026-12-17T20:05:02Z",
-  "reviewed_version": "0.4.34-dev",
-  "topics_sha256": "e1f9e18057197645713f5b5f7e5d1fdbb977987d1a961fe6d0b760fbd56d5b82",
-  "review_scope": "Confirm Windows 0.4.34-dev guidance for the unchanged companion and desktop controls."
+  "updated_at_utc": "2026-12-19T10:04:58Z",
+  "reviewed_version": "0.4.35-dev",
+  "topics_sha256": "4d33fcf1659ac513413ea85ed7b3b2b8b41c8374495fbc25b442e47753831e4f",
+  "review_scope": "Review Windows 0.4.35-dev backup destinations, payment and scan controls and unchanged Android compatibility."
 }
