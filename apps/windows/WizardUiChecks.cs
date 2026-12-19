@@ -83,7 +83,13 @@ public partial class MainWindow
             async Task Capture(string name, bool disabledNavigation = true)
             {
                 await Dispatcher.InvokeAsync(() => UpdateLayout(), DispatcherPriority.ContextIdle);
-                if(name=="application-lock")
+                if(name=="pairing-type")
+                {
+                    if(PageTitle.Text!="Change phone pairing type" || !BackButton.IsVisible ||
+                        !Descendants(ContentHost).OfType<Button>().Any(b => AutomationProperties.GetName(b)=="Continue"))
+                        throw new InvalidOperationException("Missing pairing type controls.");
+                }
+                else if(name=="application-lock")
                 {
                     if(!FormDialogOverlay.IsVisible||PageHost.Content is WizardFlowPage)
                         throw new InvalidOperationException(name + " did not use the shared modal.");
@@ -187,8 +193,8 @@ public partial class MainWindow
                 throw new InvalidOperationException("The Security overview unexpectedly blocked navigation.");
             Descendants(ContentHost).OfType<Button>().Single(button => AutomationProperties.GetName(button) == "Change pairing")
                 .RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            await Capture("pairing-type");
-            ((WizardFlowPage)PageHost.Content).Back.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            await Capture("pairing-type", false);
+            BackButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             if (PageHost.Content is WizardFlowPage || !NavWallets.IsEnabled)
                 throw new InvalidOperationException("Cancelling the Pairing type wizard did not restore navigation.");
             await Dispatcher.InvokeAsync(() => UpdateLayout(), DispatcherPriority.ContextIdle);

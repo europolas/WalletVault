@@ -106,7 +106,7 @@ internal sealed partial class PriceQuotes
             {
                 if (Environment.TickCount64 < historicalRetry) return null;
                 using var request = new HttpRequestMessage(HttpMethod.Get,"https://api.coingecko.com/api/v3/"+path);
-                request.Headers.UserAgent.ParseAdd("WalletVault/0.4.35");
+                request.Headers.UserAgent.ParseAdd("WalletVault/0.4.36");
                 using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
                 historicalRetry = Environment.TickCount64 + (response.IsSuccessStatusCode ? 0 : 60000);
                 response.EnsureSuccessStatusCode();

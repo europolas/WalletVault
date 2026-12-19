@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -197,7 +198,7 @@ public partial class MainWindow
                 if (activityPanel != null)
                     CloseActivityPanel();
             }
-            core.ExecuteForSmokeTest = (request, _, _, _) => Task.FromResult(request.GetValueOrDefault("action")?.ToString() switch
+            CoreClient.SmokeTestCore fixture = (request, _, _, _) => Task.FromResult(request.GetValueOrDefault("action")?.ToString() switch
             {
                 "list_recipients" => JsonSerializer.SerializeToNode(new RecipientBook(1, 1, people.ToArray()), RecipientJson)!.AsObject(),
                 "balance" => new JsonObject { ["amount"] = "1.8425" },
@@ -205,6 +206,7 @@ public partial class MainWindow
                 "address_history" => new JsonObject { ["entries"] = new JsonArray() },
                 _ => new JsonObject()
             });
+            core.ExecuteForSmokeTest = fixture;
             async Task Scroll(string id, DependencyObject host, bool end)
             {
                 var sc = Descendants(host).OfType<ScrollViewer>().FirstOrDefault(s => s.IsVisible && s.ScrollableHeight > .01 && s.ActualWidth > 300);
@@ -299,7 +301,142 @@ public partial class MainWindow
                     throw new InvalidOperationException("Missing balance time");
             });
             await Test("new", async () => { await Page("address_book"); ShowRecipientEditor(null); await Layout(); Click(BackButton); await navigationTask; await Layout(); Log("add back " + (ContentHost.Content is AddressBookView)); });
-            await Test("pin", async () => { await Page("phone"); ShowVerifiedPinChange(); await Shot("pin-fresh"); await Scroll("pin-top", root, false); });
+            async Task EscapeToSettings()
+            {
+                RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(this)!, 0, Key.Escape)
+                    { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+                await WaitForWizardCondition(() => !busy);
+                await navigationTask;
+                await Layout();
+                if (page != "settings") throw new InvalidOperationException("Escape did not open Settings.");
+            }
+            await Test("pin", async () =>
+            {
+                await Page("phone");
+                ShowVerifiedPinChange();
+                await Shot("pin-fresh");
+                await Scroll("pin-top", root, false);
+                var pin = (WizardFlowPage)PageHost.Content;
+                var start = (Button)pin.PhoneAction.Content;
+                if (pin.PhoneState.IsVisible || pin.RefreshIcon.IsVisible || Area(start).Left <= Area(pin.Refresh).Right ||
+                    Math.Abs(Area(start).Top - Area(pin.Refresh).Top) > 1)
+                    throw new InvalidOperationException("PIN actions are not aligned.");
+                var result = new TaskCompletionSource<JsonObject>(TaskCreationOptions.RunContinuationsAsynchronously);
+                core.ExecuteForSmokeTest = (request, optical, secret, token) => Equals(request["action"], "phone_maintenance")
+                    ? result.Task : fixture(request, optical, secret, token);
+                try
+                {
+                    Click(start);
+                    await Shot("pin-started");
+                    if (!start.IsVisible || start.IsEnabled || !Equals(start.Content, "Started"))
+                        throw new InvalidOperationException("PIN Start state.");
+                }
+                finally
+                {
+                    result.TrySetResult(new());
+                    core.ExecuteForSmokeTest = fixture;
+                    await Layout();
+                }
+                if (!start.IsEnabled || !Equals(start.Content, "Retry")) throw new InvalidOperationException("PIN Retry state.");
+                await EscapeToSettings();
+                await Page("phone");
+                ShowVerifiedPinChange();
+                await Layout();
+                pin = (WizardFlowPage)PageHost.Content;
+                core.ExecuteForSmokeTest = async (request, optical, secret, token) =>
+                {
+                    if (!Equals(request["action"], "phone_maintenance")) return await fixture(request, optical, secret, token);
+                    await optical!(new JsonObject { ["purpose"] = "change_pin", ["frames"] = new JsonArray(),
+                        ["remaining_ms"] = 60000, ["response_transport"] = "encrypted_usb_file" });
+                    return new JsonObject();
+                };
+                try
+                {
+                    Click((Button)pin.PhoneAction.Content);
+                    await Layout();
+                    await Shot("pin-usb");
+                    if (!pin.Refresh.IsEnabled || !pin.PhoneState.IsVisible || pin.PhoneAction.Content is not Button { IsEnabled: false, Content: "Started" })
+                        throw new InvalidOperationException("PIN USB actions.");
+                    await EscapeToSettings();
+                }
+                finally
+                {
+                    if (busy) CancelOperation();
+                    core.ExecuteForSmokeTest = fixture;
+                    await Layout();
+                }
+            });
+            await Test("pairing change", async () =>
+            {
+                await Page("phone");
+                ShowSecurityWorkspace("pairing");
+                await Shot("pairing-editor");
+                var choice = Descendants(PageHost).OfType<ComboBox>().Single();
+                var next = Descendants(PageHost).OfType<Button>().Single(b => AutomationProperties.GetName(b) == "Continue");
+                if (PageTitle.Text != "Change phone pairing type" || Math.Abs(choice.ActualWidth * 2 - ((Grid)choice.Parent).ActualWidth) > 2 ||
+                    Descendants(PageHost).OfType<Button>().Any(b => AutomationProperties.GetName(b) == "Save"))
+                    throw new InvalidOperationException("Pairing editor layout.");
+                choice.SelectedIndex = 0;
+                var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                core.ExecuteForSmokeTest = async (request, optical, secret, token) =>
+                {
+                    if (!Equals(request["action"], "verify")) return await fixture(request, optical, secret, token);
+                    await gate.Task.WaitAsync(token);
+                    await optical!(new JsonObject { ["purpose"] = "verify", ["response_expected"] = true,
+                        ["frames"] = new JsonArray("WVQ4:" + Convert.ToBase64String(System.Text.Encoding.ASCII.GetBytes("WVQ4" + new string('A', 2000)))),
+                        ["response_characters"] = 12, ["remaining_ms"] = 600000 });
+                    await secret!(new JsonObject { ["field"] = "password", ["remaining_ms"] = 60000 });
+                    return new JsonObject { ["verified"] = true };
+                };
+                try
+                {
+                    Click(next);
+                    await Shot("pairing-wait");
+                    if (next.IsEnabled || !Equals(next.Content, "Please wait...")) throw new InvalidOperationException("Pairing pending state.");
+                    gate.SetResult();
+                    await Layout();
+                    await Shot("pairing-qr");
+                    var check = (WizardFlowPage)PageHost.Content;
+                    var view = Descendants(check).OfType<PhoneAuthorization>().Single();
+                    var scan = Descendants(check).OfType<TextBlock>().Single(x => x.Text == "Scan QR code with your phone");
+                    if (Area(scan).Top < Area(check.PageScroll).Top - 1 || Area(view.CloseZoom).Bottom > Area(check.PageScroll).Bottom + 1 ||
+                        !view.ZoomQr.IsVisible || view.ZoomQr.ActualWidth <= 0 || view.ZoomPanel.Padding != (Thickness)FindResource("StandardCardPadding"))
+                        throw new InvalidOperationException("QR scan card does not fit.");
+                    if (check.FinalStep != 2 || check.ActiveStep != 0 || view.ZoomTitle.IsVisible || !scan.IsVisible)
+                        throw new InvalidOperationException("Unexpected pairing steps.");
+                    Click(check.Back);
+                    await WaitForWizardCondition(() => !busy);
+                    await Layout();
+                    if (!FluentTheme.UseUsbFiles || !next.IsEnabled) throw new InvalidOperationException("Pairing cancelled.");
+                    Click(next);
+                    await Layout();
+                    view = Descendants(PageHost).OfType<PhoneAuthorization>().Single();
+                    Click(view.CloseZoom);
+                    await Shot("pairing-response");
+                    view.Response.CodeBox.Text = "ABCD EFGH IJKL";
+                    Click(view.Submit);
+                    await WaitForWizardCondition(() => PageHost.Content is WizardFlowPage { ActiveStep: 2 });
+                    await Layout();
+                    var passwordStep = (WizardFlowPage)PageHost.Content;
+                    if (passwordStep.ActiveStep != 2) throw new InvalidOperationException("PC confirmation is not step three.");
+                    await Shot("pairing-password");
+                    var (password, confirm) = CheckPcPasswordConfirmation(passwordStep, "synthetic-pairing-test");
+                    password.Password = "synthetic-pairing-test";
+                    Click(confirm);
+                    await WaitForWizardCondition(() => !busy);
+                    await Layout();
+                    if (FluentTheme.UseUsbFiles || !Equals(next.Content, "Saved")) throw new InvalidOperationException("Pairing not saved.");
+                    await EscapeToSettings();
+                }
+                finally
+                {
+                    gate.TrySetCanceled();
+                    if (busy) CancelOperation();
+                    core.ExecuteForSmokeTest = fixture;
+                    FluentTheme.SetFileTransport(true, false);
+                    await Layout();
+                }
+            });
             foreach (var name in new[] { "backups", "phone", "starter", "about", "help", "settings", "appearance", "fiat", "connection", "storage", "reset", "providers", "create", "import" })
                 await Test(name, async () => { await Page(name); await Shot(name); });
             foreach (var name in new[] { "pairing", "password", "lock", "pin", "phrase", "replace", "pc-mode", "pc-maximum-delay", "pc-factors", "pc-recovery", "pc-payments" })

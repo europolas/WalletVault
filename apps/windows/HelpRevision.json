@@ -1,6 +1,6 @@
 {
-  "updated_at_utc": "2026-12-19T10:04:58Z",
-  "reviewed_version": "0.4.35-dev",
-  "topics_sha256": "4d33fcf1659ac513413ea85ed7b3b2b8b41c8374495fbc25b442e47753831e4f",
-  "review_scope": "Review Windows 0.4.35-dev backup destinations, payment and scan controls and unchanged Android compatibility."
+  "updated_at_utc": "2026-12-19T18:49:22Z",
+  "reviewed_version": "0.4.36-dev",
+  "topics_sha256": "a7ec7e4be8c049210094ad84918495861b3ae90d70228e3ff6ed4ae3b137760e",
+  "review_scope": "Review Windows 0.4.36-dev pairing verification, phone PIN controls, Settings navigation and unchanged Android compatibility."
 }

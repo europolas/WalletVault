@@ -47,6 +47,7 @@ public partial class WizardFlowPage : UserControl
     internal TextBlock Title => WizardHeader.Title;
     internal TextBlock Subtitle => WizardHeader.Subtitle;
     internal bool StableSteps { get; private set; }
+    internal bool ReturnToSettingsOnCancel { get; set; }
     internal bool ContainsApproval { get; set; }
     internal bool ExpandOnlyActiveStep { get; set; }
     private bool navigationUnlocked;
@@ -138,7 +139,7 @@ public partial class WizardFlowPage : UserControl
         StableSteps = true;
         ActiveControls.Visibility = Visibility.Visible;
         Refresh.IsEnabled = UsbDevices.IsEnabled = false;
-        PhoneState.Text = "Not started";
+        PhoneState.Visibility = RefreshIcon.Visibility = Visibility.Collapsed;
     }
 
     internal void SetSessionAction(FrameworkElement? controls)

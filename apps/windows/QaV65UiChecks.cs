@@ -115,13 +115,11 @@ public partial class MainWindow
 
                 Navigate("phone");await navigationTask;
                 ShowSecurityWorkspace("pairing");await Layout();
-                if(ContentHost.Content is WizardFlowPage||!BackButton.IsVisible||Find("Save").IsEnabled)
+                if(ContentHost.Content is WizardFlowPage||!BackButton.IsVisible||!Find("Continue").IsEnabled)
                     throw new InvalidOperationException("P294 initial paired connection state.");
                 Descendants(ContentHost).OfType<ComboBox>().Single().SelectedIndex=0;
-                Click(Find("Test connection"));await Layout();
-                if(!testedQr||!Find("Save").IsEnabled)throw new InvalidOperationException("P294 paired QR was not tested.");
-                Click(Find("Save"));await Layout();
-                if(FluentTheme.UseUsbFiles||AutomationProperties.GetName(Find("Saved"))!="Saved")
+                Click(Find("Continue"));await Layout();
+                if(!testedQr||FluentTheme.UseUsbFiles||AutomationProperties.GetName(Find("Saved"))!="Saved")
                     throw new InvalidOperationException("P294 verified QR was not saved.");
                 capture("v65-phone-connection-"+suffix);
                 bool wasPaired=paired;

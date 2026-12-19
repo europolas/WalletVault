@@ -37,7 +37,9 @@ public partial class MainWindow
     private bool phoneApprovalOpen;
     private VerifyBatchAuthorization? batchAuthorization;
     private double? batchPreviousMinimumHeight;
-    private async Task<string> ShowQr(JsonObject message)
+    private Task<string> ShowQr(JsonObject message) => ShowQr(message, false);
+
+    private async Task<string> ShowQr(JsonObject message, bool pairingCheck)
     {
         activityHub?.LogCode("APPROVAL_PENDING","phone",protectedActivity);
         awaitingPhoneApproval=true;
@@ -57,6 +59,7 @@ public partial class MainWindow
         bool replacing = Text(message["purpose"]) == "replace_phone";
         bool rebinding = Text(message["purpose"]) == "rebind_tpm_records";
         string purpose = Text(message["purpose"]);
+        bool pairingQr = pairingCheck && !fileMode && purpose == "verify";
         bool protectionRecovery = purpose is "switch_to_standard" or "maximum_delay";
         bool recovery = rebinding || protectionRecovery || purpose == "restore_full";
         var existingPayment = purpose == "sign" ? paymentWizard : null;
@@ -71,6 +74,7 @@ public partial class MainWindow
             existingPin.UsbDevices.SelectedItem = null;
             existingPin.UsbDevices.IsEnabled = existingPin.Refresh.IsEnabled = existingPin.Manual.IsEnabled = fileMode;
             existingPin.PhoneState.Text = "Waiting for device";
+            existingPin.PhoneState.Visibility = fileMode ? Visibility.Visible : Visibility.Collapsed;
         }
         if(existingRecovery?.GetStepContent(Math.Max(0,existingRecovery.PasswordStep)) is StackPanel recoveryForm)
             foreach(var input in recoveryForm.Children.OfType<PasswordBox>()) input.Clear();
@@ -85,8 +89,8 @@ public partial class MainWindow
         var batch = fileMode && Text(message["purpose"]) == "verify_batch"
             ? new VerifyBatchAuthorization(message["record_count"]?.GetValue<int>() ?? throw new InvalidDataException("Missing batch size."))
             : null;
-        var wizard = (WizardFlowPage?)batch ?? existingWizard ?? PhoneApprovalWizard(purpose, fileMode, qrEnrollment);
-        int phoneStep = existingRecovery!=null ? Math.Max(0,existingRecovery.PasswordStep)+1 : existingPayment == null ? 1 : 2;
+        var wizard = (WizardFlowPage?)batch ?? existingWizard ?? PhoneApprovalWizard(purpose, fileMode, qrEnrollment, pairingQr);
+        int phoneStep = pairingQr ? 0 : existingRecovery!=null ? Math.Max(0,existingRecovery.PasswordStep)+1 : existingPayment == null ? 1 : 2;
         bool steppedUsb = fileMode && !qrEnrollment && wizard != null && batch == null && existingPin == null && existingRecovery == null;
         var usbInstructions = steppedUsb ? new StackPanel() : null;
         var usbProgressText = steppedUsb ? T("Looking for a connected phone…", "Caption") : null;
@@ -135,10 +139,19 @@ public partial class MainWindow
         {
             PageHeading.Visibility = Visibility.Collapsed;
             view.UseStackedLayout(wizard.PageScroll);
+            if (pairingQr)
+            {
+                view.ZoomTitle.Visibility = Visibility.Collapsed;
+                // Keep the first step and the response action in view alongside the QR.
+                view.ZoomPanel.MinHeight = 0;
+                void FitScan() => view.ZoomPanel.MaxHeight = Math.Max(320, wizard.PageScroll.ActualHeight - 88);
+                wizard.PageScroll.SizeChanged += (_, _) => FitScan();
+                FitScan();
+            }
             foreach (var element in new FrameworkElement[] { view.UsbState, view.FileStatus, view.StepTitle, view.Instructions, view.Cancel })
                 element.Visibility = Visibility.Collapsed;
             view.ManualImport.Visibility = Visibility.Collapsed;
-            wizard.MoveTo(existingRecovery == null ? phoneStep - 1 : phoneStep, fileMode ? "Waiting for device" : "Ready to scan");
+            wizard.MoveTo(existingRecovery == null && phoneStep > 0 ? phoneStep - 1 : phoneStep, fileMode ? "Waiting for device" : "Ready to scan");
             if (usbInstructions != null)
             {
                 wizard.SetStepContent(phoneStep - 1, usbInstructions);
@@ -397,6 +410,7 @@ public partial class MainWindow
             {
                 if (!view.Response.TryGetResponse(out var value))
                     return;
+                if (pairingQr) wizard?.MoveTo(phoneStep + 1, "Validating reply…", true);
                 completion.TrySetResult(JsonSerializer.Serialize(new
                 {
                     response = value
@@ -915,7 +929,11 @@ public partial class MainWindow
         Button start = null!;
         start = Compact(AsyncButton("Start", async () =>
         {
-            if (busy) return;
+            if (busy || !start.IsEnabled) return;
+            start.IsEnabled = false;
+            start.Content = "Started";
+            System.Windows.Automation.AutomationProperties.SetName(start, "Started");
+            intro.MoveTo(0, "Starting…", true);
             long epoch = storageEpoch;
             pinChangeReceiptVerified = false;
             lastOperationActionForPinChange = true;
@@ -925,7 +943,8 @@ public partial class MainWindow
             if (epoch != storageEpoch || sftpLocked || !ReferenceEquals(host, PageHost)) return;
             if (lastOperationCancelled)
             {
-                LeaveSecurityWizard();
+                if (intro.ReturnToSettingsOnCancel) Navigate("settings");
+                else LeaveSecurityWizard();
                 if (pinChangeReceiptVerified) Notice(PinAlreadyChanged, PromptKind.Warning);
                 return;
             }
@@ -946,10 +965,19 @@ public partial class MainWindow
                 if (pinChangeReceiptVerified) return;
                 start.Content = "Retry";
                 System.Windows.Automation.AutomationProperties.SetName(start, "Retry");
-                current.SetStepContent(current.ActiveStep, start);
+                start.IsEnabled = true;
+                if (intro.PhoneAction.Content == null) current.SetStepContent(current.ActiveStep, start);
             }
         }, true));
-        intro.SetStepContent(0, start);
+        start.Loaded += (_, _) => { if (start.IsEnabled) start.Focus(); };
+        if (intro.PhoneCard.Visibility == Visibility.Visible)
+        {
+            start.Margin = new Thickness(0);
+            start.MinWidth = 80;
+            intro.PhoneAction.Content = start;
+            intro.PhoneAction.Visibility = Visibility.Visible;
+        }
+        else intro.SetStepContent(0, start);
         intro.MoveTo(0, "Ready");
         HoldWizardNavigation(intro);
     }

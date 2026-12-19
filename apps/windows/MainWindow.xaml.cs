@@ -186,12 +186,19 @@ public partial class MainWindow : Window
             }
             else if (e.Key == Key.Escape && busy && PageHost.Content is WizardFlowPage { CancelOverride: {} confirmCancel })
             {
+                if (PageHost.Content is WizardFlowPage { StableSteps: true } pin && !pinChangeReceiptVerified)
+                    pin.ReturnToSettingsOnCancel = true;
                 confirmCancel();
                 e.Handled = true;
             }
             else if (e.Key == Key.Escape && busy)
             {
                 CancelOperation();
+                e.Handled = true;
+            }
+            else if (e.Key == Key.Escape && PageHost.Content is ScrollViewer { Tag: "pairing_editor" } or WizardFlowPage { StableSteps: true })
+            {
+                Navigate("settings");
                 e.Handled = true;
             }
             else if (e.Key == Key.Escape && PageHost.Content is WizardFlowPage activeWizard)
@@ -597,7 +604,7 @@ public partial class MainWindow : Window
         Field(body, title, t);
         return t;
     }
-    private async Task<JsonObject?> Run(Dictionary<string, object?> request, IReadOnlyCollection<PasswordBox>? retryInputs = null, bool notifyFailure = true,Action<JsonObject>? progress=null,Guid? activityOverride=null,bool deferActivityCompletion=false,bool preserveFormDialog=false)
+    private async Task<JsonObject?> Run(Dictionary<string, object?> request, IReadOnlyCollection<PasswordBox>? retryInputs = null, bool notifyFailure = true,Action<JsonObject>? progress=null,Guid? activityOverride=null,bool deferActivityCompletion=false,bool preserveFormDialog=false,bool pairingCheck=false)
     {
         if (busy)
             return null;
@@ -658,7 +665,7 @@ public partial class MainWindow : Window
                 else
                     progress?.Invoke(message);
             }
-            var data = request.TryGetValue("_batch_assets",out var selection)&&selection is TokenAsset[] assets ? await ExecuteCreateBatch(request,assets,(int)request["_batch_quantity"]!,operation.Token,Report) : await core.ExecuteAsync(request, progress:Report,cancellation: operation.Token, optical: ShowQr, secret: PromptPassword,saveOperation:recordSave);
+            var data = request.TryGetValue("_batch_assets",out var selection)&&selection is TokenAsset[] assets ? await ExecuteCreateBatch(request,assets,(int)request["_batch_quantity"]!,operation.Token,Report) : await core.ExecuteAsync(request, progress:Report,cancellation: operation.Token, optical: message => ShowQr(message, pairingCheck), secret: PromptPassword,saveOperation:recordSave);
             if (request["action"]?.ToString() is "pair" or "pair_qr_hybrid" or "setup_phone" or "enable_tpm" or "restore_full" or "rebind_tpm_records" or "replace_phone") phoneSetupMissing = false;
             if(request["action"]?.ToString() is "save_recipient" or "delete_recipient")addressBookView=null;
             bool incomplete=data["incomplete"]?.GetValue<bool>()==true;
@@ -714,7 +721,7 @@ public partial class MainWindow : Window
                 cancelInteraction?.Invoke();
                 cancelInteraction = null;
             }
-            if (!completed && previousContent != null && operationEpoch == storageEpoch && operationNavigation==navigationGeneration && !sftpLocked && ReferenceEquals(operationHost,PageHost))
+            if ((!completed || pairingCheck) && previousContent != null && operationEpoch == storageEpoch && operationNavigation==navigationGeneration && !sftpLocked && ReferenceEquals(operationHost,PageHost))
             {
                 operationHost.Content=previousContent;
                 PageTitle.Text=previousTitle;PageSubtitle.Text=previousSubtitle;PageHeading.Visibility=previousHeading;

@@ -61,6 +61,18 @@ public partial class MainWindow
                         await Layout();VerifyHome();
                         continue;
                     }
+                    if (files[i] == "pairing-type")
+                    {
+                        if (PageTitle.Text != "Change phone pairing type" || !BackButton.IsVisible)
+                            throw new InvalidOperationException("Missing pairing editor.");
+                        if (escape) Escape();
+                        else { capture(prefix + files[i]); Click(BackButton); }
+                        await Layout();
+                        if (escape && page != "settings") throw new InvalidOperationException("Pairing Esc destination.");
+                        if (escape) { Navigate("phone"); await Layout(); }
+                        VerifyHome();
+                        continue;
+                    }
                     if (ContentHost.Content is not WizardFlowPage wizard || !wizard.Back.IsVisible ||
                         PageHeading.IsVisible || nav.Any(button => button.IsEnabled) ||
                         Descendants(wizard).OfType<Button>().Any(b => names.Contains(AutomationProperties.GetName(b))))
@@ -83,6 +95,12 @@ public partial class MainWindow
                         if (!escape) Click(send);
                     }
                     if (escape) Escape(); else Click(wizard.Back);
+                    if (escape && files[i] == "pin")
+                    {
+                        await Layout();
+                        if (page != "settings") throw new InvalidOperationException("PIN Esc destination.");
+                        Navigate("phone");
+                    }
                     await Layout(); VerifyHome();
                 }
             }

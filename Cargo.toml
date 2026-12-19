@@ -10,7 +10,7 @@ curve25519-dalek = { git = "https://github.com/dalek-cryptography/curve25519-dal
 monero-ed25519 = { path = "vendor/monero-ed25519" }
 
 [workspace.package]
-version = "0.4.35-dev"
+version = "0.4.36-dev"
 edition = "2021"
 license = "GPL-3.0-only"
 

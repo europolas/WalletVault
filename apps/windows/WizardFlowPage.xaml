@@ -16,7 +16,7 @@
    <Border x:Name="PhoneCard" Style="{StaticResource Card}">
     <Grid>
      <Grid.ColumnDefinitions>
-      <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+      <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
      </Grid.ColumnDefinitions>
      <TextBlock x:Name="PhoneLabel" Text="Connected phone" Style="{StaticResource Caption}" Margin="0,0,12,0"/>
      <Grid x:Name="DeviceSlot" Grid.Column="1">
@@ -41,10 +41,11 @@
                 Margin="12,0" AutomationProperties.LiveSetting="Polite"/>
      <Button x:Name="Refresh" Style="{StaticResource TableToolbarButton}" Grid.Column="3" VerticalAlignment="Center" HorizontalAlignment="Left" AutomationProperties.Name="Refresh">
       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-       <ContentControl Content="{local:SymbolIcon &#xE895;, Size=16}" Margin="0,0,6,0"/>
+       <ContentControl x:Name="RefreshIcon" Content="{local:SymbolIcon &#xE895;, Size=16}" Margin="0,0,6,0"/>
        <TextBlock Text="Refresh"/>
       </StackPanel>
      </Button>
+     <ContentControl x:Name="PhoneAction" Grid.Column="4" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="Collapsed"/>
     </Grid>
    </Border>
 

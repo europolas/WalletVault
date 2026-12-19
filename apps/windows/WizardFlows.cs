@@ -23,7 +23,7 @@ public partial class MainWindow
         new("Broadcast", "Follow the transaction status after submission.")
     ];
 
-    private WizardFlowPage? PhoneApprovalWizard(string purpose, bool fileMode, bool qrEnrollment = false)
+    private WizardFlowPage? PhoneApprovalWizard(string purpose, bool fileMode, bool qrEnrollment = false, bool pairingQr = false)
     {
         var (title, phone, receipt) = purpose switch
         {
@@ -41,13 +41,16 @@ public partial class MainWindow
         };
         if (title.Length == 0) return null;
         var wizard = new WizardFlowPage { ContainsApproval = true };
-        var steps = new List<WizardStep>
+        var steps = new List<WizardStep>();
+        if (pairingQr)
+            steps.Add(new("Scan QR code with your phone", "Use your phone to scan code and generate response."));
+        else
         {
-            new("Send request", fileMode && !qrEnrollment
+            steps.Add(new("Send request", fileMode && !qrEnrollment
                 ? "Transfer the request to your offline phone over USB."
-                : "Scan the request with WalletVault on the phone."),
-            new("Approve on your phone", phone)
-        };
+                : "Scan the request with WalletVault on the phone."));
+            steps.Add(new("Approve on your phone", phone));
+        }
         if (purpose == "change_pin") steps.Add(new("Record the new recovery phrase", "Record the words privately on the phone and confirm there."));
         steps.Add(new(receipt, "Windows checks that the reply belongs to this request."));
         if (purpose is "sign" or "change_pin" or "verify") steps.Add(new("Confirm with PC password", "Enter your current PC password."));

@@ -95,7 +95,7 @@ public partial class MainWindow
     private void ShowPairingEditor()
     {
         if (standardProtection) { ShowPcProtectionEditor("enable_maximum"); return; }
-        var body = FormBody("Phone connection", "Choose how this PC communicates with your offline phone.");
+        var body = FormBody("Change phone pairing type", "Choose how this PC communicates with your offline phone.");
         if (!masterPasswordConfigured)
         {
             body.Children.Add(T("Create your PC password first."));
@@ -105,17 +105,23 @@ public partial class MainWindow
         BackButton.Visibility=Visibility.Visible;
         returnPage="phone";
         var choice=new AccessibleComboBox{ItemsSource=new[]{"QR code","USB connection"},SelectedIndex=FluentTheme.UseUsbFiles?1:0};
-        Field(body,"Pairing type",choice);
+        var origin=(ScrollViewer)PageHost.Content;
+        origin.Tag="pairing_editor";
+        var row=new Grid();
+        row.ColumnDefinitions.Add(new());
+        row.ColumnDefinitions.Add(new());
+        row.Children.Add(choice);
+        Field(body,"Pairing type",row);
+        AutomationProperties.SetLabeledBy(choice,AutomationProperties.GetLabeledBy(row));
+        AutomationProperties.SetName(choice,"Pairing type");
+        choice.Loaded+=(_,_)=>choice.Focus();
         var explanation=T("","Caption");body.Children.Add(explanation);
-        bool testingConnection=false,saving=false;
-        int verifiedConnection=-1;
-        var test=new Button {Content="Test connection"};
-        var save=new Button {Content="Save"};
-        save.SetResourceReference(StyleProperty,"Primary");
-        var testFeedback=new ButtonFeedback(test,"Test connection");
-        var saveFeedback=new ButtonFeedback(save,"Save");
-        var origin=PageHost.Content;
-        bool Current()=>IsCurrentForm(origin)&&!sftpLocked;
+        var next=new Button();
+        next.SetResourceReference(StyleProperty,"Primary");
+        var feedback=new ButtonFeedback(next,"Continue");
+        bool pending=false;
+        long epoch=storageEpoch;
+        bool Current()=>epoch==storageEpoch&&IsCurrentForm(origin)&&!sftpLocked;
         void Update()
         {
             bool ready=paired&&offlineCreationAvailable;
@@ -124,33 +130,32 @@ public partial class MainWindow
                 ? usb ? "Connect Android in File transfer (MTP) mode and tap Start USB setup."
                     : "Scan the pairing QR, return the encrypted response file and compare the file code on both devices. Connect USB once to finish TPM setup."
                 : !ready ? "Connect the paired phone over USB once to finish native TPM setup."
-                : usb ? "Connect Android in File transfer mode and tap Start USB setup. If this profile has a wallet, the test asks you to approve a key check."
-                    : "Scan the request on your paired phone and enter its approval code. A wallet key is needed to test an existing QR connection.";
-            test.Content=!ready?"Start setup":"Test connection";
-            AutomationProperties.SetName(test,!ready?"Start setup":"Test connection");
-            test.IsEnabled=!testingConnection&&!saving&&(!paired||ready||usb);
-            save.IsEnabled=ready&&!testingConnection&&!saving&&verifiedConnection==choice.SelectedIndex;
-            choice.IsEnabled=!testingConnection&&!saving;
+                : usb ? "Connect Android in File transfer mode and tap Start USB setup. If this profile has a wallet, approve a key check to save this pairing type."
+                    : "Scan the request on your paired phone and enter its approval code. A wallet key is needed to verify and save this pairing type.";
+            feedback.Reset();
+            feedback.Set(pending?"Please wait...":ready?"Continue":"Start setup");
+            next.IsEnabled=!pending&&(!paired||ready||usb);
+            choice.IsEnabled=!pending;
         }
-        choice.SelectionChanged+=(_,_)=>{verifiedConnection=-1;testFeedback.Reset();Update();};
-        test.Click+=async(_,_)=>await RunUiAction(Test);
-        save.Click+=async(_,_)=>await RunUiAction(Save);
-        ActionRow(body,test,save);
+        choice.SelectionChanged+=(_,_)=>Update();
+        next.Click+=async(_,_)=>await RunUiAction(Continue);
+        ActionRow(body,next);
         Update();
 
-        async Task Test()
+        async Task Continue()
         {
-            int method=choice.SelectedIndex;
-            bool usb=method==1;
-            if(!paired||!offlineCreationAvailable)
-            {
-                await RunSetupWizard(usb);
-                return;
-            }
-            verifiedConnection=-1;testingConnection=true;Update();
-            testFeedback.Set("Testing…");
+            if(pending||busy||!Current()||!next.IsEnabled)return;
+            bool usb=choice.SelectedIndex==1;
+            bool saved=false;
+            pending=true;
+            Update();
             try
             {
+                if(!paired||!offlineCreationAvailable)
+                {
+                    await RunSetupWizard(usb);
+                    return;
+                }
                 var record=records.Keys.FirstOrDefault();
                 if(record==null)
                 {
@@ -161,6 +166,7 @@ public partial class MainWindow
                     bool waiting;
                     try { waiting=await exchange.HasWaitingPhone(timeout.Token); }
                     catch(OperationCanceledException)when(timeout.IsCancellationRequested){ waiting=false; }
+                    if(!Current())return;
                     if(!waiting)
                     {
                         await ShowErrorPrompt("No waiting phone found","Connect one phone in File transfer mode and tap Start USB setup.");
@@ -169,38 +175,37 @@ public partial class MainWindow
                 }
                 else
                 {
-                    var result=await Run(new(){["action"]="verify",["vault_id"]=record,["password"]="",["_usb_transport"]=usb,["_qr_transport"]=!usb},notifyFailure:false);
-                    if(result?["verified"]?.GetValue<bool>()!=true)
+                    var result=await Run(new(){["action"]="verify",["vault_id"]=record,["password"]="",["_usb_transport"]=usb,["_qr_transport"]=!usb},notifyFailure:false,pairingCheck:true);
+                    if(result?["verified"]?.GetValue<bool>()!=true || result["incomplete"]?.GetValue<bool>()==true)
                     {
                         if(Current()&&!lastOperationCancelled)
                             await ShowErrorPrompt("Phone connection could not be verified",lastOperationFailure??"Try again with the paired phone.");
                         return;
                     }
                 }
-                if(Current())verifiedConnection=method;
+                if(!Current())return;
+                bool previous=FluentTheme.UseUsbFiles;
+                try
+                {
+                    FluentTheme.SetFileTransport(usb,core.Remote is null && !testing);
+                    await SaveRemoteAppearance();
+                }
+                catch
+                {
+                    if(epoch==storageEpoch)FluentTheme.SetFileTransport(previous,false);
+                    throw;
+                }
+                if(!Current())return;
+                PhoneMethodChosen=true;
+                saved=true;
+                QueueActivityRefresh();
             }
             finally
             {
-                testingConnection=false;
+                pending=false;
                 Update();
-                if(Current()&&verifiedConnection==method)testFeedback.Show("Connected");
+                if(saved&&Current())feedback.Show("Saved");
             }
-        }
-        async Task Save()
-        {
-            if(!save.IsEnabled)return;
-            saving=true;Update();
-            bool previous=FluentTheme.UseUsbFiles;
-            try
-            {
-                FluentTheme.SetFileTransport(choice.SelectedIndex==1,core.Remote is null);
-                await SaveRemoteAppearance();
-                PhoneMethodChosen=true;verifiedConnection=-1;
-                QueueActivityRefresh();
-                if(Current())saveFeedback.Show("Saved");
-            }
-            catch { FluentTheme.SetFileTransport(previous,false);throw; }
-            finally {saving=false;Update();}
         }
     }
     private void ShowReplacePhoneEditor()
