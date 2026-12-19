@@ -733,8 +733,10 @@ class MainActivity : FragmentActivity() {
     }
     private fun pinInputs(create: Boolean, done: (String) -> Unit) {
         val first = pinField(if (create) "New PIN" else "WalletVault PIN")
+        if (create) first.contentDescription = "New WalletVault PIN"
         input = first; body.addView(first, formItemParams())
         val second = if (create) pinField("Repeat PIN") else null
+        second?.contentDescription = "Repeat WalletVault PIN"
         repeated = second
         if (second != null) { body.addView(second, formItemParams()); first.imeOptions = EditorInfo.IME_ACTION_NEXT or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING }
         val proceed = primaryButton("Proceed")

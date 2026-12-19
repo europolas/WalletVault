@@ -184,7 +184,10 @@ class OnboardingTest {
     @Test fun walletPinIsNamedExplicitlyAndBackgroundingClearsIt() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible(); val activity = controller.get(); showPair(activity)
         val inputs = all(activity.window.decorView).filterIsInstance<EditText>()
-        assertTrue(inputs[0].hint.contains("WalletVault")); assertFalse(inputs[0].hint.contains("phone"))
+        assertEquals("New PIN", inputs[0].hint)
+        assertEquals("New WalletVault PIN", inputs[0].contentDescription)
+        assertEquals("Repeat PIN", inputs[1].hint)
+        assertEquals("Repeat WalletVault PIN", inputs[1].contentDescription)
         inputs[0].setText("72645183"); controller.pause()
         assertTrue(inputs.all { it.text.isEmpty() })
         controller.stop().destroy()
