@@ -92,7 +92,14 @@ public partial class MainWindow
                             throw new InvalidOperationException("Recovery actions are duplicated, wrapped, or misaligned.");
                         if (send.IsEnabled || !wizard.PhoneHint.IsVisible) throw new InvalidOperationException("Recovery requires a device.");
                     }
-                    if (escape) Escape(); else Click(wizard.Back);
+                    if (escape && files[i] == "pin" && IsActive)
+                    {
+                        if (!wizard.IsKeyboardFocusWithin || Keyboard.FocusedElement is not UIElement focused)
+                            throw new InvalidOperationException("Change phone PIN requires a click before Escape.");
+                        focused.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(this)!, 0, Key.Escape)
+                            { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+                    }
+                    else if (escape) Escape(); else Click(wizard.Back);
                     await Layout(); VerifyHome();
                 }
             }

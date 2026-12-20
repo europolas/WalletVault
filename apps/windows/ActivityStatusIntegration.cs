@@ -265,7 +265,7 @@ public partial class MainWindow
             if(folder!=null&&Directory.Exists(folder))System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows),"explorer.exe")){UseShellExecute=true,ArgumentList={folder}});
             return;
         }
-        if(item.Action is "check_backup" or "backup_full" or "restore_full")Navigate("backups");
+        if(item.Action.Contains("backup", StringComparison.Ordinal) || item.Action == "restore_full")Navigate("backups");
         else if(item.Action is "unlock" or "storage_password_check" or "phone_maintenance" or "check_pairing_type" or "change_vault_password")Navigate("phone");
         else Navigate("settings");
     }

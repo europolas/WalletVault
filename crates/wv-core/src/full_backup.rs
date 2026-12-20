@@ -16,6 +16,10 @@ use uuid::Uuid;
 use zeroize::{Zeroize, Zeroizing};
 #[cfg(feature = "tpm-short")]
 mod tpm;
+// A 32 MiB working profile can be encoded twice (state, then archive).
+// Match the SFTP archive bound without increasing ordinary document limits.
+pub(crate) const MAX_FULL_ARCHIVE: usize = 64 * 1024 * 1024;
+const MAX_STATE: usize = 32 * 1024 * 1024;
 const MAGIC: &str = "WalletVaultFullBackup";
 const RECOVERY: &str = "WalletVault/RecoverFull/1";
 const N: &str = "Noise_N_25519_ChaChaPoly_SHA256";
@@ -204,9 +208,9 @@ impl Archive {
         Ok(key)
     }
     fn encrypted(&self) -> Result<Vec<u8>> {
-        // Full archives have their own 32 MiB bound. The ordinary encoded-field
+        // Full archives have their own 64 MiB bound. The ordinary encoded-field
         // decoder is limited to 2 MiB and must not reject valid large backups.
-        if self.ciphertext.len() > MAX_BACKUP {
+        if self.ciphertext.len() > MAX_FULL_ARCHIVE {
             return Err(Error::Invalid("Full backup size limit exceeded"));
         }
         let bytes = STANDARD
@@ -250,8 +254,10 @@ pub(super) fn snapshot(root: &Path, public: &str) -> Result<(Snapshot, Option<us
     for f in &files {
         let path = format!("monero/watch/{}.dpapi", f.header.vault_id);
         if crate::profile_fs::exists(root.join(&path)) {
-            let plain =
-                wv_platform::unprotect_local(&bounded_read(&root.join(&path), MAX_BACKUP / 2)?)?;
+            let plain = wv_platform::unprotect_local(&bounded_read(
+                &root.join(&path),
+                crate::monero_pc::MAX_WATCH,
+            )?)?;
             state.insert(path, encode(&plain));
         }
     }
@@ -311,7 +317,13 @@ pub(super) fn snapshot(root: &Path, public: &str) -> Result<(Snapshot, Option<us
                         }
                         continue;
                     }
-                    let bytes = Zeroizing::new(bounded_read(&path, 64 * 1024)?);
+                    // Include protection overhead for the desktop's 1 MiB preferences.
+                    let limit = if name == "providers.dpapi" {
+                        1024 * 1024 + 4096
+                    } else {
+                        64 * 1024
+                    };
+                    let bytes = Zeroizing::new(bounded_read(&path, limit)?);
                     let plain = if name.ends_with(".dpapi") {
                         wv_platform::unprotect_local(&bytes)?
                     } else {
@@ -470,7 +482,7 @@ impl Snapshot {
                 return Err(Error::Authentication);
             }
             let plain = Zeroizing::new(STANDARD.decode(bytes).map_err(|_| Error::Authentication)?);
-            if plain.len() > MAX_BACKUP / 2 {
+            if plain.len() > MAX_STATE {
                 return Err(Error::Authentication);
             }
             validate_state(path, &plain)?;
@@ -506,11 +518,11 @@ pub fn readiness(root: &Path) -> Result<Value> {
 pub fn create(root: &Path, output: &Path, password: &str) -> Result<Value> {
     let (archive, records, skipped_audit_line) = build_archive(root, password)?;
     let bytes = serde_json::to_vec(&archive)?;
-    if bytes.len() > MAX_BACKUP {
+    if bytes.len() > MAX_FULL_ARCHIVE {
         return Err(Error::Invalid("Full backup size limit exceeded"));
     }
     atomic_create(output, &bytes)?;
-    if bounded_read(output, MAX_BACKUP)? != bytes {
+    if bounded_read(output, MAX_FULL_ARCHIVE)? != bytes {
         return Err(Error::Authentication);
     }
     Ok(
@@ -524,7 +536,7 @@ fn build_archive(root: &Path, password: &str) -> Result<(Archive, usize, Option<
             "Backup password must contain 12 to 1024 UTF-8 bytes",
         ));
     }
-    drop(crate::master::Master::create_or_load(root, password)?);
+    drop(crate::master::Master::load(root, password)?);
     let (pair, psk) = channel::pairing_data(root, false)?;
     let public = pair["offline_strict_public"]
         .as_str()
@@ -586,7 +598,7 @@ fn build_archive(root: &Path, password: &str) -> Result<(Archive, usize, Option<
     header.validate()?;
     let aad = serde_json::to_vec(&header)?;
     let plain = Zeroizing::new(serde_json::to_vec(&snapshot)?);
-    if plain.len() > MAX_BACKUP / 2 {
+    if plain.len() > MAX_FULL_ARCHIVE * 3 / 4 {
         return Err(Error::Invalid("Full backup size limit exceeded"));
     }
     let inner = Zeroizing::new(encrypt(
@@ -619,7 +631,7 @@ pub fn inspect(input: &Path) -> Result<Value> {
     )
 }
 fn read(path: &Path) -> Result<Archive> {
-    let bytes = bounded_read(path, MAX_BACKUP)?;
+    let bytes = bounded_read(path, MAX_FULL_ARCHIVE)?;
     let document: Value = serde_json::from_slice(&bytes).map_err(|error| {
         Error::Invalid(if error.is_eof() {
             "Full backup JSON document is incomplete"
@@ -641,6 +653,7 @@ fn read(path: &Path) -> Result<Archive> {
     // Deserialize the original bytes, preserving duplicate-field rejection.
     // No declared archive byte length exists in this JSON format; an EOF is
     // an incomplete JSON document, not proof of a claimed expected byte count.
+    drop(document);
     let archive: Archive = serde_json::from_slice(&bytes)
         .map_err(|_| Error::Invalid("Full backup structure is invalid"))?;
     archive
@@ -1012,7 +1025,7 @@ pub(super) fn commit(root: &Path, snapshot: &Snapshot, pair: &Value) -> Result<(
     let payload = Zeroizing::new(serde_json::to_vec(&(snapshot, pair))?);
     atomic_create(
         &root.join("full-restore.pending"),
-        &wv_platform::protect_local(&payload)?,
+        &wv_platform::protect_restore_journal(&payload)?,
     )?;
     reconcile(root)
 }
@@ -1023,7 +1036,8 @@ pub fn reconcile(root: &Path) -> Result<()> {
     if !crate::profile_fs::exists(&journal) {
         return Ok(());
     }
-    let payload = wv_platform::unprotect_local(&bounded_read(&journal, MAX_BACKUP)?)?;
+    let payload =
+        wv_platform::unprotect_restore_journal(&bounded_read(&journal, MAX_FULL_ARCHIVE)?)?;
     let (snapshot, pair): (Snapshot, Value) = serde_json::from_slice(&payload)?;
     let public = if pair["protection_mode"] == "standard" && cfg!(feature = "tpm-short") {
         "standard"

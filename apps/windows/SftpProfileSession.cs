@@ -74,7 +74,7 @@ internal sealed class SftpProfileSession : IDisposable
     private readonly byte[] bootstrapKey, profileKey, salt;
     private readonly ProfileSnapshotBuffer profile=new();
     private JsonObject runtimeChanges=new(), cacheChanges=new();
-    private const int CacheLimit=40*1024*1024;
+    private const int CacheLimit=RemoteProfileCrypto.Maximum;
     private string CachePath=>BootstrapPath+$".{Settings.LocalBackupId:N}.cache";
     private sealed record StoredRuntime(int Version,long Revision,string PreviousHash,string ProfileHash,JsonObject Changes);
     private string RuntimePath => Remote($"runtime-{Settings.Revision:D12}.wvr");

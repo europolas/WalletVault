@@ -38,6 +38,10 @@ public partial class MainWindow
                     var draft=providers.ToDictionary(k=>k.Key,k=>k.Value.Copy());draft["ethereum"]=new(){ProviderId="custom",Endpoint="http://127.0.0.1:"+port};
                     FluentTheme.SetFiatCurrency("USD",false);prices.SeedForUiChecks(NativeAsset("ethereum"),100m,90m);
                     var watch=Stopwatch.StartNew();await SaveProviderDraft(draft,new PasswordBox()).WaitAsync(TimeSpan.FromSeconds(8));
+                    // Provider saves schedule a background read. Keep both locks held
+                    // and enforce the original deadline while waiting for that read.
+                    while (watch.Elapsed < TimeSpan.FromSeconds(8) && balances.GetValueOrDefault(eth.Key) != "1 ETH")
+                        await Task.Delay(20);
                     if(watch.Elapsed>TimeSpan.FromSeconds(8)||balances.GetValueOrDefault(eth.Key)!="1 ETH"||FiatBalanceOf(eth.Value)!="$100.00")throw new InvalidOperationException("Public balance did not bypass the active scan locks or immediately refresh fiat.");
                     if(!job.Running||job.Cancel.IsCancellationRequested||balances[mono.Key]!=moneroBalance||balances[other.Key]!="5 SOL")throw new InvalidOperationException("Unrelated provider save interrupted/erased another network.");
                     foreach(string symbol in new[]{"USDC","TRX"}){

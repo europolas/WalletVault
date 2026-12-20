@@ -14,6 +14,9 @@ public partial class MainWindow
             foreach(bool dark in new[]{false,true}){
                 FluentTheme.Apply(this,dark,false);Width=900;Height=610;Navigate("create");await Dispatcher.InvokeAsync(()=>UpdateLayout(),System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                 var view=Descendants(ContentHost).OfType<CreateKeyView>().Single();
+                CheckInlinePassword(view.Password, view.Create);
+                if (!view.Networks.Keys.SelectMany(AvailableAssets).SequenceEqual(view.Assets.Keys.Select(RecipientToken)))
+                    throw new InvalidOperationException("Recipient asset choices differ from the creation matrix.");
                 if(view.Networks.Count!=7||view.Assets.Count!=14||view.Requested!=0||view.Quantity.Items.Count!=13||!view.Quantity.Items.Cast<int>().SequenceEqual(new[]{1,2,3,4,5,6,7,8,9,10,15,20,30}))throw new InvalidOperationException("Batch matrix or quantity contract differs from chosen design.");
                 var bottom=view.Create.TransformToAncestor(ContentHost).Transform(new Point(view.Create.ActualWidth,view.Create.ActualHeight));
                 if(ActualHeight>610.5||Height>610.5||bottom.Y>ContentHost.ActualHeight+.5||bottom.X>ContentHost.ActualWidth+.5||Descendants(view).OfType<ScrollViewer>().Any(s=>s.ScrollableHeight>1)||view.Create.HorizontalAlignment!=HorizontalAlignment.Left)throw new InvalidOperationException($"Create matrix does not fit minimum: {Width}x{Height}, action {bottom}, host {ContentHost.RenderSize}.");

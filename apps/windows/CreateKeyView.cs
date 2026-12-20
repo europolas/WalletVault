@@ -46,9 +46,18 @@ internal sealed class CreateKeyView : UserControl
             group.Unchecked+=(_,_)=>{if(syncing)return;syncing=true;foreach(var p in Assets.Where(p=>p.Key.Network==network))p.Value.IsChecked=false;syncing=false;UpdateCount();};
         }
         Layout.Children.Add(surface);
-        var bottom=new Grid();bottom.ColumnDefinitions.Add(new());bottom.ColumnDefinitions.Add(new(){Width=new GridLength(12)});bottom.ColumnDefinitions.Add(new());
-        var mono=MoneroGroup;Grid.SetColumn(mono,2);mono.Children.Add(Caption("Monero restore height"));mono.Children.Add(RestoreHeight);var hint=Caption("Leave 0 if unsure.");hint.SetResourceReference(TextBlock.ForegroundProperty,"SecondaryTextBrush");hint.Margin=new Thickness(0,4,0,0);mono.Children.Add(hint);bottom.Children.Add(mono);
-        var passwordGroup=new StackPanel();passwordGroup.Children.Add(Caption(WizardFlowPage.PcPasswordLabel));passwordGroup.Children.Add(new PasswordRevealField(Password));Create.Margin=new Thickness(0,12,0,0);passwordGroup.Children.Add(Create);Grid.SetColumn(passwordGroup,0);bottom.Children.Add(passwordGroup);Layout.Children.Add(bottom);
+        MoneroGroup.Children.Add(Caption("Monero restore height"));
+        MoneroGroup.Children.Add(RestoreHeight);
+        var hint=Caption("Leave 0 if unsure.");
+        hint.SetResourceReference(TextBlock.ForegroundProperty,"SecondaryTextBrush");
+        hint.Margin=new Thickness(0,4,0,0);
+        MoneroGroup.Children.Add(hint);
+        MoneroGroup.Margin=VerticalBlockPanel.After;
+        Layout.Children.Add(MoneroGroup);
+        var passwordLabel=Caption(WizardFlowPage.PcPasswordLabel);
+        AutomationProperties.SetLabeledBy(Password,passwordLabel);
+        Layout.Children.Add(passwordLabel);
+        Layout.Children.Add(new PasswordRevealField(Password).WithAction(Create));
         Wallet.SelectionChanged+=(_,_)=>{bool fresh=Wallet.SelectedIndex==0;WalletName.Visibility=fresh?Visibility.Visible:Visibility.Collapsed;WalletName.IsEnabled=fresh;walletSlot.ColumnDefinitions[0].Width=new GridLength(1,GridUnitType.Star);walletSlot.ColumnDefinitions[1].Width=new GridLength(fresh?8:0);walletSlot.ColumnDefinitions[2].Width=fresh?new GridLength(1,GridUnitType.Star):new GridLength(0);};
         updateCreate = WizardFlowPage.BindPcPasswordConfirmation(Password, Create, () => Requested > 0, isDefault:false);
         Quantity.SelectionChanged+=(_,_)=>UpdateCount();
@@ -69,6 +78,6 @@ internal sealed class CreateKeyView : UserControl
     internal TokenAsset[] Selection=>Assets.Where(p=>p.Value.IsChecked==true).Select(p=>p.Key).ToArray();
     internal int Requested=>Selection.Length*(Quantity.SelectedItem is int n?n:1);
     private readonly Action updateCreate;
-    private void UpdateCount(){Create.Content=Requested==0?"Create keys":"Create "+Requested+" "+(Requested==1?"key":"keys");updateCreate();MoneroGroup.Visibility=Selection.Any(a=>a.Network=="monero")?Visibility.Visible:Visibility.Collapsed;}
+    private void UpdateCount(){Create.Content=Requested<=1?"Create key":"Create "+Requested+" keys";updateCreate();MoneroGroup.Visibility=Selection.Any(a=>a.Network=="monero")?Visibility.Visible:Visibility.Collapsed;}
     internal void UpdateRows(){foreach(var row in Matrix.RowDefinitions)row.MinHeight=Math.Max(32,28*TextScale.TableFactor);}
 }

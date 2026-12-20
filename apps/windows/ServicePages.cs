@@ -19,7 +19,7 @@ public partial class MainWindow
         var contents=T("The backup includes the common vault credential, all encrypted wallet keys, transaction history, operation audit log, Monero view state, provider settings, address book and appearance. All records use the same PC password. Machine identity and pairing are renewed during restore. A structural check does not verify the password or decryption.");contents.Margin=new Thickness(0,12,0,0);information.Children.Add(contents);
         var health=T(BackupHealth().Detail);health.Margin=new Thickness(0,12,0,0);information.Children.Add(health);
         var informationCard=Card(information);System.Windows.Automation.AutomationProperties.SetName(informationCard,"Backup information");body.Children.Add(informationCard);
-        NaturalActionRow(body,AsyncButton("Create full backup",BackupFull),
+        NaturalActionRow(body,ActionButton("Create full backup",CreatePortableBackup),
             AsyncButton("Restore full backup",RestoreBackup),
             ActionButton("Restore full backup from SFTP",RestorePortableBackupFromServer),
             AsyncButton("Check backup structure",CheckBackup));
@@ -115,7 +115,7 @@ public partial class MainWindow
     private void ShowProviders(string? preferredNetwork=null)
     {
         var hostBody = FormBody(Ui.Get("Ui_ServicePages_036"), Ui.Get("Ui_ServicePages_037"));
-        var body=new StackPanel();
+        var body=new StackPanel { Tag="form_body" };
         hostBody.Children.Add(Card(body));
         var network = NetworkSelector(preferredNetwork??(Selected != null ? Network(Selected) : "ethereum"));
         Field(body, Ui.Get("Ui_Label_006"), network);
@@ -268,7 +268,7 @@ public partial class MainWindow
         save.Click+=async(_,_)=>await RunUiAction(Save);
         testConnection.Click+=async(_,_)=>await RunUiAction(Test);
         UpdateButtons();
-        ActionRow(body,testConnection,save);
+        FinalActionRow(body,testConnection,save);
         async Task Save()
         {
             if(!save.IsEnabled)return;
@@ -542,7 +542,7 @@ public partial class MainWindow
             Status.Text = "Phone was not paired.";
         }
     }
-    private Task BackupFull() => CreatePortableBackup();
+
     private bool restoringFullProfile;
     private bool selectingRestoreBackup;
     private bool RestoreDestinationIsEmpty=>records.Count==0&&!paired&&!standardProtection&&missingLocalProfile==null;
@@ -873,6 +873,27 @@ public partial class MainWindow
         var body = FormBody(Ui.Get("Ui_ServicePages_078"), Ui.Get("Ui_ServicePages_079"));
         var account = TextField(body, Ui.Get("Ui_Label_013"), "0");
         var index = TextField(body, Ui.Get("Ui_ServicePages_080"), "0");
-        FinalActionRow(body, AsyncButton(Ui.Get("Ui_ServicePages_081"), async () => { if (!uint.TryParse(account.Text, out var a) || a > 1 || !uint.TryParse(index.Text, out var i) || i > 20) { Notice(Ui.Get("Ui_ServicePages_082")); return; } var data = await Run(new() { ["action"] = "monero_subaddress", ["vault_id"] = Text(Header(file)["vault_id"]), ["account"] = a, ["index"] = i }); if (data != null) body.Children.Add(Card(T(Text(data["address"])))); }, true));
+        var address = T("");
+        var result = Card(address);
+        result.Margin = VerticalBlockPanel.Before;
+        result.Visibility = Visibility.Collapsed;
+        void ClearAddress() { address.Text = ""; result.Visibility = Visibility.Collapsed; }
+        account.TextChanged += (_, _) => ClearAddress();
+        index.TextChanged += (_, _) => ClearAddress();
+        FinalActionRow(body, AsyncButton(Ui.Get("Ui_ServicePages_081"), async () =>
+        {
+            ClearAddress();
+            if (!uint.TryParse(account.Text, out var a) || a > 1 || !uint.TryParse(index.Text, out var i) || i > 20)
+            {
+                Notice(Ui.Get("Ui_ServicePages_082"));
+                return;
+            }
+            var data = await Run(new() { ["action"] = "monero_subaddress", ["vault_id"] = Text(Header(file)["vault_id"]), ["account"] = a, ["index"] = i });
+            if (data == null || !uint.TryParse(account.Text, out var current) || current != a ||
+                !uint.TryParse(index.Text, out var subaddress) || subaddress != i) return;
+            address.Text = Text(data["address"]);
+            result.Visibility = Visibility.Visible;
+        }, true));
+        body.Children.Add(result);
     }
 }

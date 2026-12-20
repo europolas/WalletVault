@@ -41,8 +41,8 @@ mod dpapi {
             }
         }
     }
-    fn transform(bytes: &[u8], protect: bool) -> io::Result<Zeroizing<Vec<u8>>> {
-        if bytes.is_empty() || bytes.len() > 32 * 1024 * 1024 {
+    fn transform(bytes: &[u8], protect: bool, limit: usize) -> io::Result<Zeroizing<Vec<u8>>> {
+        if bytes.is_empty() || bytes.len() > limit {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
                 "invalid protected payload length",
@@ -86,7 +86,7 @@ mod dpapi {
         }
         if output.0.pbData.is_null()
             || output.0.cbData == 0
-            || output.0.cbData > 32 * 1024 * 1024 + 4096
+            || output.0.cbData as usize > limit + 4096
         {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
@@ -99,15 +99,31 @@ mod dpapi {
                 .to_vec(),
         ))
     }
+    // A restore journal holds all encoded profile entries in one DPAPI blob.
+    // Leave room for DPAPI overhead so every successful write is readable.
+    const JOURNAL_LIMIT: usize = 64 * 1024 * 1024;
+    pub fn protect_restore_journal(bytes: &[u8]) -> io::Result<Vec<u8>> {
+        Ok(transform(bytes, true, JOURNAL_LIMIT - 4096)?.to_vec())
+    }
+    pub fn unprotect_restore_journal(bytes: &[u8]) -> io::Result<Zeroizing<Vec<u8>>> {
+        transform(bytes, false, JOURNAL_LIMIT)
+    }
     pub fn protect(bytes: &[u8]) -> io::Result<Vec<u8>> {
-        Ok(transform(bytes, true)?.to_vec())
+        Ok(transform(bytes, true, 32 * 1024 * 1024)?.to_vec())
     }
     pub fn unprotect(bytes: &[u8]) -> io::Result<Zeroizing<Vec<u8>>> {
-        transform(bytes, false)
+        transform(bytes, false, 32 * 1024 * 1024)
     }
 }
+#[cfg(not(windows))]
+pub use self::{
+    protect_local as protect_restore_journal, unprotect_local as unprotect_restore_journal,
+};
 #[cfg(windows)]
-pub use dpapi::{protect as protect_local, unprotect as unprotect_local};
+pub use dpapi::{
+    protect as protect_local, protect_restore_journal, unprotect as unprotect_local,
+    unprotect_restore_journal,
+};
 
 /// Apply only to the short-lived CLI signer, never to the graphical host process.
 pub fn harden_signer() -> io::Result<()> {

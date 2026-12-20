@@ -182,7 +182,7 @@ public partial class MainWindow
                 save("ui-wpf-address-book-full-width-light.png");addressBookView.SetInspector(true);UpdateLayout();
                 if(Math.Abs(inspectorWidth-addressBookView.Details.ActualWidth)>.1)throw new InvalidOperationException("Wallet and recipient inspector widths differ.");
                 var rect = addressBookView!.AddRecipient.TransformToAncestor((FrameworkElement)Content).TransformBounds(new Rect(addressBookView.AddRecipient.RenderSize));
-                if (walletActionBounds is not { } baseline || Math.Abs(rect.Y - baseline.Y) > .1 || Math.Abs(rect.Height - baseline.Height) > .1 || Math.Abs(rect.Right - baseline.Right) > .1) throw new InvalidOperationException("Add recipient and Add keys must share top/right alignment and height.");
+                if (walletActionBounds is not { } baseline || Math.Abs(rect.Y - baseline.Y) > .1 || Math.Abs(rect.Height - baseline.Height) > .1 || Math.Abs(rect.Right - baseline.Right) > .1) throw new InvalidOperationException("Add recipient and Add key must share top/right alignment and height.");
             }
             string metrics = JsonSerializer.Serialize(new { body=Resources["BodyFontSize"], caption=Resources["CaptionFontSize"], title=Resources["TitleFontSize"], nav=Workspace.NavigationWidth, brand=Brand.FontSize, icon=BrandIcon.Width, footer=FooterArea.Height, navHeight=NavWallets.MinHeight, padding=NavigationPane.Padding, margin=AppContent.Margin });
             commonMetrics ??= metrics;

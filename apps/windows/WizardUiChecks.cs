@@ -16,6 +16,16 @@ public partial class MainWindow
 {
     private UsbTarget? approvalTargetForTest;
 
+    private static void CheckInlinePassword(PasswordBox password, Button action)
+    {
+        if (password.Parent is not PasswordRevealField field || field.Parent is not Grid row ||
+            !field.IsVisible || field.ActualWidth <= 0 ||
+            Math.Abs(action.TranslatePoint(new Point(), field).X - field.ActualWidth - VerticalBlockPanel.Gap) > 1 ||
+            Math.Abs(action.TranslatePoint(new Point(), field).Y) > 1 ||
+            Math.Abs(action.TranslatePoint(new Point(action.ActualWidth, 0), row).X - row.ActualWidth) > 1)
+            throw new InvalidOperationException("Password and action must fill one row with the standard gap.");
+    }
+
     private static void CheckBlockSpacing(VerticalBlockPanel panel)
     {
         double bottom = 0;
@@ -734,6 +744,7 @@ public partial class MainWindow
             if (confirmation.IsCompleted || ErrorOverlay.IsVisible)
                 throw new InvalidOperationException("An empty password reached batch verification.");
             await capture("verify-batch-empty-password", true);
+            CheckInlinePassword(view.Password, view.Confirm);
             view.Password.Password = "synthetic-batch-password";
             if (!view.Confirm.IsEnabled) throw new InvalidOperationException("The batch password did not enable Confirm.");
             view.Password.Clear();

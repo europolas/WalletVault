@@ -12,17 +12,18 @@ namespace WalletVault;
 internal sealed class AccessibleComboBox : ComboBox
 {
     private Window? owner;
+    public bool TrimSelection { get; set; }
 
     protected override Size MeasureOverride(Size constraint)
     {
         Size size = base.MeasureOverride(constraint);
-        if (IsEditable || SelectedIndex < 0 || !WrapSelection(this)) return size;
+        if (IsEditable || SelectedIndex < 0 || !FormatSelection(this)) return size;
         return base.MeasureOverride(constraint);
     }
 
     // The closed Fluent selector generates a TextBlock for string and
     // DisplayMemberPath values. Leave custom item templates and popups alone.
-    private bool WrapSelection(DependencyObject parent)
+    private bool FormatSelection(DependencyObject parent)
     {
         for (int i = 0; i < VisualTreeHelper.GetChildrenCount(parent); ++i)
         {
@@ -31,13 +32,17 @@ internal sealed class AccessibleComboBox : ComboBox
             {
                 if (VisualTreeHelper.GetChildrenCount(presenter) == 1 &&
                     VisualTreeHelper.GetChild(presenter, 0) is TextBlock text &&
-                    text.TextWrapping == TextWrapping.NoWrap && text.ReadLocalValue(TextBlock.TextWrappingProperty) == DependencyProperty.UnsetValue)
+                    text.TextWrapping == TextWrapping.NoWrap && text.TextTrimming == TextTrimming.None &&
+                    text.ReadLocalValue(TextBlock.TextWrappingProperty) == DependencyProperty.UnsetValue)
                 {
-                    text.TextWrapping = TextWrapping.Wrap;
+                    if (TrimSelection)
+                        text.TextTrimming = TextTrimming.CharacterEllipsis;
+                    else
+                        text.TextWrapping = TextWrapping.Wrap;
                     return true;
                 }
             }
-            else if (child is FrameworkElement element && element.TemplatedParent == this && WrapSelection(child))
+            else if (child is FrameworkElement element && element.TemplatedParent == this && FormatSelection(child))
                 return true;
         }
         return false;

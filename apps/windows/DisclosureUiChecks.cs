@@ -749,7 +749,7 @@ public partial class MainWindow
                 capture("v55-verify-navigation-" + (dark ? "dark" : "light") + "-" +
                     (int)VisualTreeHelper.GetDpi(this).PixelsPerInchY);
                 if(dashboard is {} wallets && wallets.AddKeys.Style!=wallets.CreateKey.Style)
-                    throw new InvalidOperationException("Create key and Add keys must share the standard style.");
+                    throw new InvalidOperationException("Create key and Add key must share the standard style.");
                 SetNavigationEnabled(true);
             }
         }

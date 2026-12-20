@@ -1,5 +1,8 @@
 use super::*;
-use crate::{format::digest, full_backup, storage::MAX_BACKUP};
+use crate::{
+    format::digest,
+    full_backup::{self, MAX_FULL_ARCHIVE},
+};
 
 const MAGIC: &str = "WalletVaultStandardBackup";
 const RECOVERY_DOMAIN: &[u8] = b"WalletVault/PC/portable-recovery/v1\0";
@@ -99,7 +102,7 @@ impl Archive {
                     || decode(&entry.wrapped).map_or(true, |v| v.len() != 48)
             })
             || decode(&self.nonce)?.len() != 24
-            || self.ciphertext.len() > MAX_BACKUP
+            || self.ciphertext.len() > MAX_FULL_ARCHIVE
             || self.integrity.len() != 64
         {
             return Err(Error::Authentication);
@@ -108,13 +111,13 @@ impl Archive {
     }
 }
 fn read_archive(input: &Path) -> Result<Archive> {
-    let bytes = bounded_read(input, MAX_BACKUP)?;
+    let bytes = bounded_read(input, MAX_FULL_ARCHIVE)?;
     let archive: Archive = serde_json::from_slice(&bytes)?;
     archive.validate()?;
     Ok(archive)
 }
 pub(crate) fn is_backup(input: &Path) -> Result<bool> {
-    let bytes = bounded_read(input, MAX_BACKUP)?;
+    let bytes = bounded_read(input, MAX_FULL_ARCHIVE)?;
     const PREFIX: &[u8] = b"{\"magic\":\"WalletVaultStandardBackup\",";
     Ok(bytes.starts_with(PREFIX))
 }
@@ -185,12 +188,12 @@ pub(crate) fn create_backup(
     archive.integrity = archive.integrity(&factor.master)?;
     archive.validate()?;
     let bytes = serde_json::to_vec(&archive)?;
-    if bytes.len() > MAX_BACKUP {
+    if bytes.len() > MAX_FULL_ARCHIVE {
         return Err(Error::Invalid("Full backup size limit exceeded"));
     }
     limit(deadline)?;
     atomic_create(output, &bytes)?;
-    if bounded_read(output, MAX_BACKUP)? != bytes {
+    if bounded_read(output, MAX_FULL_ARCHIVE)? != bytes {
         return Err(Error::Authentication);
     }
     Ok(

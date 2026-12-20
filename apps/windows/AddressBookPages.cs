@@ -96,8 +96,10 @@ public partial class MainWindow
         if (await LoadRecipients() && ReferenceEquals(ContentHost.Content, view)) { loading=false;view.Tag="loaded";view.EmptyTitle.Text="No recipients added";view.EmptyDescription.Text="Use Add recipient to save an address for future payments.";add.IsEnabled = true; Summary.Text = $"{recipients.Entries.Length} recipients"; Filter(); }
         else { view.EmptyTitle.Text="Recipients could not be loaded";view.EmptyDescription.Text="Open Address book again to retry.";view.Information.Visibility = Visibility.Hidden; view.Send.IsEnabled = view.Edit.IsEnabled = view.Delete.IsEnabled = false; }
     }
-    private IEnumerable<RecipientAsset> AvailableAssets(string network) => new[] { NativeAsset(network) }.Concat(records.Values.Select(AssetOf)).Concat(recipients.Entries.Select(e => e.Asset)).Where(a => a.Network == network).Distinct();
-    private static RecipientAsset NativeAsset(string n) => n switch { "bitcoin" => new(n,"BTC",null,8), "solana" => new(n,"SOL",null,9), "tron" => new(n,"TRX",null,6), "monero" => new(n,"XMR",null,12), _ => new(n,"ETH",null,18) };
+    private static RecipientAsset RecipientToken(TokenAsset a) => new(a.Network, a.Symbol, a.Contract, a.Decimals);
+    private static RecipientAsset NativeAsset(string network) => RecipientToken(TokenAssets.Native(network));
+    private static IEnumerable<RecipientAsset> AvailableAssets(string network) =>
+        TokenAssets.ForNetwork(network).Select(RecipientToken);
     private sealed record RecipientAssetChoice(RecipientAsset Asset,string Label)
     {
         public override string ToString()=>Label;
@@ -132,9 +134,13 @@ public partial class MainWindow
             string? selectedNetwork=network.SelectedValue as string;
             RecipientAssetChoice[] options=selectedNetwork==null?[]:AvailableAssets(selectedNetwork)
                 .Select(a=>new RecipientAssetChoice(a,AssetIcons.Name(a.Symbol)+" ("+a.Symbol+")"+(a.Contract==null?"":" · "+Short(a.Contract)))).ToArray();
+            // Preserve a previously saved custom contract only on its own edit form.
+            if (entry?.Asset is { } existing && existing.Network == selectedNetwork &&
+                !options.Any(item => item.Asset.Matches(existing)))
+                options = [..options, new(existing, existing.Symbol + (existing.Contract == null ? "" : " · " + Short(existing.Contract)))];
             asset.ItemsSource=options;
             asset.IsEnabled=options.Length>0;
-            asset.SelectedValue=entry?.Asset is { } old&&old.Network==selectedNetwork?old:options.FirstOrDefault()?.Asset;
+            asset.SelectedValue=entry?.Asset is { } old&&old.Network==selectedNetwork?options.First(item => item.Asset.Matches(old)).Asset:options.FirstOrDefault()?.Asset;
         }
         asset.SelectionChanged += (_, _) =>
         {

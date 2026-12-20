@@ -1,6 +1,6 @@
 {
-  "updated_at_utc": "2026-12-19T22:25:17Z",
-  "reviewed_version": "0.4.40-dev",
-  "topics_sha256": "237929e34afe2754e3b1f64061a6ff191c82f8aa632a25ece22438ee633a7a94",
-  "review_scope": "Review Windows 0.4.40-dev and Phone 0.3.51-dev approval, password and accessible layout changes."
+  "updated_at_utc": "2026-12-20T10:12:49Z",
+  "reviewed_version": "0.4.41-dev",
+  "topics_sha256": "67524efcabd0e20ce2afd58abe2dccbe72c981384086444f5b9fdc8a0eae8fbc",
+  "review_scope": "Review Windows 0.4.41-dev backups, address book, Add key and inline password actions with Phone 0.3.53-dev."
 }

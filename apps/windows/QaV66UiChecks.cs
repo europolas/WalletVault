@@ -105,7 +105,7 @@ public partial class MainWindow
                 var import = (WizardFlowPage)ContentHost.Content;
                 var importCards = Descendants(import.GetStepContent(0)!).OfType<Border>()
                     .Where(border => Equals(border.Style, FindResource("Card"))).ToArray();
-                if (importCards.Length != 2) throw new InvalidOperationException("P303: the Add keys form lost its input cards.");
+                if (importCards.Length != 2) throw new InvalidOperationException("P303: the Add key form lost its input cards.");
                 foreach (var card in importCards) StandardCard(card);
                 capture("v66-import-ready-" + suffix);
 

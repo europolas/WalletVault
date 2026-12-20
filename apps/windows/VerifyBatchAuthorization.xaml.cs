@@ -12,20 +12,12 @@ namespace WalletVault;
 
 public sealed class VerifyBatchAuthorization : WizardFlowPage
 {
-    private sealed class PasswordWidthLimit : System.Windows.Data.IValueConverter
-    {
-        public object Convert(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) =>
-            Math.Min(360, (double)value);
-        public object ConvertBack(object value, Type targetType, object parameter, System.Globalization.CultureInfo culture) =>
-            System.Windows.Data.Binding.DoNothing;
-    }
-
     private readonly int count;
     private readonly StackPanel passwordControls = new() { Visibility = Visibility.Collapsed };
     internal PasswordBox Password { get; } = new() { MaxLength = 1024, MinHeight = 32 };
     private readonly PasswordRevealField passwordField;
     private readonly Action updateConfirmation;
-    internal Button Confirm { get; } = new() { Content = "Confirm", HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 12, 0, 0) };
+    internal Button Confirm { get; } = new() { Content = "Confirm", HorizontalAlignment = HorizontalAlignment.Left };
     private string? deviceName;
     private bool sent, manualTransfer, disconnected;
     private string? sentToDevice;
@@ -42,14 +34,12 @@ public sealed class VerifyBatchAuthorization : WizardFlowPage
         var label = new TextBlock { Text = PcPasswordLabel, Margin = new Thickness(0, 0, 0, 4) };
         AutomationProperties.SetLabeledBy(Password, label);
         AutomationProperties.SetName(Password, label.Text);
-        passwordField = new PasswordRevealField(Password) { Width = 360, HorizontalAlignment = HorizontalAlignment.Left };
+        passwordField = new PasswordRevealField(Password);
         updateConfirmation = BindPcPasswordConfirmation(Password, Confirm, () =>
             passwordControls.Visibility == Visibility.Visible && passwordControls.IsEnabled && passwordField.IsEnabled);
-        passwordField.SetBinding(MaxWidthProperty, new System.Windows.Data.Binding(nameof(ActualWidth)) { Source = passwordControls, Converter = new PasswordWidthLimit() });
         Confirm.SetResourceReference(StyleProperty, "Primary");
         passwordControls.Children.Add(label);
-        passwordControls.Children.Add(passwordField);
-        passwordControls.Children.Add(Confirm);
+        passwordControls.Children.Add(passwordField.WithAction(Confirm));
         SetSessionAction(passwordControls);
         WaitingForDevice(null);
     }

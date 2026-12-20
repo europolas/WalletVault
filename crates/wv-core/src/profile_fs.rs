@@ -291,8 +291,10 @@ pub fn atomic_write(path: &Path, bytes: &[u8], create: bool, runtime: bool) -> i
             .filter(|(p, _)| p.as_path() != path)
             .map(|(_, b)| b.len())
             .sum();
-        if bytes.len() + total > LIMIT || r.files.len() >= 8192 {
-            return Err(error(io::ErrorKind::OutOfMemory));
+        if bytes.len() > LIMIT.saturating_sub(total)
+            || (r.files.len() >= 8192 && !r.files.contains_key(path))
+        {
+            return Err(error(io::ErrorKind::QuotaExceeded));
         }
         let parent = path.parent().ok_or(error(io::ErrorKind::InvalidInput))?;
         if !r.dirs.contains(parent) {

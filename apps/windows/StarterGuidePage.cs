@@ -61,7 +61,7 @@ public partial class MainWindow
         }
         refreshStarterGuide=Render;Render();
     }
-    private static string StarterActionLabel(int id)=>id switch{1=>"Open PC password",2=>"Connect phone",3=>"Show recovery phrase",4=>"Open application lock",5=>"Create key",6=>"Open key verification",7 or 8=>"Open Wallets",9 or 10 or 25=>"Open Backups",11=>"Open Receive crypto",12=>"Open network providers",13 or 22=>"Open balances",14=>"Open display currency",15=>"Open Address book",16 or 21=>"Open Send Crypto",17 or 20=>"Open Transactions",18=>"Open App theme",19=>"Open Add keys",23=>"Open key export",24=>"Open record settings",26=>"Open profile location",27=>"Open password change",28=>"Open Change phone",29=>"Create a recipient",30=>"Send from Address book",31=>"Edit a recipient",32=>"Delete a recipient",33=>"Create a server backup",34=>"Inspect payment file",35=>"Open Send Crypto",36=>"Open Monero exchange",_=>"Open step"};
+    private static string StarterActionLabel(int id)=>id switch{1=>"Open PC password",2=>"Connect phone",3=>"Show recovery phrase",4=>"Open application lock",5=>"Create key",6=>"Open key verification",7 or 8=>"Open Wallets",9 or 10 or 25=>"Open Backups",11=>"Open Receive crypto",12=>"Open network providers",13 or 22=>"Open balances",14=>"Open display currency",15=>"Open Address book",16 or 21=>"Open Send Crypto",17 or 20=>"Open Transactions",18=>"Open App theme",19=>"Open Add key",23=>"Open key export",24=>"Open record settings",26=>"Open profile location",27=>"Open password change",28=>"Open Change phone",29=>"Create a recipient",30=>"Send from Address book",31=>"Edit a recipient",32=>"Delete a recipient",33=>"Create a server backup",34=>"Inspect payment file",35=>"Open Send Crypto",36=>"Open Monero exchange",_=>"Open step"};
     private async Task OpenStarterAction(int id)
     {
         bool ChooseKey(){if(records.Count==0){_ = ShowErrorPrompt("Create a key first","Complete initial protection setup and create your first key before trying this step.");return false;}selectedId??=records.Keys.First();if(!records.ContainsKey(selectedId))selectedId=records.Keys.First();return true;}
@@ -88,7 +88,7 @@ public partial class MainWindow
             case 27:Navigate("phone");ShowSecurityWorkspace("password");break;
             case 28:Navigate("phone");ShowSecurityWorkspace("replace");break;
             case 29:case 30:case 31:case 32:Navigate("address_book");break;
-            case 33:await BackupFull();break;
+            case 33:CreatePortableBackup();break;
             case 34:ShowOfflineTransferFiles();break;
             case 35:if(ChooseKey())await SendCrypto();break;
             case 36:ShowMoneroExchange();break;

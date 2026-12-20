@@ -9,8 +9,38 @@ use std::{
 #[serde(deny_unknown_fields)]
 pub(super) struct Cache {
     pub keys: String,
-    pub cache: String,
+    #[serde(with = "stored_cache")]
+    pub cache: Vec<u8>,
     pub password: String,
+}
+// The helper's pipe uses hex. A persisted hex string for the 479,100
+// blocks between pinned checkpoints alone takes over 29 MiB. Keep every
+// wallet2 byte, but use a tagged, denser representation inside DPAPI.
+// Legacy profiles and restored archives migrate on the next successful save.
+mod stored_cache {
+    use super::*;
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    use serde::{Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(
+        bytes: &[u8],
+        serializer: S,
+    ) -> std::result::Result<S::Ok, S::Error> {
+        let mut encoded = Zeroizing::new(String::from("b64:"));
+        STANDARD.encode_string(bytes, &mut encoded);
+        serializer.serialize_str(&encoded)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        input: D,
+    ) -> std::result::Result<Vec<u8>, D::Error> {
+        let text = Zeroizing::new(String::deserialize(input)?);
+        if let Some(encoded) = text.strip_prefix("b64:") {
+            STANDARD.decode(encoded).map_err(serde::de::Error::custom)
+        } else {
+            hex::decode(text.as_bytes()).map_err(serde::de::Error::custom)
+        }
+    }
 }
 #[derive(Deserialize, Zeroize, ZeroizeOnDrop)]
 #[serde(deny_unknown_fields)]
@@ -197,7 +227,7 @@ pub(super) fn scan(
     let mut request = json!({"action":"scan","endpoint":p.endpoint,"address":w.address,"view":w.view,"password":password.as_str(),"restore_height":w.restore_height,"saved_height":if w.official.is_some(){w.next_height}else{0},"budget_ms":90000,"subaddresses":w.subaddresses,"images":w.images.iter().map(|(id,image)|json!({"id":id,"image":image})).collect::<Vec<_>>()});
     if let Some(cache) = &w.official {
         request["keys"] = json!(cache.keys);
-        request["cache"] = json!(cache.cache);
+        request["cache"] = Value::String(hex::encode(&cache.cache));
     }
     #[cfg(feature = "monero-regtest")]
     {
@@ -240,7 +270,6 @@ pub(super) fn scan(
                     || checkpoint.keys.is_empty() || checkpoint.cache.is_empty()
                     || !checkpoint.keys.len().is_multiple_of(2) || !checkpoint.cache.len().is_multiple_of(2)
                     || !checkpoint.keys.bytes().all(|b| b.is_ascii_hexdigit())
-                    || !checkpoint.cache.bytes().all(|b| b.is_ascii_hexdigit())
                     || checkpoint.keys.len() > 1024 * 1024
                     || checkpoint.cache.len() > MAX_WATCH * 2 {
                     return Err(Error::Invalid("Official Monero checkpoint outside bounds"));
@@ -260,7 +289,7 @@ pub(super) fn scan(
                 w.next_height = checkpoint.scan_height;
                 w.anchor.clear();
                 w.new_address = false;
-                w.official = Some(Cache {keys: std::mem::take(&mut checkpoint.keys), cache: std::mem::take(&mut checkpoint.cache), password: password.to_string()});
+                w.official = Some(Cache {keys: std::mem::take(&mut checkpoint.keys), cache: hex::decode(&checkpoint.cache).map_err(fail)?, password: password.to_string()});
                 let save_started = std::time::Instant::now();
                 write_protected(&watch_path(root, id), &w)?;
                 checkpoint_ms += save_started.elapsed().as_millis();
@@ -382,6 +411,47 @@ mod tests {
         assert!(native.signing_output(&watch).is_err());
         native.mask = hex::encode([255u8; 32]);
         assert!(native.signing_output(&watch).is_err());
+    }
+    #[test]
+    fn legacy_checkpoint_resumes_across_long_mainnet_gap_with_other_profile_data() {
+        use crate::profile_fs as fs;
+        let temp = tempfile::TempDir::new().unwrap();
+        let root = temp.path().join("remote");
+        let path = watch_path(&root, Uuid::new_v4());
+        let (mut watch, _) = fixture();
+        let anchor = 2_182_500;
+        watch.next_height = 2_652_523;
+        let mut bytes = vec![0x9d; (watch.next_height as usize - anchor) * 32];
+        let mut old = serde_json::to_value(&watch).unwrap();
+        old["official"] = json!({"keys":"ab", "password":"test", "cache":hex::encode(&bytes)});
+        fs::activate(&root, fs::Snapshot::default()).unwrap();
+        atomic_replace(&root.join("other"), &vec![0; 3328 * 1024]).unwrap();
+        write_protected(&path, &old).unwrap();
+        let mut resumed: Watch = read_protected(&path).unwrap();
+        assert_eq!(resumed.next_height, watch.next_height);
+        assert!(resumed.official.as_ref().unwrap().cache == bytes);
+        resumed.next_height = 2_661_600;
+        bytes.resize((resumed.next_height as usize - anchor) * 32, 0x31);
+        old["official"]["cache"] = Value::String(hex::encode(&bytes));
+        assert!(
+            matches!(write_protected(&path, &old), Err(Error::Invalid(message)) if message.contains("SFTP working profile limit"))
+        );
+        drop(old);
+        assert_eq!(
+            read_protected::<Watch>(&path).unwrap().next_height,
+            watch.next_height
+        );
+        resumed.official.as_mut().unwrap().cache = bytes.clone();
+        write_protected(&path, &resumed).unwrap();
+        assert!(fs::read(&path).unwrap().len() < 20 * 1024 * 1024);
+        let saved = fs::snapshot();
+        fs::clear();
+        fs::activate(&root, saved).unwrap();
+        let loaded: Watch = read_protected(&path).unwrap();
+        fs::clear();
+        assert_eq!(loaded.next_height, resumed.next_height);
+        assert!(loaded.official.as_ref().unwrap().cache == bytes);
+        assert!(!root.exists());
     }
     #[test]
     fn oversized_checkpoint_keeps_the_previous_readable_state() {

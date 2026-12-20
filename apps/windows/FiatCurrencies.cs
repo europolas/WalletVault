@@ -19,7 +19,7 @@ public partial class MainWindow
     private void ShowFiatSettings()
     {
         var host=FormBody("Display currency","Choose one fiat currency for wallet totals and Send Crypto. Crypto balances remain in their original units.");
-        var body=new StackPanel();
+        var body=new StackPanel { Tag="form_body" };
         host.Children.Add(Card(body));
         var choice=new AccessibleComboBox{ItemsSource=FiatCurrencies.Codes.Select(c=>new {Code=c,Label=FiatCurrencies.Label(c)}).OrderBy(x=>x.Label),DisplayMemberPath="Label",SelectedValuePath="Code",SelectedValue=FluentTheme.FiatCurrency,IsTextSearchEnabled=true};
         Field(body,"Fiat currency",choice);
@@ -78,6 +78,6 @@ public partial class MainWindow
                 UpdateButton();
             }
         });
-        ActionRow(body,save);
+        FinalActionRow(body,save);
     }
 }

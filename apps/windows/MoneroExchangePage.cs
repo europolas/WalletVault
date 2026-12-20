@@ -78,7 +78,7 @@ public partial class MainWindow
         Grid.SetColumn(publicAddress,2);addressRow.Children.Add(publicAddress);
         var copyAddress=Compact(ActionButton("Copy Monero address",()=>CopyPublicAddress(address,"Monero address copied.")));
         copyAddress.Content=AssetIcons.Symbol("\uE8C8",16);copyAddress.SetResourceReference(StyleProperty,"TableToolbarButton");copyAddress.Width=32;copyAddress.MinWidth=32;copyAddress.MinHeight=32;copyAddress.Padding=new Thickness(0);copyAddress.Margin=new Thickness(0);
-        Grid.SetColumn(copyAddress,3);addressRow.Children.Add(copyAddress);body.Children.Add(Card(addressRow,8));
+        Grid.SetColumn(copyAddress,3);addressRow.Children.Add(copyAddress);body.Children.Add(Card(addressRow));
         var sessions=ui.Summary?["sessions"]?.AsArray().OfType<JsonObject>().Where(s=>Text(s["role"])==ui.Role).ToArray()??[];
         if(!sessions.Any(s=>ExchangeSessionId(s)==ui.Session))ui.Session="";
         var activeSession=sessions.FirstOrDefault(s=>ExchangeSessionId(s)==ui.Session);

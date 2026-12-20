@@ -986,5 +986,12 @@ public partial class MainWindow
         }
         intro.MoveTo(0, intro.PhoneCard.Visibility == Visibility.Visible ? "Action needed" : "Ready");
         HoldWizardNavigation(intro);
+        // The Security tile loses focus when removed. Start and Refresh can
+        // both be disabled during USB discovery, but Back is always available.
+        intro.Loaded += (_, _) =>
+        {
+            if (ReferenceEquals(host.Content, intro) && !intro.IsKeyboardFocusWithin)
+                intro.Back.Focus();
+        };
     }
 }

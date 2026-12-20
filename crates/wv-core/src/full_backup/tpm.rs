@@ -643,6 +643,65 @@ mod tests {
         create(&root, &backup, PASSWORD).unwrap();
         (dir, store, words, backup)
     }
+    #[cfg(feature = "monero-pc")]
+    #[test]
+    fn large_monero_and_provider_state_round_trip_from_memory_profile() {
+        let (dir, _store, words, _) = fixture();
+        let source = dir.path().join("source");
+        let files = Store::new(&source).unwrap().list().unwrap();
+        let watch = format!("monero/watch/{}.dpapi", files[0].header.vault_id);
+        let mut profile = crate::profile_fs::Snapshot::default();
+        for path in ["phone.pairing", "vault.credential", "manual.identity"] {
+            if source.join(path).exists() {
+                profile.files.insert(
+                    path.into(),
+                    encode(&std::fs::read(source.join(path)).unwrap()),
+                );
+            }
+        }
+        for f in files {
+            let path = format!("vaults/{}.wvlt", f.header.vault_id);
+            profile.files.insert(
+                path.clone(),
+                encode(&std::fs::read(source.join(path)).unwrap()),
+            );
+        }
+        let providers = "desktop/providers.dpapi";
+        for (path, len) in [(watch.as_str(), 25 * 1024 * 1024), (providers, 75 * 1024)] {
+            let bytes = serde_json::to_vec(&"a".repeat(len)).unwrap();
+            profile.files.insert(
+                path.into(),
+                encode(&wv_platform::protect_local(&bytes).unwrap()),
+            );
+        }
+        let ram = dir.path().join("ram");
+        crate::profile_fs::activate(&ram, profile).unwrap();
+        let backup = dir.path().join("large-profile.wvbackup");
+        let result = create(&ram, &backup, PASSWORD);
+        crate::profile_fs::clear();
+        result.unwrap();
+        assert!(backup.metadata().unwrap().len() > 32 * 1024 * 1024);
+        inspect(&backup).unwrap();
+        let target = dir.path().join("restored");
+        let session = RecoverySession::start(&target, &backup, PASSWORD).unwrap();
+        let (_, answer) = phone_recover(
+            &serde_json::to_string(&session.packet).unwrap(),
+            &words,
+            PIN,
+            None,
+        )
+        .unwrap();
+        finish(session, &target, &answer, |_| Ok(TestGate::new())).unwrap();
+        for (path, len) in [(watch.as_str(), 25 * 1024 * 1024), (providers, 75 * 1024)] {
+            let plain =
+                wv_platform::unprotect_local(&std::fs::read(target.join(path)).unwrap()).unwrap();
+            assert_eq!(
+                serde_json::from_slice::<String>(&plain).unwrap(),
+                "a".repeat(len)
+            );
+        }
+        assert!(!target.join("full-restore.pending").exists());
+    }
     #[test]
     fn tpm_full_archive_larger_than_encoded_field_limit_restores() {
         let (dir, _store, words, _backup) = fixture();

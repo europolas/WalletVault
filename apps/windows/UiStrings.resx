@@ -67,7 +67,7 @@
     <value>Search by label, currency or address…</value>
   </data>
   <data xml:space="preserve" name="Ui_WalletPage_006">
-    <value>Add keys</value>
+    <value>Add key</value>
   </data>
   <data xml:space="preserve" name="Ui_WalletPage_007">
     <value>Paired · offline</value>
@@ -414,7 +414,7 @@ Protection: common PC password + paired phone</value>
     <value>Account must be 0–1; subaddress index must be 0–20.</value>
   </data>
   <data xml:space="preserve" name="Ui_PaymentPages_001">
-    <value>Add keys</value>
+    <value>Add key</value>
   </data>
   <data xml:space="preserve" name="Ui_PaymentPages_002">
     <value>Import existing private keys or a recovery phrase. Sensitive input is hidden.</value>

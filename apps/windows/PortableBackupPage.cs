@@ -96,13 +96,16 @@ public partial class MainWindow
         }
         return (Read,password,passwordError);
     }
-    private async Task CreatePortableBackup()
+    // Opening the destination picker needs no SFTP snapshot. backup_full
+    // validates the current credential and every record in the same operation.
+    private void CreatePortableBackup()
     {
-        long epoch=storageEpoch,generation=navigationGeneration;var origin=PageHost.Content;
-        RequireArchiveForm(epoch,generation,origin);
-        var result=await Run(new(){["action"]="backup_readiness"},notifyFailure:false);
-        RequireArchiveForm(epoch,generation,origin);
-        if(result==null){if(!lastOperationCancelled)Notice(lastOperationFailure??"Backup readiness could not be checked.",PromptKind.Error);return;}
+        if (busy || storageBusy || sftpLocked) return;
+        if (!masterPasswordConfigured || (!standardProtection && !paired))
+        {
+            Notice("Set the PC password and finish protection setup in Security before creating a backup.");
+            return;
+        }
         ShowPortableBackupForm();
     }
     private void ShowPortableBackupForm(int initialDestination=0)

@@ -51,7 +51,6 @@ public partial class MainWindow
         var body=new StackPanel();
         var card=Card(body);
         card.Margin=new Thickness(0);
-        card.Padding=new Thickness(16,12,16,8);
         host.Children.Add(card);
         var theme=new AccessibleComboBox{ItemsSource=new[]{"Light","Dark","Windows (system)"},SelectedIndex=FluentTheme.Mode=="system"?2:FluentTheme.Dark?1:0};
         var scale=new AccessibleComboBox{ItemsSource=FluentTheme.TextScales.Select(v=>new ScaleChoice(v,v+"%")),DisplayMemberPath="Label",SelectedValuePath="Value",SelectedValue=FluentTheme.TextScalePercent};
@@ -97,7 +96,7 @@ public partial class MainWindow
             changing=true;dates.SelectedValue=times.SelectedValue="system";scale.SelectedValue=100;pageFonts.Family.SelectedItem=navigationFonts.Family.SelectedItem=tableFonts.Family.SelectedItem="Segoe UI";
             pageFonts.Size.SelectedItem=tableFonts.Size.SelectedItem=14d;navigationFonts.Size.SelectedItem=FluentTheme.DefaultNavigationFontSize;changing=false;await Apply();
         }));
-        reset.Margin=new Thickness(0);
+        reset.Margin=VerticalBlockPanel.Before;
         body.Children.Add(reset);
     }
 }

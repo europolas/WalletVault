@@ -43,6 +43,20 @@ internal sealed class PasswordRevealField : Grid
         Unloaded += (_, _) => { password.Clear(); SetVisible(false); };
     }
 
+    internal Grid WithAction(Button action)
+    {
+        var row = new Grid();
+        row.ColumnDefinitions.Add(new ColumnDefinition());
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        Margin = new Thickness(0, 0, VerticalBlockPanel.Gap, 0);
+        action.Margin = new Thickness(0);
+        action.VerticalAlignment = VerticalAlignment.Stretch;
+        Grid.SetColumn(action, 1);
+        row.Children.Add(this);
+        row.Children.Add(action);
+        return row;
+    }
+
     internal void Mask() => SetVisible(false);
 
     private void SetVisible(bool visible, bool focus = false)

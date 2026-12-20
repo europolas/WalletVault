@@ -30,7 +30,7 @@ use zeroize::{Zeroize, ZeroizeOnDrop, Zeroizing};
 pub mod cross_pc;
 #[path = "monero_official.rs"]
 mod official;
-const MAX_WATCH: usize = 32 * 1024 * 1024;
+pub(crate) const MAX_WATCH: usize = 32 * 1024 * 1024;
 fn now() -> Result<u64> {
     Ok(SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -217,7 +217,11 @@ fn write_protected(path: &Path, v: &impl Serialize) -> Result<()> {
     if protected.len() > MAX_WATCH {
         return Err(Error::Invalid("Monero view state exceeds the protected profile limit; the last saved checkpoint is unchanged"));
     }
-    atomic_replace(path, &protected)
+    match atomic_replace(path, &protected) {
+        Err(Error::Io(e)) if crate::profile_fs::is_memory(path) && e.kind() == std::io::ErrorKind::QuotaExceeded =>
+            Err(Error::Invalid("SFTP working profile limit reached (32 MiB or 8192 files). The last saved checkpoint is unchanged.")),
+        result => result,
+    }
 }
 fn read_watch(root: &Path, id: Uuid, r: &PublicRecord) -> Result<Watch> {
     let w: Watch = read_protected(&watch_path(root, id)).map_err(|_| {

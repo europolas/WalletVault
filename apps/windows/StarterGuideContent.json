@@ -254,10 +254,10 @@
     "id": 19,
     "chapter": "Optional wallet tests",
     "title": "Import an empty test key",
-    "description": "Practice Add keys with a disposable key.",
+    "description": "Practice Add key with a disposable key.",
     "instructions": [
       "Use only a disposable, unfunded test key.",
-      "Open Add keys, select its correct network and supported input format.",
+      "Open Add key, select its correct network and supported input format.",
       "Enter the common PC password, save and compare the resulting public address.",
       "Never paste a funded key, PIN or recovery words into a guide, chat or screenshot."
     ],

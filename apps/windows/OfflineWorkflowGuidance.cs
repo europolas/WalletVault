@@ -53,7 +53,7 @@ public partial class MainWindow
     private static void NaturalActionRow(StackPanel parent,params Button[] buttons)
     {
         var row=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Left,Tag="natural_action_row"};
-        foreach(var button in buttons){Compact(button);button.Margin=new Thickness(0,0,8,8);if(button.Content is TextBlock caption)caption.TextWrapping=TextWrapping.NoWrap;row.Children.Add(button);}
+        foreach(var button in buttons){Compact(button);button.Margin=new Thickness(0,0,VerticalBlockPanel.Gap,8);if(button.Content is TextBlock caption)caption.TextWrapping=TextWrapping.NoWrap;row.Children.Add(button);}
         SpaceFormAction(row);parent.Children.Add(row);
     }
 }

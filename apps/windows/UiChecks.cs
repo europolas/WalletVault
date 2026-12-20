@@ -242,7 +242,15 @@ public partial class MainWindow
             if(recordList!.Items.Count!=4)throw new InvalidOperationException("Personal filter failed.");
             dashboard.WalletSelector.SelectedValue=walletScopes.Single(s=>s.Name=="Reserve").Id;UpdateLayout();
             if(recordList.Items.Count!=3)throw new InvalidOperationException("Reserve filter failed.");
+            var filterSize = dashboard.WalletSelector.RenderSize;
+            var searchSize = dashboard.SearchBox.RenderSize;
             dashboard.WalletSelector.SelectedValue="status:unverified";UpdateLayout();
+            if (dashboard.WalletSelector.RenderSize != filterSize || dashboard.SearchBox.RenderSize != searchSize ||
+                !Descendants(dashboard.WalletSelector).OfType<TextBlock>().Any(label =>
+                    label.Text == "Not verified this session" && label.TextWrapping == TextWrapping.NoWrap &&
+                    label.TextTrimming == TextTrimming.CharacterEllipsis))
+                throw new InvalidOperationException("Long wallet filters must stay on one line without resizing the toolbar.");
+            Save("ui-wpf-wallet-filter-long.png");
             if(recordList.Items.Count!=records.Keys.Count(id=>!verified.Contains(id)))throw new InvalidOperationException("Session-verification filter did not match key approval state.");
             dashboard.WalletSelector.SelectedValue="all";UpdateLayout();
             if(recordList.Items.Count!=7)throw new InvalidOperationException("All-wallet filter failed.");
@@ -443,6 +451,29 @@ public partial class MainWindow
             if (!backupButtons.SequenceEqual(new[]{"Create full backup","Restore full backup","Restore full backup from SFTP","Check backup structure"}))
                 throw new InvalidOperationException("Only full-profile backup may be offered.");
             Save("ui-wpf-full-backup.png");
+            var backupActions = Descendants(ContentHost).OfType<Button>().ToArray();
+            for (int i = 1; i < backupActions.Length; i++)
+            {
+                var previous = backupActions[i - 1];
+                var offset = backupActions[i].TranslatePoint(new Point(), previous);
+                if (Math.Abs(offset.Y) < 1 && Math.Abs(offset.X - previous.ActualWidth - VerticalBlockPanel.Gap) > 1)
+                    throw new InvalidOperationException("Backup actions lost their standard horizontal gap.");
+            }
+            if (activityHub is { } backupHub)
+            {
+                var request = backupHub.Start("backup_readiness");
+                backupHub.Finish(request, ActivityOutcome.Cancelled);
+                Navigate("settings");
+                OpenActivityContext(request, "settings");
+                if (page != "backups") throw new InvalidOperationException("Backup activity opened the wrong page.");
+            }
+            var previousSetup = (paired, masterPasswordConfigured);
+            paired = masterPasswordConfigured = true;
+            Descendants(ContentHost).OfType<Button>().First().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            if (busy || !Descendants(ContentHost).OfType<ComboBox>().Any(box => Equals(box.SelectedItem, "Local file")))
+                throw new InvalidOperationException("Backup destination did not open immediately.");
+            (paired, masterPasswordConfigured) = previousSetup;
+            Navigate("backups");
             // Standard caption is owned by the OS; maximize/restore uses system commands.
             SystemCommands.MaximizeWindow(this);
             await Task.Delay(100);
@@ -986,7 +1017,7 @@ public partial class MainWindow
                 full_transaction_time_first_and_fixed_fiat_width = true,
                 transaction_headers_preserved_when_empty_and_loading = true,
                 time_and_filler_header_borders_and_loading_backgrounds_both_themes = true,
-                version = "0.4.40-dev",
+                version = "0.4.41-dev",
                 batch_network_asset_matrix = true,
                 batch_quantity_per_asset_and_maximum_420 = true,
                 batch_partial_save_and_cancellation = true,
