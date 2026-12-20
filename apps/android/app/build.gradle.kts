@@ -30,7 +30,7 @@ val publisherSigningGate = tasks.register("validatePublisherSigning") {
 android {
     namespace = "lt.walletvault.phone"
     compileSdk = 35
-    defaultConfig { applicationId = "lt.walletvault.phone"; minSdk = 30; targetSdk = 35; versionCode = 54; versionName = "0.3.52-dev"; resValue("string", "app_version", "0.3.52-dev"); ndk { abiFilters += "arm64-v8a" } }
+    defaultConfig { applicationId = "lt.walletvault.phone"; minSdk = 30; targetSdk = 35; versionCode = 55; versionName = "0.3.53-dev"; resValue("string", "app_version", "0.3.53-dev"); ndk { abiFilters += "arm64-v8a" } }
     buildFeatures { buildConfig = true }
     // Fixed release metadata, not the date on which the user opens the app.
     defaultConfig { buildConfigField("String", "RELEASE_DATE", "\"2026-12-20\"") }

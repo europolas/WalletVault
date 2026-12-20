@@ -87,7 +87,7 @@ class Qa0343AndroidTest {
                 assertEquals(card.height - inset, back.bottom)
                 assertEquals(inset, back.left)
                 assertEquals(card.width - inset, back.right)
-                assertEquals(View.GONE, (field(a, "footer") as View).visibility)
+                checkActionArea(card)
             }
             shot("idle")
             all(root).filterIsInstance<Button>().forEach { checkPanel(it.parent as View) }
@@ -102,6 +102,12 @@ class Qa0343AndroidTest {
             val release = all(root).filterIsInstance<TextView>().single { it.text.startsWith("v" + BuildConfig.VERSION_NAME) }
             assertSame(reset.parent, release.parent)
             assertEquals((24 * d).toInt(), release.top - reset.bottom)
+            call("showNotice", "Unable to open the file.")
+            call("showNotice", "Choose another file.")
+            val settings = field(a, "body") as ViewGroup
+            assertEquals("Choose another file.", (settings.getChildAt(1) as TextView).text)
+            assertFalse(all(root).filterIsInstance<TextView>().any { it.text == "Unable to open the file." })
+            checkActionArea(card)
             click("Back")
             val scanner = call("scannerView") as com.journeyapps.barcodescanner.DecoratedBarcodeView
             shot("scanner")
@@ -156,6 +162,11 @@ class Qa0343AndroidTest {
         }
         RuntimeEnvironment.setFontScale(1f)
     }
+    private fun checkActionArea(card: ViewGroup) {
+        for (index in 1 until card.childCount) {
+            assertTrue("Only buttons belong below the scroll area", card.getChildAt(index) is Button)
+        }
+    }
     private fun all(view: View): List<View> = listOf(view) + if (view is ViewGroup) (0 until view.childCount).flatMap { all(view.getChildAt(it)) } else emptyList()
     private fun field(activity: MainActivity, name: String) = MainActivity::class.java.getDeclaredField(name).apply { isAccessible = true }.get(activity)
     private fun transfer() = JSONObject().apply {
@@ -200,7 +211,7 @@ class Qa0343AndroidTest {
         render(false)
         render(true)
         val approval = all(root).single { it.tag == "payment_approval" }
-        assertEquals(View.GONE, (field(activity, "footer") as View).visibility)
+        checkActionArea(field(activity, "surfaceCard") as ViewGroup)
         val viewport = approval.parent as ScrollView
         assertFalse("The approval must fit without scrolling", viewport.canScrollVertically(1) || viewport.canScrollVertically(-1))
         val proceed = all(approval).filterIsInstance<Button>().single { it.text == "Proceed" }

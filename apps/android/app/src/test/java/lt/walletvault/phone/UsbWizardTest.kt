@@ -204,6 +204,12 @@ class UsbWizardTest {
         pin.setText(f.getString("pin")); pin.onEditorAction(EditorInfo.IME_ACTION_DONE)
         await { texts(a).contains("Response sent") }; assertEquals(1, flow.authCount()); assertFalse(flow.storage.isUnlocked)
         assertEquals(1, flow.folder.files.keys.count { it.endsWith(".wvresponse") }); capture(a, "android-setup-response-sent.png")
+        assertFalse(texts(a).any { it.contains("Windows must confirm the result.") })
+        val done = all(a.window.decorView).filterIsInstance<Button>().single { it.text == "Done" }
+        val card = done.parent as ViewGroup
+        assertEquals(card.height - card.paddingBottom, done.bottom)
+        click(a, "Done")
+        assertTrue(texts(a).contains("Scan QR code"))
         controller.pause().stop().destroy()
     }
     @Test fun reinstalledPhoneReportsMissingSetupBeforeAnyPinOrSystemPrompt() {
