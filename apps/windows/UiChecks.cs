@@ -465,11 +465,13 @@ public partial class MainWindow
                 backupHub.Finish(request, ActivityOutcome.Cancelled);
                 Navigate("settings");
                 OpenActivityContext(request, "settings");
+                UpdateLayout();
                 if (page != "backups") throw new InvalidOperationException("Backup activity opened the wrong page.");
             }
             var previousSetup = (paired, masterPasswordConfigured);
             paired = masterPasswordConfigured = true;
             Descendants(ContentHost).OfType<Button>().First().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            UpdateLayout();
             if (busy || !Descendants(ContentHost).OfType<ComboBox>().Any(box => Equals(box.SelectedItem, "Local file")))
                 throw new InvalidOperationException("Backup destination did not open immediately.");
             (paired, masterPasswordConfigured) = previousSetup;

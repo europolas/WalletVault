@@ -65,11 +65,13 @@ public partial class MainWindow
             var backupPath=Named<TextBox>("Local archive");
             validationPassword.Password=password;
             if(!validationButton.IsEnabled)throw new InvalidOperationException("Entering a PC password did not enable Create encrypted backup.");
-            backupPath.Clear();
+            // An empty path deliberately opens a native Save dialog. Exercise
+            // the inline destination error with a real collision instead.
+            backupPath.Text=Path.Combine(root,"vault.credential");
             validationButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Until(()=>validationButton.IsEnabled);
             if(!Shows("Choose a new local archive filename")||serverPassword.Password.Length==0)
-                throw new InvalidOperationException("Missing local backup filename was not shown inline or cleared the account password.");
+                throw new InvalidOperationException("An existing local backup filename was not shown inline or cleared the account password.");
             NoValidationActivity();
             backupPath.Text=validationOutput;
             const string wrongPassword="Synthetic wrong PC password 0350!";
