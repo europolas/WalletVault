@@ -257,7 +257,11 @@ class UsbWizardTest {
         val pin = all(a.window.decorView).filterIsInstance<EditText>().single()
         pin.setText(f.getString("pin"))
         click(a, "Proceed")
-        await { texts(a).any { it.contains("Record all 24 words") } }
+        await { texts(a).contains("Record your recovery phrase") }
+        val word = Regex("""(\d{1,2})\. [a-z]+""")
+        val numbers = texts(a).mapNotNull { word.matchEntire(it)?.groupValues?.get(1)?.toInt() }
+        assertEquals((1..24).toList(), numbers)
+        assertFalse(texts(a).any { it.startsWith("Record all 24 words") })
         assertFalse(flow.storage.isUnlocked);assertEquals(1,flow.authCount());assertFalse(flow.folder.files.keys.any{it.endsWith(".wvresponse")})
         controller.pause().stop().destroy()
     }
