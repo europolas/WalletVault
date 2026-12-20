@@ -16,7 +16,7 @@ In this update, Android pairing resumes after screen lock setup. Windows shows w
 | Package | Requirements | Download | Bytes |
 | --- | --- | --- | ---: |
 | Windows **0.4.40-dev** | Windows 11 x64, TPM 2.0 | [Portable ZIP](https://walletvault.dev/chatgpt/downloads/WalletVault-Windows-x64-0.4.40-dev.zip) · [SHA-256](https://walletvault.dev/chatgpt/downloads/WalletVault-Windows-x64-0.4.40-dev.zip.sha256) | 97,875,831 |
-| Phone **0.3.51-dev** | Android 11 or later, ARM64 | [Separate APK](https://walletvault.dev/chatgpt/downloads/WalletVault-Phone-arm64-0.3.51-dev.apk) · [SHA-256](https://walletvault.dev/chatgpt/downloads/WalletVault-Phone-arm64-0.3.51-dev.apk.sha256) | 8,684,156 |
+| Phone **0.3.52-dev** | Android 11 or later, ARM64 | [Separate APK](https://walletvault.dev/chatgpt/downloads/WalletVault-Phone-arm64-0.3.52-dev.apk) · [SHA-256](https://walletvault.dev/chatgpt/downloads/WalletVault-Phone-arm64-0.3.52-dev.apk.sha256) | 8,681,984 |
 
 The ZIP includes the Windows runtime. The phone app is a separate download for Maximum protection. The [release manifest](releases/0.4.40-dev/qa-release.json) records the source commit, URL, size and digest of each file. The two packages have independent release histories. See the [Windows changes and test scope](releases/0.4.40-dev/README.md).
 
@@ -26,13 +26,13 @@ Run the applicable command in PowerShell from the download directory.
 
 ```powershell
 Get-FileHash .\WalletVault-Windows-x64-0.4.40-dev.zip -Algorithm SHA256
-Get-FileHash .\WalletVault-Phone-arm64-0.3.51-dev.apk -Algorithm SHA256
+Get-FileHash .\WalletVault-Phone-arm64-0.3.52-dev.apk -Algorithm SHA256
 ```
 
 | File | Expected SHA-256 |
 | --- | --- |
 | ZIP | `ee2047011e94b6b3d7da322f5919131e7eb2888b5ad68c56a596149ac9757b7e` |
-| APK | `7cc20b9eea9ba9f6c177e0107fb3c5e4f7ed5712ce41a7e8e9f8da17c22e1a80` |
+| APK | `a88e7370fa08dd893807507282e56034e45490bafe9dea28cbc8d7bd2cf3b1a0` |
 
 Compare all 64 characters, ignoring case. Stop if anything differs. A matching hash checks file integrity against that reference. A compromised download site could replace both the file and its checksum. These QA packages have no production signing assurance.
 
@@ -109,7 +109,7 @@ cd WalletVault
 git status --short
 ```
 
-The commands below build your checkout. The release manifest identifies the original Windows and Android source commits. In a clone with the original release history, use `git switch --detach win-v0.4.40-dev` or `git switch --detach android-v0.3.51-dev` in the respective checkout to inspect those versions. Local builds have their own signing identity and may differ byte for byte from the downloads.
+The commands below build your checkout. The release manifest identifies the original Windows and Android source commits. In a clone with the original release history, use `git switch --detach win-v0.4.40-dev` or `git switch --detach android-v0.3.52-dev` in the respective checkout to inspect those versions. Local builds have their own signing identity and may differ byte for byte from the downloads.
 
 ### Windows desktop
 
