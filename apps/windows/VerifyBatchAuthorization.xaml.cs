@@ -40,7 +40,7 @@ public sealed class VerifyBatchAuthorization : WizardFlowPage
         Confirm.SetResourceReference(StyleProperty, "Primary");
         passwordControls.Children.Add(label);
         passwordControls.Children.Add(passwordField.WithAction(Confirm));
-        SetSessionAction(passwordControls);
+        SetStepContent(FinalStep, passwordControls);
         WaitingForDevice(null);
     }
 

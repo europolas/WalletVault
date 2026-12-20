@@ -734,6 +734,9 @@ public partial class MainWindow
         operation = lifetime;
         SetNavigationEnabled(false);
         var view = new VerifyBatchAuthorization(3);
+        view.WaitingForDevice("Test phone");
+        view.RequestSent();
+        view.Validating();
         PageHost.Content = view;
         var confirmation = PromptBatchPassword(view, new JsonObject { ["remaining_ms"]=15000, ["confirmed_count"]=3 });
         try
@@ -744,6 +747,10 @@ public partial class MainWindow
             if (confirmation.IsCompleted || ErrorOverlay.IsVisible)
                 throw new InvalidOperationException("An empty password reached batch verification.");
             await capture("verify-batch-empty-password", true);
+            if (view.GetStepContent(view.FinalStep) is not FrameworkElement body ||
+                !view.StepCard.IsAncestorOf(body) || !body.IsAncestorOf(view.Password) ||
+                !body.IsAncestorOf(view.Confirm) || view.ActiveControls.IsVisible)
+                throw new InvalidOperationException("Batch confirmation must stay inside the final wizard step.");
             CheckInlinePassword(view.Password, view.Confirm);
             view.Password.Password = "synthetic-batch-password";
             if (!view.Confirm.IsEnabled) throw new InvalidOperationException("The batch password did not enable Confirm.");

@@ -68,6 +68,16 @@ public partial class MainWindow
                     HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
                 };
                 AutomationProperties.SetName(scroll, "PC and Phone status");
+                // Shared PC/Phone rows can grow after WPF aligns the two columns.
+                // Include their final height when sizing the summary at larger text scales.
+                scroll.ScrollChanged += (_, e) =>
+                {
+                    if (e.OriginalSource != scroll || !ReferenceEquals(ContentHost.Content, scroll) ||
+                        scroll.ViewportHeight <= 0 || scroll.ScrollableHeight <= 1 || TextScale.Factor <= 1) return;
+                    double fitted = Math.Ceiling(ActualHeight + scroll.ScrollableHeight);
+                    var work = WindowWorkArea();
+                    if (work.Height > 0 && fitted <= work.Height && fitted > MinHeight) MinHeight = fitted;
+                };
                 ContentHost.Content = scroll;
                 break;
         }
