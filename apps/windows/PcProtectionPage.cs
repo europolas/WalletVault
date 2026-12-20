@@ -323,13 +323,13 @@ public partial class MainWindow
         CheckBox? trusted = null;
         if (policies && action != "status")
         {
-            var group = new UniformGrid { Columns = 3, Margin = new(0, 0, -8, 0) };
+            var group = new UniformGrid { Columns = 3, Margin = new(0, 0, -VerticalBlockPanel.Gap, 0) };
             foreach (var (symbol,suggested) in StandardLimits)
             {
-                var cell = new StackPanel { Margin=new(0,0,8,0) };
+                var cell = new StackPanel { Margin=new(0,0,VerticalBlockPanel.Gap,0) };
                 values[symbol] = TextField(cell, symbol + " daily limit", Text(status?["policy"]?["limits"]?[symbol]) is { Length: >0 } prior ? prior : suggested);
                 values[symbol].Margin=new(0);
-                if(switchToStandard)values[symbol].MinWidth=0;
+                values[symbol].MinWidth=0;
                 group.Children.Add(cell);
             }
             body.Children.Add(group);

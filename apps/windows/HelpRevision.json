@@ -1,6 +1,6 @@
 {
-  "updated_at_utc": "2026-12-20T11:26:59Z",
-  "reviewed_version": "0.4.43-dev",
-  "topics_sha256": "ad4f36e1576e270aa35da57d705607d19e20848d8d9b856277b6335e4485dc54",
-  "review_scope": "Review Windows 0.4.43-dev approval controls and Phone 0.3.53-dev."
+  "updated_at_utc": "2026-12-20T11:49:05Z",
+  "reviewed_version": "0.4.44-dev",
+  "topics_sha256": "e251a5ec1e509309b6f0ef21acdcdd46daae7318afc7436e12803f3c794e969c",
+  "review_scope": "Review Windows 0.4.44-dev Standard protection fields and Phone 0.3.53-dev."
 }

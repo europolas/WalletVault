@@ -30,6 +30,7 @@ public partial class MainWindow
         void Escape() => RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(this)!, 0, Key.Escape)
             { RoutedEvent = Keyboard.PreviewKeyDownEvent });
         Button GetButton(DependencyObject root, string name) => Descendants(root).OfType<Button>().Single(b => AutomationProperties.GetName(b) == name);
+        Button DialogClose() => Descendants(FormDialogHost).OfType<Button>().Single(b => AutomationProperties.GetName(b) == "Close" && !Equals(b.Content, "Close"));
         void VerifyHome()
         {
             if (page != "phone" || PageTitle.Text != "Security" || ContentHost.Content is not ScrollViewer scroll ||
@@ -57,7 +58,7 @@ public partial class MainWindow
                             !nav.Select(Bounds).Append(Bounds(FooterArea)).SequenceEqual(chrome))
                             throw new InvalidOperationException("The Security modal moved or uncovered the app chrome.");
                         if(!escape)capture(prefix+files[i]);
-                        if(escape)Escape();else Click(GetButton(FormDialogHost,"Close"));
+                        if(escape)Escape();else Click(DialogClose());
                         await Layout();VerifyHome();
                         continue;
                     }
@@ -104,9 +105,11 @@ public partial class MainWindow
                 }
             }
             OpenActivityDestination("profile"); await Layout();
-            Click(GetButton(FormDialogHost,"Close")); await Layout(); VerifyHome();
+            Click(DialogClose()); await Layout(); VerifyHome();
             Navigate("providers"); await Layout();
-            if (PageHost.Content is not WizardFlowPage { Back.IsVisible: true }) throw new InvalidOperationException("Networks lost Back.");
+            if (!BackButton.IsVisible || !BackButton.IsEnabled) throw new InvalidOperationException("Networks lost Back.");
+            Click(BackButton); await Layout();
+            if (page != "settings") throw new InvalidOperationException("Networks did not return to Settings.");
 
             Navigate("starter"); await Layout();
             double starterBottom = Bounds(starterWorkspace!.Children.OfType<Border>().Last()).Bottom;
@@ -128,7 +131,7 @@ public partial class MainWindow
             var expander = Descendants(ContentHost).OfType<Expander>().Single(e => AutomationProperties.GetName(e)=="Setup and step-by-step instructions");
             if (expander.Header is not TextBlock { TextWrapping: TextWrapping.NoWrap } header || header.ActualHeight>32 ||
                 expander.Template.FindName("HeaderSite",expander) is not ToggleButton toggle || !toggle.IsVisible ||
-                Bounds(toggle).Height > Math.Round(33 * dpi / 96d))
+                Math.Abs(toggle.ActualHeight - expander.MinHeight) > 1)
                 throw new InvalidOperationException("Monero instructions header is not a single line.");
             capture(prefix + "monero");
 
@@ -191,6 +194,8 @@ public partial class MainWindow
                 pin.UsbDevices.SetTargets([testTarget]); pin.UsbDevices.SelectedItem = testTarget;
                 lastOperationActionForPinChange = true;
                 pending = PromptWizardPassword(pin, new JsonObject { ["remaining_ms"]=60000 });
+                // RevealFinalStep queues scrolling at ContextIdle after the password receives focus.
+                await Layout();
                 await Layout(); Unmoved();
                 if (!Descendants(pin).OfType<TextBlock>().Any(t=>t.Text=="Phone saved the new PIN. Enter your PC password to finish.") ||
                     Descendants(pin).OfType<TextBlock>().Any(t=>t.Text==PinAlreadyChanged) || pin.UsbDevices.IsEnabled || pin.UsbDevices.SelectedItem as UsbTarget != testTarget ||

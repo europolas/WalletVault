@@ -741,6 +741,15 @@ public partial class MainWindow
                 await Page("phone");
                 ShowPcProtectionEditor("setup");
                 await Shot("pc-setup");
+                var limits = Descendants(PageHost).OfType<UniformGrid>().Single(grid => grid.Columns == 3 &&
+                    grid.Children.Count == StandardLimits.Length);
+                foreach (var cell in limits.Children.OfType<StackPanel>())
+                {
+                    var input = cell.Children.OfType<TextBox>().Single();
+                    if (Math.Abs(input.ActualWidth - cell.ActualWidth) > 1 ||
+                        Math.Abs(cell.Margin.Right - VerticalBlockPanel.Gap) > 1)
+                        throw new InvalidOperationException("A daily limit does not fit its wizard column.");
+                }
                 await Scroll("pc-end", root, true);
             });
             Log("DONE");
