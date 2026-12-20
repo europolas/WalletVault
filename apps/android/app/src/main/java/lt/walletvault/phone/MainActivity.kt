@@ -8,7 +8,11 @@ import android.provider.Settings
 import android.text.method.PasswordTransformationMethod
 import android.content.pm.PackageManager
 import android.content.res.ColorStateList
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -90,30 +94,14 @@ class MainActivity : FragmentActivity() {
     private lateinit var root: LinearLayout
     private lateinit var brand: LinearLayout
     private lateinit var surfaceCard: LinearLayout
-    private lateinit var settingsVersion: TextView
+    private var backButton: Button? = null
     private var homeVisible = false
     private var readOnlyRecovery = false
     private var protectedPhraseWords: ViewGroup? = null
     private var phrasePasswordDialog: android.app.AlertDialog? = null
     private var pendingPhraseFile: ByteArray? = null
-    private var compactApproval = false
     private var approvalDetails: android.app.AlertDialog? = null
     private var lastInsets = WindowInsetsCompat.Builder().build()
-    private var scanDiagnostics = ScanDiagnostics()
-    private var diagnosticsVisible = false
-    private var scanStartedAt = 0L
-    private var scanHelpShown = false
-    private val diagnosticsRefresh = object : Runnable {
-        override fun run() {
-            if (camera == null) return
-            if (!scanHelpShown && android.os.SystemClock.elapsedRealtime() - scanStartedAt >= 12_000L) {
-                scanHelpShown = true
-                camera?.statusView?.text = "Still waiting to scan. Keep the normal-size QR steady. If it stays unreadable, cancel on both devices and try USB approval."
-            }
-            if (diagnosticsVisible) status(scanDiagnostics.summary())
-            flowExpiry.postDelayed(this, 1000)
-        }
-    }
     private lateinit var content: FrameLayout
     private lateinit var body: LinearLayout
     private lateinit var footer: TextView
@@ -238,17 +226,15 @@ class MainActivity : FragmentActivity() {
         showMessage("Allow the USB folder", (note?.let { "$it\n\n" } ?: "") +
             if (prepared) "WalletVault created its USB folder.\n\nTap Choose folder, then Use this folder → Allow.\n\nInternal storage / Download / WalletVault"
             else "Choose WalletVault inside Internal storage / Download, then tap Use this folder → Allow. If the folder is missing, retry preparation below.")
-        openRequest.visibility = View.GONE
-        scan.text = "Choose folder"; scan.contentDescription = scan.text; scan.visibility = View.VISIBLE
-        primaryAction = { pickerOpen = true; chooseExchange.launch(UsbFolderSetup.initialUri) }
+        showBack()
+        wizardAction("Choose folder") { pickerOpen = true; chooseExchange.launch(UsbFolderSetup.initialUri) }
         if (!prepared) body.addView(outlinedButton("Retry folder preparation").apply { setOnClickListener { if (jobs == 0) prepareUsbFolder() } }, formItemParams())
-        status("Allow this folder once per installation. Android asks again after app data is cleared or the folder changes. This grants access only to Download / WalletVault for USB exchange.")
     }
     private fun prepareUsbFolder(note: String? = null) {
         clearFlow(); usbFlow = true
         showMessage("Preparing the USB folder", "Preparing Internal storage → Download → WalletVault.")
-        scan.visibility = View.GONE; openRequest.visibility = View.GONE
-        backgroundWork("Preparing the local USB exchange folder…") {
+        showBack()
+        backgroundWork("") {
             val prepared = UsbFolderSetup.prepare(contentResolver)
             ui { usbFolderPrepared = prepared; showUsbFolderSetup(note, prepared) }
         }
@@ -267,9 +253,9 @@ class MainActivity : FragmentActivity() {
         } else {
             clearFlow(); usbFlow = true
             showMessage("USB transfer paused", if (error is org.json.JSONException || error is IllegalArgumentException) "The incoming USB request could not be read. Start a fresh request in Windows." else "The shared folder could not be read or written. Retry USB, or choose the folder again.")
+            showBack()
             wizardAction("Retry USB") { startUsbProcess() }
             body.addView(outlinedButton("Choose folder").apply { setOnClickListener { if (jobs == 0) { clearFlow(); usbFlow = true; showUsbFolderSetup(); pickerOpen = true; chooseExchange.launch(UsbFolderSetup.initialUri) } } }, formItemParams())
-            status("Phone data is unchanged. No action was approved.")
         }
     }
     private fun startUsbProcess(): Unit {
@@ -281,21 +267,17 @@ class MainActivity : FragmentActivity() {
         }
         mailbox=UsbMailbox(SafExchangeFolder(contentResolver,saved));usbPolling=false
         showUsbWaiting()
-        flowExpiry.post(usbPoll);status("Checking for a request from Windows…")
+        flowExpiry.post(usbPoll)
     }
     private fun showUsbWaiting() {
         showMessage("Checking for request…", "Connect USB and enable Android File transfer (MTP). Select this phone in the Windows authorization page. Requests and encrypted responses transfer automatically. Keep WalletVault open. Your PIN and Android security approval remain required.")
-        scan.visibility = View.GONE
-        openRequest.visibility = View.GONE
+        showBack()
         body.addView(outlinedButton("Open a request file manually").apply {
             setOnClickListener {
                 clearFlow()
                 pickerOpen = true
                 loadRequest.launch(arrayOf("application/octet-stream", "*/*"))
             }
-        }, formItemParams())
-        body.addView(outlinedButton("Stop process").apply {
-            setOnClickListener { clearFlow(); showIdle() }
         }, formItemParams())
     }
     private val loadRequest = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -349,7 +331,6 @@ class MainActivity : FragmentActivity() {
                         if(words==null)status("Unable to open the recovery phrase file. Check the file and its export password.")
                         else {
                             showMessage("Recovery phrase opened", "Use these words on the recovery phone with the PIN that matches this phrase.")
-                            compactApprovalLayout(true)
                             showRecoveryPhrase(words,false,true,allowExport=false)
                             wizardAction("Hide recovery phrase") { clearFlow(); showPhoneSettings() }
                             showingResponse=true
@@ -374,6 +355,10 @@ class MainActivity : FragmentActivity() {
     }
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
     private fun formItemParams() = LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) }
+    private fun View.padPanel() {
+        val inset = dp(20)
+        setPadding(inset, inset, inset, inset)
+    }
     private fun panel(fill: Int = surface, radius: Int = 16) = GradientDrawable().apply {
         setColor(fill); cornerRadius = dp(radius).toFloat(); setStroke(dp(1), Color.rgb(36, 57, 76))
     }
@@ -407,11 +392,7 @@ class MainActivity : FragmentActivity() {
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
             val bottom=if(readOnlyRecovery)bars.bottom else maxOf(bars.bottom,ime.bottom)
-            view.setPadding(dp(if (compactApproval) 12 else 20) + bars.left, bars.top + dp(if (compactApproval) 8 else 20), dp(if (compactApproval) 12 else 20) + bars.right,bottom)
-            if (::body.isInitialized && body.tag == "payment_approval") {
-                val vertical = dp(if (ime.bottom > bars.bottom) 6 else 24)
-                body.setPadding(dp(20), vertical, dp(20), vertical)
-            }
+            view.setPadding(dp(20) + bars.left, dp(20) + bars.top, dp(20) + bars.right, bottom)
             insets
         }
         brand = LinearLayout(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
@@ -436,22 +417,17 @@ class MainActivity : FragmentActivity() {
         content = FrameLayout(this)
         surfaceCard=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; background=panel() }
         surfaceCard.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
-        root.addView(surfaceCard, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(20); bottomMargin = dp(16) })
+        root.addView(surfaceCard, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(20); bottomMargin = dp(20) })
         scan = primaryButton(getString(R.string.scan_qr)).apply {
             id = View.generateViewId()
             setOnClickListener { if (jobs == 0) primaryAction() }
             contentDescription = "Scan the computer QR code"
         }
-        surfaceCard.addView(scan, cardActionParams())
+        surfaceCard.addView(scan, formItemParams())
         openRequest = outlinedButton("Start USB setup").apply { setOnClickListener { if (jobs == 0 && !authInProgress) startUsbProcess() } }
-        surfaceCard.addView(openRequest, cardActionParams())
+        surfaceCard.addView(openRequest, formItemParams())
         footer = label("", 12f, muted).apply { gravity = android.view.Gravity.CENTER_VERTICAL; accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE }
-        surfaceCard.addView(footer, LinearLayout.LayoutParams(-1, -2))
-        settingsVersion = label("", 12f, muted).apply {
-            visibility = View.GONE
-            gravity = android.view.Gravity.CENTER_HORIZONTAL
-        }
-        root.addView(settingsVersion, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        surfaceCard.addView(footer, formItemParams())
         setContentView(root)
         if (approvalFile.baseFile.exists()) showRetainedApproval()
         else if(getSharedPreferences("usb-exchange",MODE_PRIVATE).getBoolean("approval_pending",false)) showUsbInterrupted()
@@ -466,17 +442,9 @@ class MainActivity : FragmentActivity() {
         if (event.flags and (MotionEvent.FLAG_WINDOW_IS_OBSCURED or MotionEvent.FLAG_WINDOW_IS_PARTIALLY_OBSCURED) != 0) return false
         return super.dispatchTouchEvent(event)
     }
-    private fun compactApprovalLayout(compact: Boolean) {
-        compactApproval = compact
-        brand.visibility = if (compact) View.GONE else View.VISIBLE
-        footer.setPadding(dp(16), dp(if (compact) 4 else 8), dp(16), dp(if (compact) 8 else 14))
-        footer.textSize = if (compact) 11f else 12f
-        (surfaceCard.layoutParams as LinearLayout.LayoutParams).apply { topMargin = dp(if (compact) 0 else 20); bottomMargin = dp(if (compact) 4 else 16); surfaceCard.layoutParams = this }
-        ViewCompat.dispatchApplyWindowInsets(root, lastInsets)
-    }
     private inner class FormScroll : ScrollView(this@MainActivity) {
         var pinAction: Button? = null
-        init { isSmoothScrollingEnabled = false }
+        init { isSmoothScrollingEnabled = false; scrollBarStyle = View.SCROLLBARS_OUTSIDE_OVERLAY }
         override fun onLayout(changed: Boolean, left: Int, top: Int, right: Int, bottom: Int) {
             super.onLayout(changed, left, top, right, bottom)
             val action = pinAction ?: return
@@ -485,7 +453,7 @@ class MainActivity : FragmentActivity() {
             if (ime <= lastInsets.getInsets(WindowInsetsCompat.Type.systemBars()).bottom || height <= 0) return
             val focused = form.findFocus() as? EditText ?: input ?: return
             if (focused.parent !== form) return
-            val offset = minOf(focused.top, action.bottom + dp(6) - height).coerceAtLeast(0)
+            val offset = minOf(focused.top, action.bottom - height).coerceAtLeast(0)
             if (changed || scrollY == 0) scrollTo(0, offset)
         }
     }
@@ -494,11 +462,12 @@ class MainActivity : FragmentActivity() {
         protectedPhraseWords=null
         homeVisible = false
         readOnlyRecovery=false
-        settingsVersion.visibility = View.GONE
-        settingsVersion.text = ""
-        surfaceCard.background=panel()
+        backButton?.let { surfaceCard.removeView(it) }
+        backButton = null
+        surfaceCard.background = panel()
+        surfaceCard.padPanel()
         status("")
-        compactApprovalLayout(false)
+        ViewCompat.dispatchApplyWindowInsets(root, lastInsets)
         if(::settingsButton.isInitialized)settingsButton.visibility=View.GONE
         restoreActionButtons()
         content.removeAllViews()
@@ -516,16 +485,15 @@ class MainActivity : FragmentActivity() {
             }
         }.apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(24), dp(20), dp(24))
             if (center) gravity = android.view.Gravity.CENTER_VERTICAL
         }
         content.addView(FormScroll().apply { isFillViewport = true; clipToPadding = false; addView(body) }, FrameLayout.LayoutParams(-1, -1))
     }
     private fun showIdle() {
         resetScanAction()
-        newBody(); homeVisible = true; surfaceCard.background = null; body.setPadding(0, 0, 0, 0)
+        newBody(); homeVisible = true; surfaceCard.background = null; surfaceCard.setPadding(0, 0, 0, 0)
         fun method(title: String, description: String, button: Button, note: String? = null): LinearLayout {
-            val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = panel(); setPadding(dp(20), dp(24), dp(20), dp(24)); minimumHeight = dp(228) }
+            val card = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = panel(); padPanel(); minimumHeight = dp(228) }
             card.addView(label(title, 23f, ink, true))
             card.addView(label(description, 15f, muted), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
             if (note != null) card.addView(label(note, 12f, muted), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
@@ -544,8 +512,6 @@ class MainActivity : FragmentActivity() {
     }
     private fun showPhoneSettings() {
         showMessage("Settings", "Reset is started from Windows → Settings → Reset application. A paired request, WalletVault PIN and Android security approval are required.")
-        settingsVersion.text = getString(R.string.app_release_info, BuildConfig.VERSION_NAME, BuildConfig.RELEASE_DATE)
-        settingsVersion.visibility = View.VISIBLE
         body.addView(outlinedButton("Open encrypted recovery phrase").apply {
             setOnClickListener {
                 pickerOpen=true
@@ -559,10 +525,13 @@ class MainActivity : FragmentActivity() {
         body.addView(outlinedButton("Reset application").apply {
             setOnClickListener {
                 showMessage("Reset from the PC","On Windows open Settings → Reset application. Scan or receive the paired reset request here, review it, then approve. For USB, keep File transfer enabled. A lost phone cannot be erased remotely.")
-                wizardAction("Back") { showPhoneSettings() }
+                showBack { showPhoneSettings() }
             }
         }, formItemParams())
-        wizardAction("Back") { clearFlow(); showIdle() }
+        body.addView(label(getString(R.string.app_release_info, BuildConfig.VERSION_NAME, BuildConfig.RELEASE_DATE), 12f, muted).apply {
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(24) })
+        showBack()
     }
     private var resetTreeUri:String?=null
     private fun erasePhoneForReset(){
@@ -577,14 +546,17 @@ class MainActivity : FragmentActivity() {
     }
     private fun releaseResetFolder(){val saved=resetTreeUri;resetTreeUri=null;if(saved!=null)runCatching {val uri=android.net.Uri.parse(saved);val grant=contentResolver.persistedUriPermissions.firstOrNull {it.uri==uri};if(grant!=null)contentResolver.releasePersistableUriPermission(uri,(if(grant.isReadPermission)Intent.FLAG_GRANT_READ_URI_PERMISSION else 0) or (if(grant.isWritePermission)Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0))}}
 
-    private fun cardActionParams() = LinearLayout.LayoutParams(-1,-2).apply {
-        marginStart=dp(20); marginEnd=dp(20); topMargin=dp(4); bottomMargin=dp(8)
+    private fun showBack(action: () -> Unit = { onBackPressedDispatcher.onBackPressed() }) {
+        scan.visibility = View.GONE
+        openRequest.visibility = View.GONE
+        backButton = outlinedButton("Back").apply { setOnClickListener { action() } }
+        surfaceCard.addView(backButton, surfaceCard.indexOfChild(footer), formItemParams())
     }
     private fun restoreActionButtons() {
         if (!::footer.isInitialized) return
         for (button in listOf(scan, openRequest)) if (button.parent !== surfaceCard) {
             (button.parent as? ViewGroup)?.removeView(button)
-            surfaceCard.addView(button, surfaceCard.indexOfChild(footer), cardActionParams())
+            surfaceCard.addView(button, surfaceCard.indexOfChild(footer), formItemParams())
         }
         openRequest.styleAction(false)
     }
@@ -592,7 +564,7 @@ class MainActivity : FragmentActivity() {
         newBody(); body.addView(label(title, 24f, ink, true).apply { setSingleLine(false); setHorizontallyScrolling(false) }, LinearLayout.LayoutParams(-1, -2)); body.addView(label(message, 15f, muted), formItemParams())
     }
     private fun status(text: String) {
-        footer.text = if (homeVisible) "" else text
+        footer.text = if (homeVisible || content.getChildAt(0) is DecoratedBarcodeView) "" else text
         footer.visibility = if (footer.text.isEmpty()) View.GONE else View.VISIBLE
     }
     private fun hasPhoneStore() = storeFile.baseFile.exists() || File(storeFile.baseFile.path + ".bak").exists()
@@ -665,7 +637,6 @@ class MainActivity : FragmentActivity() {
         if (!preserveApproval) approvalFile.delete()
         approvalDeadline = 0L
         resumeApprovalAuthentication = false
-        flowExpiry.removeCallbacks(diagnosticsRefresh)
         val previousMailbox=mailbox;mailbox=null;usbPolling=false;flowExpiry.removeCallbacks(usbPoll);if(previousMailbox!=null)worker.execute{try{previousMailbox.stop()}catch(_:Exception){}}
         generation++; authentication.close(); flowExpiry.removeCallbacks(expireFlow); deviceStorage.close(); securityResume = null; settingScreenLock = false; securityGeneration = -1; if (::scan.isInitialized) resetScanAction(); showingResponse = false; pendingBackup = null; pendingResponse = null; pickerOpen = false; backupAcknowledgment = null; usbFlow = false; pinSubmitted = false; camera?.pause(); camera = null; frames.clear(); seenFrames.clear()
         approvalDetails?.dismiss(); approvalDetails = null
@@ -676,26 +647,64 @@ class MainActivity : FragmentActivity() {
         WindowCompat.getInsetsController(window, root).hide(WindowInsetsCompat.Type.ime())
     }
     private fun beginScan() {
-        clearFlow(); cameraPermissionGeneration = generation; status("Daily approval uses one stationary QR. Keep all four corners in view at a comfortable distance.")
+        clearFlow(); cameraPermissionGeneration = generation
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startCamera()
         else cameraPermission.launch(Manifest.permission.CAMERA)
     }
-    private fun startCamera() {
-        scan.visibility = View.GONE; if (::openRequest.isInitialized) openRequest.visibility = View.GONE
-        newBody(); content.removeAllViews()
-        val view = DecoratedBarcodeView(this); camera = view
-        view.statusView.text = "Keep all four QR corners inside the frame. Try the normal-size PC QR first."
-        scanDiagnostics = ScanDiagnostics(); diagnosticsVisible = false
-        scanStartedAt = android.os.SystemClock.elapsedRealtime(); scanHelpShown = false
+    private fun scannerView(): DecoratedBarcodeView {
+        newBody()
+        content.removeAllViews()
+        showBack()
+        val view = object : DecoratedBarcodeView(this) {
+            private val frame = Rect()
+            private val roundedPreview = Path()
+            private val guide = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = accent
+                strokeWidth = dp(3).toFloat()
+                strokeCap = Paint.Cap.ROUND
+            }
+            override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+                super.onSizeChanged(w, h, oldw, oldh)
+                val radius = dp(12).toFloat()
+                roundedPreview.reset()
+                roundedPreview.addRoundRect(0f, 0f, w.toFloat(), h.toFloat(), radius, radius, Path.Direction.CW)
+            }
+            override fun dispatchDraw(canvas: Canvas) {
+                val save = canvas.save()
+                canvas.clipPath(roundedPreview)
+                super.dispatchDraw(canvas)
+                canvas.restoreToCount(save)
+                // Follow the decoder crop, including any letterboxing from the camera.
+                val crop = barcodeView.framingRect
+                if (crop != null) frame.set(crop) else {
+                    val half = (minOf(width, height) * .45f).toInt()
+                    frame.set(width / 2 - half, height / 2 - half, width / 2 + half, height / 2 + half)
+                }
+                val length = dp(20).toFloat()
+                for (i in 0..3) {
+                    val x = (if (i % 2 == 0) frame.left else frame.right).toFloat()
+                    val y = (if (i < 2) frame.top else frame.bottom).toFloat()
+                    canvas.drawLine(x, y, x + if (i % 2 == 0) length else -length, y, guide)
+                    canvas.drawLine(x, y, x, y + if (i < 2) length else -length, guide)
+                }
+            }
+        }
+        view.barcodeView.background = null
+        view.barcodeView.setUseTextureView(true)
+        view.viewFinder.setLaserVisibility(false)
+        view.background = panel(background, 12)
+        view.contentDescription = getString(R.string.scan_qr)
+        view.statusView.visibility = View.GONE
         view.barcodeView.cameraSettings = com.journeyapps.barcodescanner.camera.CameraSettings().apply { isAutoFocusEnabled = true; focusMode = com.journeyapps.barcodescanner.camera.CameraSettings.FocusMode.CONTINUOUS }
         view.barcodeView.previewScalingStrategy = QrScanner.previewStrategy()
         view.barcodeView.marginFraction = .05
-        view.barcodeView.decoderFactory = QrScanner.decoder(scanDiagnostics)
+        view.barcodeView.decoderFactory = QrScanner.decoder()
         content.addView(view, FrameLayout.LayoutParams(-1, -1))
-        content.addView(outlinedButton("Scan diagnostics").apply {
-            setOnClickListener { diagnosticsVisible = !diagnosticsVisible; status(if (diagnosticsVisible) scanDiagnostics.summary() else "Keep the normal-size QR steady; move slightly farther away if focus is soft.") }
-        }, FrameLayout.LayoutParams(-2, -2, android.view.Gravity.TOP or android.view.Gravity.END))
-        flowExpiry.removeCallbacks(diagnosticsRefresh); flowExpiry.postDelayed(diagnosticsRefresh, 1000)
+        return view
+    }
+    private fun startCamera() {
+        val view = scannerView()
+        camera = view
         view.decodeContinuous(object : BarcodeCallback {
             override fun barcodeResult(result: BarcodeResult) { if (camera === view && jobs == 0) collectResult(result.result) }
         }); view.resume()
@@ -704,7 +713,6 @@ class MainActivity : FragmentActivity() {
         val binary = QrScanner.compactPacket(result)
         if (binary == null) { collectFrame(result.text); return }
         camera?.pause(); camera = null; frames.clear(); seenFrames.clear()
-        status("Scanned 1 of 1 QR · 0 remaining. Preparing approval…")
         connectOptical(JSONObject().put("protocol", "WalletVault/TPMCompact/1").put("packet", android.util.Base64.encodeToString(binary, android.util.Base64.NO_WRAP)).toString())
     }
     private fun collectFrame(text: String) {
@@ -716,8 +724,7 @@ class MainActivity : FragmentActivity() {
             val result = JSONObject(collectOptical(frames.toList()))
             if (!result.getBoolean("complete")) {
                 val received = result.getInt("received"); val total = result.getInt("total")
-                status("Scanned $received of $total QR parts · ${total - received} remaining. Scanning automatically…")
-                camera?.statusView?.text = "Scanned $received / $total · ${total - received} remaining\nKeep the camera steady. No more taps needed."
+                camera?.announceForAccessibility("Scanned $received of $total QR parts")
                 return
             }
             camera?.pause(); camera = null; frames.clear(); seenFrames.clear()
@@ -765,13 +772,12 @@ class MainActivity : FragmentActivity() {
         scan.visibility = View.GONE
         openRequest.visibility = View.GONE
         body.tag = "payment_approval"
-        ViewCompat.dispatchApplyWindowInsets(root, lastInsets)
-        body.addView(label("Approve payment", 24f, ink, true))
+        body.addView(label("Approve payment", 24f, ink, true).apply { includeFontPadding = false })
         fun summaryRow(name: String, value: String, strong: Boolean = false) {
             val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL }
-            row.addView(label(name, 13f, muted), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
-            row.addView(label(value, 15f, ink, strong).apply { gravity = android.view.Gravity.END }, LinearLayout.LayoutParams(0, -2, 1f))
-            body.addView(row, if (body.childCount == 1) formItemParams() else LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
+            row.addView(label(name, 13f, muted).apply { includeFontPadding = false }, LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(8) })
+            row.addView(label(value, 15f, ink, strong).apply { includeFontPadding = false; setLineSpacing(0f, 1f); gravity = android.view.Gravity.END }, LinearLayout.LayoutParams(0, -2, 1f))
+            body.addView(row, if (body.childCount == 1) formItemParams() else LinearLayout.LayoutParams(-1, -2))
         }
         summaryRow("Network", transfer.getString("network"))
         summaryRow("Amount", "${transfer.getString("amount")} ${transfer.getString("symbol")}", true)
@@ -1424,7 +1430,7 @@ class MainActivity : FragmentActivity() {
     }
     private fun dialogPanel(title: String, message: String) = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(20), dp(24), dp(20), dp(24))
+        padPanel()
         addView(label(title, 20f, ink, true))
         addView(label(message, 15f, muted), formItemParams())
     }
@@ -1555,10 +1561,9 @@ class MainActivity : FragmentActivity() {
         root.isFocusableInTouchMode=true
         root.requestFocus()
         WindowCompat.getInsetsController(window,root).hide(WindowInsetsCompat.Type.ime())
-        compactApprovalLayout(true)
+        ViewCompat.dispatchApplyWindowInsets(root, lastInsets)
         scan.visibility=View.GONE
         openRequest.visibility=View.GONE
-        body.setPadding(dp(16),dp(8),dp(16),dp(4))
         body.addView(label("PIN changed",20f,ink,true))
         body.addView(label("Recovery requires the matching PIN and PC password. Old matching phrase / PIN pairs remain valid.",13f,muted),
             LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(4) })

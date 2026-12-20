@@ -74,15 +74,47 @@ class Qa0343AndroidTest {
                 img.recycle()
             }
             fun click(text: String) = all(root).filterIsInstance<Button>().first { it.text == text && it.visibility == View.VISIBLE }.performClick()
+            val card = field(a, "surfaceCard") as ViewGroup
+            val inset = (20 * d).toInt()
+            fun checkPanel(panel: View) {
+                assertEquals(listOf(inset, inset, inset, inset),
+                    listOf(panel.paddingLeft, panel.paddingTop, panel.paddingRight, panel.paddingBottom))
+            }
+            fun checkBack() {
+                checkPanel(card)
+                val back = all(root).filterIsInstance<Button>().single { it.isShown && it.text == "Back" }
+                assertNull(back.backgroundTintList)
+                assertEquals(card.height - inset, back.bottom)
+                assertEquals(inset, back.left)
+                assertEquals(card.width - inset, back.right)
+                assertEquals(View.GONE, (field(a, "footer") as View).visibility)
+            }
             shot("idle")
+            all(root).filterIsInstance<Button>().forEach { checkPanel(it.parent as View) }
             shot("small-home",320,640)
             val scroll = all(root).filterIsInstance<ScrollView>().first()
             scroll.scrollTo(0,100000)
             shot("home-end",320,640)
             call("showPhoneSettings")
             shot("settings")
+            checkBack()
+            val reset = all(root).filterIsInstance<Button>().single { it.text == "Reset application" }
+            val release = all(root).filterIsInstance<TextView>().single { it.text.startsWith("v" + BuildConfig.VERSION_NAME) }
+            assertSame(reset.parent, release.parent)
+            assertEquals((24 * d).toInt(), release.top - reset.bottom)
+            click("Back")
+            val scanner = call("scannerView") as com.journeyapps.barcodescanner.DecoratedBarcodeView
+            shot("scanner")
+            checkBack()
+            assertTrue(scanner.barcodeView.isUseTextureView)
+            assertEquals(card.width - 2 * inset, scanner.width)
+            assertEquals(View.GONE, scanner.statusView.visibility)
+            assertEquals(listOf("Back"), all(root).filterIsInstance<Button>().filter { it.isShown }.map { it.text.toString() })
+            click("Back")
+            assertTrue(all(root).filterIsInstance<Button>().any { it.isShown && it.text == "Scan QR code" })
             call("showUsbWaiting")
             shot("waiting")
+            checkBack()
             click("Open a request file manually")
             val launch = shadowOf(a).nextStartedActivityForResult
             shadowOf(a).receiveResult(launch.intent,android.app.Activity.RESULT_CANCELED,null)
@@ -92,6 +124,12 @@ class Qa0343AndroidTest {
             call("showIdle")
             call("showUsbFolderSetup",null,false)
             shot("prepare")
+            checkBack()
+            click("Back")
+            call("showUsbFolderSetup",null,true)
+            shot("prepared")
+            checkBack()
+            click("Back")
             call("showPin","New WalletVault PIN","Create and repeat a new PIN. Record the new matching recovery phrase after the change. Old matching pairs remain valid.",true,true,cb)
             shot("change")
             shot("change-ime",360,800,312)
@@ -152,7 +190,7 @@ class Qa0343AndroidTest {
             val card = field(activity, "surfaceCard") as View
             assertEquals(View.VISIBLE, brand.visibility)
             assertEquals((20 * density).toInt(), card.top - brand.bottom)
-            assertEquals(height - ((bottom + 16) * density).toInt(), card.bottom)
+            assertEquals(height - ((bottom + 20) * density).toInt(), card.bottom)
             val image = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
             val state = if (keyboard) "ime" else "full"
             root.draw(Canvas(image))

@@ -75,9 +75,10 @@ class UsbReturnTest {
         assertFalse(all(activity.window.decorView).filterIsInstance<EditText>().any())
         capture(activity,"android-auto-waiting.png")
         val buttons = all(activity.window.decorView).filterIsInstance<Button>().filter { it.visibility == View.VISIBLE }
-        assertEquals(listOf("Open a request file manually", "Stop process"), buttons.map { it.text.toString() })
+        assertEquals(listOf("Open a request file manually", "Back"), buttons.map { it.text.toString() })
         assertTrue(buttons.all { it.backgroundTintList == null && it.background is android.graphics.drawable.GradientDrawable })
-        assertEquals((12 * activity.resources.displayMetrics.density).toInt(), buttons.last().top - buttons.first().bottom)
+        val card = buttons.last().parent as ViewGroup
+        assertEquals((20 * activity.resources.displayMetrics.density).toInt(), card.height - buttons.last().bottom)
         assertEquals(buttons.first().height, buttons.last().height)
         assertEquals(buttons.first().width, buttons.last().width)
         buttons.last().performClick()
