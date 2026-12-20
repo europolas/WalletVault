@@ -1,0 +1,17 @@
+{
+  "windows": "0.4.42-dev",
+  "windows_source_commit": "8003d053908d831b55ba7ecaf606d34aedcc1c21",
+  "windows_tag": "win-v0.4.42-dev",
+  "qa_zip": {
+    "url": "https://walletvault.dev/chatgpt/downloads/WalletVault-Windows-x64-0.4.42-dev.zip",
+    "sha256": "fca719a648b3278e9fcc8cb76e5b9a1c7262110515b02e234b97b3e89013df99",
+    "bytes": 97885312
+  },
+  "android_apk": {
+    "version": "0.3.53-dev",
+    "source_commit": "1d2e3742322f984d1242c3ea7dc06677051261ac",
+    "bytes": 8679580,
+    "sha256": "37c5a9955f2b1c6d2cf05b831ae6d4299788f7757a7c6bf4771008bebccbc1bd",
+    "url": "https://walletvault.dev/chatgpt/downloads/WalletVault-Phone-arm64-0.3.53-dev.apk"
+  }
+}
