@@ -8,10 +8,12 @@ Android keeps the QR action visible on its card and resumes pairing after screen
 
 The P390 phone update uses 20 dp insets on all four sides of each card. Settings shows the version and release date below Reset application. The scanner shows a framed preview without diagnostics or a footer. Back closes the scanner or stops USB setup. The Windows ZIP is unchanged.
 
-Android [0.3.52-dev source](https://github.com/europolas/WalletVault/tree/android-v0.3.52-dev) and [package checks](android.json) cover the companion build. Android UI checks use simulated devices with synthetic data.
+P391 removes the shared footer from Android screens. Response sent ends with Done. File errors and save results appear near the heading, and the approval timer stays with the code.
+
+Android [0.3.53-dev source](https://github.com/europolas/WalletVault/tree/android-v0.3.53-dev) and [package checks](android.json) cover the companion build. Android UI checks use simulated devices with synthetic data.
 
 The Windows VPS checks use isolated synthetic data, both themes, and 100%, 125%, 150%, 175% and 200% window DPI. These tests do not transfer funds or test a physical phone.
 
-This is a development build without a production publisher signature. Extract the entire ZIP into a new directory. The Android companion remains a separate 0.3.52-dev download.
+This is a development build without a production publisher signature. Extract the entire ZIP into a new directory. The Android companion remains a separate 0.3.53-dev download.
 
 The Windows package uses a self-contained .NET 10 WPF build, the Rust Windows GNU target and a Windows x64 Go TPM helper. The pinned Monero binaries and their native libraries carry over from the previous verified package. The package manifest lists the individual file hashes. Windows CI builds the native helper separately from pinned upstream source.
