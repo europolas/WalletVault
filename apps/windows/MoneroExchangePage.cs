@@ -92,6 +92,7 @@ public partial class MainWindow
         var steps = new WizardFlowPage();
         steps.Configure("", "", null, false, false,
             titles.Select((title, index) => new WizardStep(title, descriptions[index])).ToArray());
+        var controls = new StackPanel { Tag = "form_body" };
         for (int i = 1; i <= titles.Length; i++)
         {
             bool active = i == activeStep;
@@ -104,11 +105,18 @@ public partial class MainWindow
                 var action = i == 1 ? AsyncButton("Prepare this PC", () => RunMoneroExchange(ui, new() { ["step"]="initialize_view" }, offline:true), true) :
                     online ? AsyncButton("Start session…", () => RunMoneroExchange(ui, new() { ["step"]="begin" }), true) :
                     AsyncButton("Join from a session file…", () => JoinMoneroExchange(ui), true);
-                steps.SetStepContent(i - 1, Compact(action));
+                controls.Children.Add(Compact(action));
             }
         }
         body.Children.Add(steps.DetachStepCard());
         body.Children.Add(instructions);
+        AddExchangeControls(controls, ui, sessions, online);
+        if (controls.Children[^1] is FrameworkElement last) last.Margin = new Thickness(0);
+        steps.SetStepContent(activeStep - 1, controls);
+    }
+
+    private void AddExchangeControls(StackPanel body, MoneroExchangeUi ui, JsonObject[] sessions, bool online)
+    {
         body.Children.Add(Compact(AsyncButton(ui.Summary==null?"Unlock saved sessions…":"Reload saved sessions…",
             ()=>RunMoneroExchange(ui,new(){["step"]="list"}))));
         if(ui.Summary is null)return;
@@ -126,12 +134,14 @@ public partial class MainWindow
         }
         var choices=sessions.Select(s=>new KeyValuePair<string,string>(ExchangeSessionId(s),(Text(s["role"])=="online"?"Online":"Offline")+" · "+ExchangeSessionId(s)[..8]+" · "+ExchangeStateLabel(Text(s["state"])))).ToArray();
         var sessionSelect=new AccessibleComboBox{ItemsSource=choices,DisplayMemberPath="Value",SelectedValuePath="Key",SelectedValue=ui.Session};Field(body,"Exchange session",sessionSelect);
+        sessionSelect.Margin = VerticalBlockPanel.After;
         sessionSelect.SelectionChanged+=(_,_)=>{if(sessionSelect.SelectedValue is string selected&&selected!=ui.Session){SelectMoneroExchangeSession(ui,selected);ShowMoneroExchange(ui);}};
         var current=sessions.Single(s=>ExchangeSessionId(s)==ui.Session);string stage=Text(current["state"]);
         body.Children.Add(Card(T(ExchangeStateLabel(stage)+"\nSession: "+ui.Session+"\nExpires: "+FluentTheme.FormatTimestamp(current["descriptor"]?["expires_unix"]?.GetValue<long>()??0)+" (local time)")));
         if(current["summary"] is {} summary)body.Children.Add(Card(T(ExchangeFinancialText(summary))));
         if(stage is "aborted" or "expired"){body.Children.Add(T("Start a new session. Old session IDs remain protected against replay. An expired payment needs new preparation and approval; its deadline is never extended automatically."));if(stage=="expired")body.Children.Add(Compact(AsyncButton("Clear expired session key",()=>AbortMoneroExchange(ui))));return;}
         NaturalActionRow(body,AsyncButton("Save public setup file",()=>SaveMoneroExchangeFile(current["descriptor"]!,true)),AsyncButton("Recover last encrypted file",()=>RunMoneroExchange(ui,new(){["step"]="last",["session_id"]=ui.Session})),AsyncButton("Abort this session",()=>AbortMoneroExchange(ui)));
+        ((WrapPanel)body.Children[^1]).Margin = new Thickness(0, 0, 0, -8);
         if(ui.Outgoing is {} outgoing&&Text(outgoing["session_id"])==ui.Session)body.Children.Add(Compact(AsyncButton("Save encrypted transfer file",()=>SaveMoneroExchangeFile(outgoing,false),true)));
         switch(stage){
             case "online_export_outputs":
@@ -147,7 +157,11 @@ public partial class MainWindow
             case "online_import_images":
                 body.Children.Add(Compact(AsyncButton("Import encrypted key-image proof",()=>ImportMoneroExchange(ui,"import_images",online:true),true)));break;
             case "online_prepare":
-                var recipient=TextField(body,"Recipient Monero address",ui.Recipient);var amount=TextField(body,"Amount (XMR)",ui.Amount);
+                var fields = new StackPanel { Tag = "form_body" };
+                SpaceFormAction(fields);
+                body.Children.Add(fields);
+                var recipient=TextField(fields,"Recipient Monero address",ui.Recipient);var amount=TextField(fields,"Amount (XMR)",ui.Amount);
+                amount.Margin = new Thickness(0);
                 recipient.TextChanged+=(_,_)=>ui.Recipient=recipient.Text;amount.TextChanged+=(_,_)=>ui.Amount=amount.Text;
                 body.Children.Add(Compact(AsyncButton("Prepare encrypted payment",()=>RunMoneroExchange(ui,new(){["step"]="prepare",["session_id"]=ui.Session,["recipient"]=ui.Recipient,["amount"]=ui.Amount},online:true),true)));break;
             case "online_import_signed":

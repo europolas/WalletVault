@@ -153,10 +153,19 @@ public partial class MainWindow
 
             Navigate("phone"); ShowSecurityWorkspace("pin"); await Layout();
             var pin = (WizardFlowPage)PageHost.Content;
-            // The viewport can follow the focused form. The steps must keep their layout within the page.
-            Rect[] PinPositions() => new FrameworkElement[] { pin.Title, pin.Subtitle, pin.Back, pin.WizardHeader.CountdownLabel }
-                .Concat(pin.Steps.Children.OfType<Grid>().Select(layer => (FrameworkElement)layer.Children[1]))
-                .Select(element => element.TransformToAncestor(pin.WizardHeader.IsAncestorOf(element) ? pin : (Visual)pin.PageScroll.Content).TransformBounds(new Rect(element.RenderSize))).ToArray();
+            // The viewport can follow the focused form. The final row grows to hold the password form. Its top and width must stay put.
+            Rect[] PinPositions()
+            {
+                var rows = pin.Steps.Children.OfType<Grid>().Select(layer => (FrameworkElement)layer.Children[1]).ToArray();
+                return new FrameworkElement[] { pin.Title, pin.Subtitle, pin.Back, pin.WizardHeader.CountdownLabel }
+                    .Concat(rows).Select(element =>
+                    {
+                        var root = pin.WizardHeader.IsAncestorOf(element) ? pin : (Visual)pin.PageScroll.Content;
+                        var bounds = element.TransformToAncestor(root).TransformBounds(new Rect(element.RenderSize));
+                        if (element == rows[^1]) bounds.Height = 0;
+                        return bounds;
+                    }).ToArray();
+            }
             var ready = PinPositions();
             void Unmoved()
             {

@@ -164,8 +164,6 @@ public partial class MainWindow
                 wizard.SetStepContent(phoneStep - 1, usbInstructions);
             }
             if (!fileMode || requireFileComparison || paymentApprovalSummary != null) wizard.SetStepContent(phoneStep, view);
-            else if (existingPin != null)
-                wizard.SetStepContent(0, T("Connect the phone in File transfer mode and press Start USB setup in WalletVault on the phone.", "Caption"));
         }
         if (wizard == null)
         {
@@ -730,7 +728,7 @@ public partial class MainWindow
     private async Task<string> PromptWizardPassword(WizardFlowPage wizard, JsonObject message)
     {
         var body = new StackPanel { Tag = "form_body" };
-        var password = SecretField(body, WizardFlowPage.PcPasswordLabel);
+        var password = NewSecretInput();
         var reply = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         var watch = Stopwatch.StartNew();
         long limit = Math.Clamp(message["remaining_ms"]?.Deserialize<long>() ?? 1, 1, 600000);
@@ -748,12 +746,8 @@ public partial class MainWindow
         {
             pinChangeReceiptVerified = true;
             wizard.PhoneState.Text = "Phone approved";
-            ((FrameworkElement)body.Children[0]).Margin = VerticalBlockPanel.Before;
-            body.Children.Insert(0, T("Phone saved the new PIN. Enter your PC password to finish.", "Caption"));
             wizard.CancelOverride = () => _ = RunUiAction(ConfirmPinChangeExit);
         }
-        wizard.SetStepContent(step, body);
-        wizard.MoveTo(step, "Action needed");
         var confirm = ActionButton("Confirm", () =>
         {
             Tick();
@@ -762,7 +756,12 @@ public partial class MainWindow
             wizard.UpdateActive("Verifying…", true);
         }, true);
         WizardFlowPage.BindPcPasswordConfirmation(password, confirm);
-        FinalActionRow(body, confirm);
+        WizardFlowPage.AddPcPasswordRow(body, password, Compact(confirm));
+        wizard.SetStepContent(step, body);
+        wizard.MoveTo(step, "Action needed");
+        if (pinCommitted)
+            wizard.SetStep(step, WizardFlowPage.StepState.Active, "Action needed",
+                description: "Phone saved the new PIN. Enter your PC password to finish.");
         wizard.UsbDevices.IsEnabled = wizard.Refresh.IsEnabled = wizard.Manual.IsEnabled = false;
         using var cancellation = operation!.Token.Register(() => reply.TrySetCanceled());
         phoneApprovalOpen = true;
@@ -774,6 +773,7 @@ public partial class MainWindow
             if (!password.IsVisible || reply.Task.IsCompleted) return;
             password.Focus();
             body.BringIntoView();
+            if (step == wizard.FinalStep) wizard.RevealFinalStep();
         }, DispatcherPriority.Loaded);
         try { return await reply.Task; }
         finally { if (pinCommitted) wizard.CancelOverride = null; phoneApprovalOpen = false; storageInteraction = Environment.TickCount64; timer.Stop(); password.Clear(); wizard.SetStepContent(step, null); }
@@ -937,7 +937,11 @@ public partial class MainWindow
         async Task ChangePin()
         {
             if (busy) return;
-            if (qrStart != null) qrStart.IsEnabled = false;
+            if (qrStart != null)
+            {
+                qrStart.IsEnabled = false;
+                intro.SetStepContent(intro.ActiveStep, null);
+            }
             intro.MoveTo(0, "Starting…", true);
             long epoch = storageEpoch;
             pinChangeReceiptVerified = false;

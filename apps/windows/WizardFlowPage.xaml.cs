@@ -67,6 +67,17 @@ public partial class WizardFlowPage : UserControl
     internal const string PcPasswordLabel = "PC password";
     internal const string PcPasswordRejected = "The PC password was not accepted. Check the password and try again.";
 
+    internal static PasswordRevealField AddPcPasswordRow(Panel body, PasswordBox password, Button confirm)
+    {
+        var label = new TextBlock { Text = PcPasswordLabel, Margin = new Thickness(0, 0, 0, 4) };
+        AutomationProperties.SetLabeledBy(password, label);
+        AutomationProperties.SetName(password, label.Text);
+        var field = new PasswordRevealField(password);
+        body.Children.Add(label);
+        body.Children.Add(field.WithAction(confirm));
+        return field;
+    }
+
     internal static Action BindPcPasswordConfirmation(PasswordBox password, Button confirm, Func<bool>? available = null,
         bool isDefault = true, params PasswordBox[] additionalPasswords)
     {
@@ -136,7 +147,6 @@ public partial class WizardFlowPage : UserControl
     internal void KeepPinLayout()
     {
         StableSteps = true;
-        ActiveControls.Visibility = Visibility.Visible;
         Refresh.IsEnabled = UsbDevices.IsEnabled = false;
         PhoneState.Visibility = Visibility.Collapsed;
     }
@@ -151,22 +161,8 @@ public partial class WizardFlowPage : UserControl
         PhoneAction.Visibility = Visibility.Visible;
     }
 
-    internal void SetSessionAction(FrameworkElement? controls)
-    {
-        if (controls is Button action) action.Margin = new Thickness(0);
-        SessionButton.Content = controls as Button;
-        SessionButton.Visibility = controls is Button ? Visibility.Visible : Visibility.Collapsed;
-        ActiveContent.Content = controls is Button ? null : controls;
-        ActiveControls.Visibility = StableSteps || ActiveContent.Content != null ? Visibility.Visible : Visibility.Collapsed;
-    }
-
     internal void SetStepContent(int index, FrameworkElement? content)
     {
-        if (StableSteps)
-        {
-            SetSessionAction(content);
-            return;
-        }
         // Keep the gap on the body so collapsed or missing content consumes no space.
         if (content != null)
         {
@@ -174,7 +170,7 @@ public partial class WizardFlowPage : UserControl
             double inset = content is StackPanel { Orientation: Orientation.Vertical } panel
                 ? panel.Children.OfType<FrameworkElement>().FirstOrDefault(child => child.Visibility == Visibility.Visible)?.Margin.Top ?? 0
                 : 0;
-            content.Margin = new Thickness(margin.Left, Math.Max(0, MainWindow.FormActionGap - inset), margin.Right, margin.Bottom);
+            content.Margin = new Thickness(margin.Left, Math.Max(0, MainWindow.FormActionGap - inset), margin.Right, content is Button ? 0 : margin.Bottom);
         }
         steps[index].Content.Content = content;
     }
@@ -187,7 +183,7 @@ public partial class WizardFlowPage : UserControl
     }
 
     internal UIElement? GetStepContent(int index) =>
-        (StableSteps ? SessionButton.Content ?? ActiveContent.Content : steps[index].Content.Content) as UIElement;
+        steps[index].Content.Content as UIElement;
 
     internal void MoveTo(int index, string status, bool spinning = false)
     {
@@ -195,14 +191,12 @@ public partial class WizardFlowPage : UserControl
             SetStep(i, i < index ? StepState.Complete : i == index ? StepState.Active : StepState.Next,
                 i < index ? "Done" : i == index ? status : "Next", spinning && i == index);
         currentIndex = index;
-        ActiveMessage.Visibility = Visibility.Collapsed;
     }
 
     internal void UpdateActive(string status, bool spinning = false) => SetStep(currentIndex, StepState.Active, status, spinning);
     internal void FailActive(string message)
     {
-        SetStep(currentIndex, StepState.Failed, "Failed", description: StableSteps ? null : message);
-        if (StableSteps) { ActiveMessage.Text = message; ActiveMessage.Visibility = Visibility.Visible; }
+        SetStep(currentIndex, StepState.Failed, "Failed", description: message);
     }
 
     internal void SetStep(int index, StepState state, string status, bool spinning = false, string? heading = null, string? description = null)

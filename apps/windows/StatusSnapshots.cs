@@ -126,6 +126,6 @@ public partial class MainWindow
         string auto=locked?"Locked":!lockEnabled?"Auto-lock off":phoneApprovalOpen?"Auto-lock after phone approval":left<60_000?"Locks in "+time:"Auto-lock "+time;
         Segment("auto-lock").Update(auto,locked?"Locked":lockEnabled?time:"Off",locked?"Locked":lockEnabled?time:"Off",auto+". Select to lock now. Ctrl+Shift+L also locks WalletVault.",!lockEnabled||!locked&&left<60_000?StatusSeverity.Warning:locked?StatusSeverity.Info:StatusSeverity.Healthy,null,
             new StatusFact("Policy",lockEnabled?lockMinutes+" min idle":"Disabled"),new StatusFact("Lock now","Ctrl+Shift+L"),new StatusFact("Remaining",locked?"Locked":time));
-        Segment("app").Update("0.4.42-dev","App","","WalletVault 0.4.42-dev, development candidate. Publisher signature not verified by this status view.",StatusSeverity.Info,null,new StatusFact("Version","0.4.42-dev"),new StatusFact("Signature","Development candidate; see package verification"),new StatusFact("UI language","English"));
+        Segment("app").Update("0.4.43-dev","App","","WalletVault 0.4.43-dev, development candidate. Publisher signature not verified by this status view.",StatusSeverity.Info,null,new StatusFact("Version","0.4.43-dev"),new StatusFact("Signature","Development candidate; see package verification"),new StatusFact("UI language","English"));
     }
 }

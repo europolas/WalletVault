@@ -588,11 +588,16 @@ public partial class MainWindow : Window
         }
         return input;
     }
-    private PasswordBox SecretField(Panel body, string title)
+    private PasswordBox NewSecretInput()
     {
         var p = new PasswordBox { MaxLength = 4096 };
         p.PasswordChanged += (_, _) => { if (p.Password.Length > 0 && !secrets.Contains(p)) secrets.Add(p); };
         secrets.Add(p);
+        return p;
+    }
+    private PasswordBox SecretField(Panel body, string title)
+    {
+        var p = NewSecretInput();
         Field(body, title, p);
         return p;
     }

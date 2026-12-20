@@ -1,6 +1,6 @@
 {
-  "updated_at_utc": "2026-12-20T10:54:07Z",
-  "reviewed_version": "0.4.42-dev",
-  "topics_sha256": "4ce37314f8ca88c66129d973533b2f0d355f2bd651fafa0ac2da0d05cf4c15b1",
-  "review_scope": "Review address verification and the PC password step in Windows 0.4.42-dev with Phone 0.3.53-dev."
+  "updated_at_utc": "2026-12-20T11:26:59Z",
+  "reviewed_version": "0.4.43-dev",
+  "topics_sha256": "ad4f36e1576e270aa35da57d705607d19e20848d8d9b856277b6335e4485dc54",
+  "review_scope": "Review Windows 0.4.43-dev approval controls and Phone 0.3.53-dev."
 }

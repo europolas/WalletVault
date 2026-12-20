@@ -57,6 +57,12 @@ public partial class MainWindow
                 if(stage=="offline_import_payment"){state.Review=(JsonObject)financial.DeepClone();state.Payment=new(){["session_id"]=session,["ciphertext"]="synthetic encrypted marker"};}
                 ShowMoneroExchange(state);UpdateLayout();await Dispatcher.InvokeAsync(()=>UpdateLayout(),System.Windows.Threading.DispatcherPriority.ApplicationIdle);
                 if(PageTitle.Text!="Monero offline exchange")throw new InvalidOperationException("Missing Monero exchange page.");
+                var active = Descendants(PageHost).OfType<Grid>().Single(row =>
+                    AutomationProperties.GetItemStatus(row) == "Action needed");
+                if (!Descendants(active).OfType<ComboBox>().Any(box => AutomationProperties.GetName(box) == "Exchange session") ||
+                    stage == "online_prepare" && (!Descendants(active).OfType<TextBox>().Any(box => AutomationProperties.GetName(box) == "Amount (XMR)") ||
+                    !Descendants(active).OfType<Button>().Any(button => AutomationProperties.GetName(button) == "Prepare encrypted payment")))
+                    throw new InvalidOperationException("Exchange controls must stay inside the active step.");
                 if(stage=="expired"&&!Descendants(PageHost).OfType<Button>().Any(b=>AutomationProperties.GetName(b)=="Clear expired session key"))throw new InvalidOperationException("Expired session lacks explicit key cleanup.");
                 if(stage=="online_export_outputs"){
                     var list=Descendants(PageHost).OfType<ListBox>().Single();var input=Descendants(list).OfType<CheckBox>().First();input.IsChecked=true;UpdateLayout();

@@ -93,7 +93,7 @@ internal sealed class CoreClient
         try
         {
             var ready = await stdout.ReadObjectAsync(16*1024,cancellation).WaitAsync(TimeSpan.FromSeconds(15), cancellation);
-            if (ready?["event"]?.GetValue<string>() != "core_ready" || ready?["version"]?.GetValue<string>() != "0.4.42-dev" || ready?["transport"]?.GetValue<string>() != "manual_noise_kn_psk0")
+            if (ready?["event"]?.GetValue<string>() != "core_ready" || ready?["version"]?.GetValue<string>() != "0.4.43-dev" || ready?["transport"]?.GetValue<string>() != "manual_noise_kn_psk0")
                 throw new InvalidOperationException(Ui.Get("Ui_CoreClient_002"));
         if(changingRemotePassword)await remote!.PreparePasswordChangeAsync((string)request["old_password"]!,(string)request["new_password"]!);
             // Snapshot parsing and large wire JSON serialization run off the UI

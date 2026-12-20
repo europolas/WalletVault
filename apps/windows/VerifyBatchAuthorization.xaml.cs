@@ -1,5 +1,4 @@
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -31,15 +30,10 @@ public sealed class VerifyBatchAuthorization : WizardFlowPage
             new("Send request over USB", "Connect the paired phone, enable File transfer, and tap Start USB setup on the phone."),
             new("Approve on your phone", $"Open WalletVault on your phone, tap Start USB setup, and confirm all {count} addresses."),
             new("Confirm with PC password", "Enter your PC password once Windows validates the encrypted phone reply."));
-        var label = new TextBlock { Text = PcPasswordLabel, Margin = new Thickness(0, 0, 0, 4) };
-        AutomationProperties.SetLabeledBy(Password, label);
-        AutomationProperties.SetName(Password, label.Text);
-        passwordField = new PasswordRevealField(Password);
+        passwordField = AddPcPasswordRow(passwordControls, Password, Confirm);
         updateConfirmation = BindPcPasswordConfirmation(Password, Confirm, () =>
             passwordControls.Visibility == Visibility.Visible && passwordControls.IsEnabled && passwordField.IsEnabled);
         Confirm.SetResourceReference(StyleProperty, "Primary");
-        passwordControls.Children.Add(label);
-        passwordControls.Children.Add(passwordField.WithAction(Confirm));
         SetStepContent(FinalStep, passwordControls);
         WaitingForDevice(null);
     }

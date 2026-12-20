@@ -223,7 +223,7 @@ public partial class MainWindow
             new("Approve recovery", "Use the matching recovery words and original PIN."));
         wizard.SetTransport(usb?"USB files":"QR",countdown:true,manual:false);
         if(usb) BindPhoneStart(wizard,_=>Connect());
-        else wizard.SetSessionAction(Compact(AsyncButton("Show replacement phone QR",Connect,true)));
+        else FinalActionRow(body, AsyncButton("Show replacement phone QR", Connect, true));
     }
     private void ShowRebindTpmEditor(bool replacement=false)
     {

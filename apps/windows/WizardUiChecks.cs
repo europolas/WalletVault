@@ -183,6 +183,28 @@ public partial class MainWindow
             finally { core.ExecuteForSmokeTest = null; }
             var saved = records.ToArray();
             records.Clear();
+            bool wasUsb = FluentTheme.UseUsbFiles;
+            try
+            {
+                FluentTheme.SetFileTransport(false, false);
+                Navigate("phone");
+                ShowVerifiedPinChange();
+                await Capture("pin-start-qr");
+                CheckFirstAction("Start");
+                ShowReplacePhoneEditor();
+                await Capture("change-phone-qr");
+                CheckFirstAction("Show replacement phone QR");
+            }
+            finally { FluentTheme.SetFileTransport(wasUsb, false); }
+            void CheckFirstAction(string name)
+            {
+                var flow = (WizardFlowPage)PageHost.Content;
+                var action = Descendants(flow).OfType<Button>().Single(b => AutomationProperties.GetName(b) == name);
+                if (!action.IsVisible || flow.GetStepContent(0) is not UIElement first || !flow.StepCard.IsAncestorOf(first) ||
+                    (first != action && !first.IsAncestorOf(action)))
+                    throw new InvalidOperationException(name + " must be inside the first step.");
+            }
+            Navigate("backups");
             paired = masterPasswordConfigured = false;
             RestorePortableBackupFromServer();
             await Capture("restore-backup");
@@ -561,6 +583,9 @@ public partial class MainWindow
         var step = wizard.GetStepContent(wizard.ActiveStep)!;
         var password = Descendants(step).OfType<PasswordBox>().Single();
         var confirm = Descendants(step).OfType<Button>().Single(button => AutomationProperties.GetName(button) == "Confirm");
+        if (!wizard.StepCard.IsAncestorOf(step))
+            throw new InvalidOperationException("Password confirmation must be inside the active wizard step.");
+        CheckInlinePassword(password, confirm);
         if (confirm.IsEnabled || !confirm.IsDefault || AutomationProperties.GetName(password) != WizardFlowPage.PcPasswordLabel)
             throw new InvalidOperationException("An empty PC password could be confirmed or the field label was incorrect.");
         confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -749,7 +774,7 @@ public partial class MainWindow
             await capture("verify-batch-empty-password", true);
             if (view.GetStepContent(view.FinalStep) is not FrameworkElement body ||
                 !view.StepCard.IsAncestorOf(body) || !body.IsAncestorOf(view.Password) ||
-                !body.IsAncestorOf(view.Confirm) || view.ActiveControls.IsVisible)
+                !body.IsAncestorOf(view.Confirm))
                 throw new InvalidOperationException("Batch confirmation must stay inside the final wizard step.");
             CheckInlinePassword(view.Password, view.Confirm);
             view.Password.Password = "synthetic-batch-password";
