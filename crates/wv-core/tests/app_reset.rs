@@ -119,6 +119,7 @@ fn approved_interrupted_reset_can_resume_preserving_public_blocks_and_backups() 
         "monero/blocks/public.bin",
         "monero/watch/synthetic.dpapi",
         "desktop/providers.dpapi",
+        "desktop/address-protection.dpapi",
         "desktop/transaction-notifications.json",
         "desktop/my-independent-notes.txt",
         "independent.wvbackup",
@@ -142,6 +143,7 @@ fn approved_interrupted_reset_can_resume_preserving_public_blocks_and_backups() 
     }
     assert!(!dir.path().join("monero/watch/synthetic.dpapi").exists());
     assert!(!dir.path().join("desktop/providers.dpapi").exists());
+    assert!(!dir.path().join("desktop/address-protection.dpapi").exists());
     assert!(!dir
         .path()
         .join("desktop/transaction-notifications.json")

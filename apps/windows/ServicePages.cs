@@ -675,6 +675,7 @@ public partial class MainWindow
                     return;
                 }
                 restored = true;
+                ResetMonitor();
                 recoveryWizard.MoveTo(firstRestoreStep+2, "Loading profile…", true);
                 if(core.Remote is {} session)
                 {

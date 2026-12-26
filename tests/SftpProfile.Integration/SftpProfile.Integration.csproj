@@ -12,4 +12,6 @@
     <Compile Include="../../apps/windows/SftpOwnedLease.cs" Link="SftpOwnedLease.cs" />
     <Compile Include="../../apps/windows/LocalProfileLocation.cs" Link="LocalProfileLocation.cs" />
   </ItemGroup>
+  <ItemGroup><Compile Include="../../apps/windows/AddressRegistryClient.cs" Link="AddressRegistryClient.cs"/></ItemGroup>
+  <ItemGroup><Compile Include="../../apps/registry-setup/RegistryEnrollment.cs" Link="RegistryEnrollment.cs"/></ItemGroup>
 </Project>

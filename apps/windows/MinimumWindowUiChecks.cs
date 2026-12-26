@@ -41,7 +41,7 @@ public partial class MainWindow
             var sample = new List<HistoryRow>();
             var rand = new Random(703);
             int i = 0;
-            void Add(string group, string label, string network, string symbol, string balance, decimal rate, string who, string transfer)
+            KeyValuePair<string,JsonObject> Add(string group, string label, string network, string symbol, string balance, decimal rate, string who, string transfer)
             {
                 string Address()
                 {
@@ -79,6 +79,7 @@ public partial class MainWindow
                 var cents = PriceQuotes.ToCents(ExactUnits(transfer, asset.Decimals)!.Value, asset.Decimals, rate);
                 sample.Add(new HistoryRow(id + ":demo", Address(), group, label, symbol, NetworkLabel(network), i % 3 == 0 ? "Sent" : "Received", transfer, PriceQuotes.Money(cents, "USD"), "Confirmed", FluentTheme.FormatTimestamp(time), Text(r["address"]), "", time, AssetIcons.Image(symbol, 32).Source, cents, "Recorded at transfer", null, 12, true));
                 i++;
+                return new(id,item);
             }
             Add("Personal", "Everyday", "ethereum", "ETH", "1.8425", 2842m, "Ada Brooks", "0.125");
             Add("Studio", "Invoices", "base", "USDC", "1240.50", 1m, "Aster Studio", "320.00");
@@ -239,6 +240,654 @@ public partial class MainWindow
                 await Shot(name);
                 await Scroll(name + "-end", root, true);
                 Log(name + " nav " + (NavWallets.IsEnabled != locked));
+            }
+            if(Environment.GetCommandLineArgs().Contains("--ui-qa-protection"))
+            {
+                async Task Choose(string name)
+                {
+                    await Layout();
+                    var button=Descendants(PageHeading).Concat(Descendants(ContentHost)).OfType<Button>().First(b=>b.IsVisible && b.IsEnabled && AutomationProperties.GetName(b)==name);
+                    Click(button);
+                    await Layout();
+                }
+                void AssertProtection(bool ok,string name)
+                {
+                    if(!ok)throw new InvalidOperationException(name);
+                    Log("PASS "+name);
+                }
+                ResetMonitor();
+                LoadMonitor();
+                Add("Studio","Stable Tether","ethereum","USDT","122.0",1m,"Aster Studio","12.0");
+                Add("Studio","Travel Tether","solana","USDT","160.0",1m,"Ada Brooks","3.0");
+                AssertProtection(records.Values.Select(file=>(Network(file),AssetOf(file).Symbol)).Distinct().Count()==14,"All fourteen catalog pairs");
+                var eth=records.First(pair=>Network(pair.Value)=="ethereum");
+                var btc=records.First(pair=>Network(pair.Value)=="bitcoin");
+                var tron=records.First(pair=>Network(pair.Value)=="tron");
+                var linked=records.First(pair=>Network(pair.Value)=="base" && AssetOf(pair.Value).Symbol=="ETH");
+                Record(linked.Value)["address"]=Text(Record(eth.Value)["address"]);
+                var sameToken=records.First(pair=>Network(pair.Value)=="ethereum" && AssetOf(pair.Value).Symbol=="USDC");
+                Record(sameToken.Value)["address"]=Text(Record(eth.Value)["address"]);
+                AssertProtection(!Monitoring && !monitor.Enabled,"Monitoring requires opt-in on a profile without settings");
+                monitor.Enabled=true;
+                var common=monitor.Get(MonitorId(eth.Value));
+                AssertProtection(IsMonitorFixture && Monitoring && !File.Exists(Path.Combine(CoreClient.DataRoot,MonitorFile)),"Old profile opens without a migration write");
+                long now=AddressMonitor.Now;
+                common.Add(new("Signer verified","ethereum","0x"+new string('a',64),now-300,"Confirmed"));
+                common.Add(new("Receipt","ethereum","0x"+new string('b',64),now-120,"Confirmed"));
+                common.Checks["ethereum"]=new(now,"Blocks 22,015,120–22,015,139. Direct transactions only.",false);
+                var bitcoin=monitor.Get(MonitorId(btc.Value));
+                bitcoin.Generated=true;
+                bitcoin.Checks["bitcoin"]=new(now,"Esplora address history · latest page",true);
+                await Page("wallets");
+                RefreshWalletList();
+                if (Environment.GetCommandLineArgs().Contains("--ui-protection-preview"))
+                {
+                    if (!IsMonitorFixture) throw new InvalidOperationException("Isolated profile required.");
+                    await PreviewAddressProtection(btc.Key, eth.Key, Layout, Log);
+                    return;
+                }
+                await Shot("W01");
+                AssertProtection(VisibilityOf(linked.Value).Label=="Public key visible","Shared EVM identity");
+                AssertProtection(VisibilityOf(btc.Value).Label=="No exposure found","Scoped Bitcoin result");
+                AssertProtection(records.Values.Count(x=>MonitorId(x)==MonitorId(eth.Value))==3 && VisibilityOf(sameToken.Value).Label=="Received again","Shared token, network-scoped receipt");
+                AssertProtection(records.Values.All(x=>IndicatorFor(x)!=null),"Every pair has an indicator");
+                var table=dashboard!.Records;
+                var first=table.Items.OfType<WalletRow>().First(r=>r.Id==eth.Key);
+                var row=(DataGridRow)table.ItemContainerGenerator.ContainerFromItem(first);
+                var indicator=Descendants(row).OfType<AddressShield>().Single();
+                AssertProtection(indicator.DataContext is AddressIndicator {Label:"Received again"},"Bound shield");
+                var link=Descendants(row).OfType<TextBlock>().SelectMany(t=>t.Inlines.OfType<System.Windows.Documents.Hyperlink>()).Single();
+                link.RaiseEvent(new RoutedEventArgs(System.Windows.Documents.Hyperlink.ClickEvent));
+                await Layout();
+                AssertProtection(PageTitle.Text=="Address visibility","Wallet shield opens details");
+                Click(BackButton);
+                await Layout();
+                table=dashboard!.Records;
+                row=(DataGridRow)table.ItemContainerGenerator.ContainerFromItem(table.Items.OfType<WalletRow>().First(r=>r.Id==eth.Key));
+                Click(Descendants(row).OfType<Button>().Single());
+                await Shot("W02");
+                Click(dashboard.AddressVisibility);
+                await Shot("W05");
+                await Choose("Review receipt");
+                await Shot("W24");
+                var mute=Descendants(ContentHost).OfType<CheckBox>().Single(b=>b.IsVisible);
+                mute.IsChecked=true;
+                await Choose("Save preference");
+                UpdateStatusSnapshots();
+                AssertProtection(common.MuteReceipts && common.ReceivedAgain && Segment("address-protection").FullText=="Monitor only","Mute keeps the evidence");
+                await Choose("Review receipt");
+                Descendants(ContentHost).OfType<CheckBox>().Single(b=>b.IsVisible).IsChecked=false;
+                await Choose("Save preference");
+                await Choose("Address history");
+                await Shot("W06");
+                Click(BackButton);await Layout();
+                Click(BackButton);await Layout();
+                AssertProtection(dashboard!.Records.SelectedItem is WalletRow selected && selected.Id==eth.Key,"Back restores selection");
+                await Page("phone");
+                await Shot("W03");
+                await Choose("Address protection");
+                await Shot("W04");
+                await Choose("How it works");
+                await Shot("W32",true);
+                Click(BackButton);
+                await Choose("Settings");
+                await Shot("W07");
+                CheckBox Pref(string label) => Descendants(ContentHost).OfType<CheckBox>().Single(c=>c.Content?.ToString()==label);
+                Pref("Show shields in Wallets").IsChecked=false;
+                Pref("Flag later receipts in Activity & status").IsChecked=false;
+                await Choose("Cancel");
+                AssertProtection(monitor.ShowIndicators && monitor.NotifyReceipts,"Cancel settings keeps both preferences");
+                await Choose("Settings");
+                Pref("Show shields in Wallets").IsChecked=false;
+                await Choose("Save settings");
+                UpdateStatusSnapshots();
+                AssertProtection(IndicatorFor(eth.Value)==null && Segment("address-protection").FullText=="Review receipts","Hide shields independently");
+                await Choose("Settings");
+                Pref("Show shields in Wallets").IsChecked=true;
+                Pref("Flag later receipts in Activity & status").IsChecked=false;
+                await Choose("Save settings");
+                UpdateStatusSnapshots();
+                AssertProtection(IndicatorFor(eth.Value)!=null && Segment("address-protection").FullText=="Monitor only","Mute receipt notices independently");
+                await Choose("Settings");
+                Pref("Flag later receipts in Activity & status").IsChecked=true;
+                Descendants(ContentHost).OfType<ComboBox>().Single().SelectedIndex=1;
+                await Choose("Save settings");
+                AssertProtection(!monitor.Enabled && common.Evidence!=null,"Off retains evidence");
+                AssertProtection(!bitcoin.Checks["bitcoin"].Complete,"Off invalidates old coverage");
+                await Shot("W07-off");
+                await Page("wallets");
+                AssertProtection(!Descendants(ContentHost).OfType<AddressShield>().Any(e=>e.IsVisible),"Off hides shields");
+                await Shot("W01-off");
+                ResetMonitor();LoadMonitor();
+                AssertProtection(!Monitoring && Observations(eth.Value).Evidence==common.Evidence,"Off persists across reload without discarding history");
+                var offFile=File.ReadAllBytes(Path.Combine(CoreClient.DataRoot,MonitorFile));
+                int ordinaryPairs=0;
+                foreach(var entry in records.GroupBy(p=>(Network(p.Value),AssetOf(p.Value).Symbol)).Select(g=>g.First()).ToArray())
+                {
+                    AssertProtection(PaymentRole(entry.Key,entry.Value)=="" && !ReserveShortcut(entry.Value),"Ordinary sender and receiver "+entry.Key);
+                    MonitorSigned(entry.Key,new string('d',64),"Signed locally");
+                    if(Network(entry.Value)=="monero")continue; // Dedicated Monero flow.
+                    selectedId=entry.Key;
+                    await OpenSendCrypto();
+                    await Layout();
+                    AssertProtection(sendView is {} ordinary && !ordinary.RecipientAddress.IsReadOnly && ordinary.RecipientAddress.Text=="" &&
+                        ordinary.ChangeOptions.Visibility==Visibility.Collapsed && !ordinary.OfflineSigning.IsChecked.GetValueOrDefault() && pendingSendDraft==null && moveOffers.Count==0,
+                        "Ordinary Send Crypto with no registered destination "+Network(entry.Value)+" "+AssetOf(entry.Value).Symbol);
+                    ordinaryPairs++;
+                    if(entry.Key==eth.Key)await Shot("W07-send");
+                    await Page("wallets");
+                }
+                AssertProtection(ordinaryPairs==13 && File.ReadAllBytes(Path.Combine(CoreClient.DataRoot,MonitorFile)).SequenceEqual(offFile),
+                    "Off leaves monitoring data unchanged for all catalog pairs");
+                common=Observations(eth.Value);
+                bitcoin=Observations(btc.Value);
+                await Page("phone");
+                await Choose("Address protection");
+                await Choose("Settings");
+                Descendants(ContentHost).OfType<ComboBox>().Single().SelectedIndex=0;
+                await Choose("Save settings");
+                await Choose("Check history");
+                await Shot("W31-permission");
+                await Choose("Settings");
+                Descendants(ContentHost).OfType<CheckBox>().First(c=>c.Content?.ToString()=="Allow additional history checks").IsChecked=true;
+                await Choose("Save settings");
+                await Shot("W31-check");
+                await Choose("Check now");
+                await Shot("W31-failed");
+                AssertProtection(common.Evidence!=null && balances.ContainsKey(eth.Key),"Invalid result retains evidence and balance");
+                await Choose("Cancel");
+                int requests=0;
+                core.ExecuteForSmokeTest=(request,_,_,_)=>{
+                    if(request.GetValueOrDefault("action")?.ToString()!="address_history")return Task.FromResult(new JsonObject());
+                    requests++;
+                    return Task.FromResult(new JsonObject {["entries"]=new JsonArray(),["address"]=Text(Record(eth.Value)["address"]),
+                        ["network"]="ethereum",["mainnet_verified"]=true,["scope"]="Last 20 blocks · direct transactions"});
+                };
+                ShowKeyProtection(eth.Key,()=>ShowAddressProtection());
+                await Choose("Check history");
+                AssertProtection(requests==0,"No request before Check now");
+                await Choose("Check now");
+                await Layout();
+                AssertProtection(requests==1 && common.Checks["ethereum"].Range.StartsWith("Last 20") && PageTitle.Text=="Address visibility","One explicit history request");
+                await Shot("W31-checked");
+                core.ExecuteForSmokeTest=async (_,_,_,token)=>{await Task.Delay(20000,token);return new JsonObject();};
+                await Choose("Check history");
+                await Choose("Check now");
+                await Choose("Cancel");
+                await Layout();
+                AssertProtection(Descendants(ContentHost).OfType<TextBlock>().Any(t=>t.Text=="Check cancelled."),"Manual check cancellation");
+                await Shot("W31-cancel");
+                core.ExecuteForSmokeTest=fixture;
+                void Overview()=>ShowAddressProtection();
+                ShowKeyProtection(tron.Key,Overview);
+                await Shot("W31");
+                await Choose("Used elsewhere");
+                await Shot("W33");
+                await Choose("Cancel");
+                AssertProtection(Observations(tron.Value).Declared==0,"Cancel manual report");
+                await Choose("Used elsewhere");
+                await Choose("Mark as used");
+                AssertProtection(VisibilityOf(tron.Value).Label=="Used elsewhere","User report");
+                await Shot("W33-saved");
+                ShowKeyProtection(records.First(p=>Network(p.Value)=="solana").Key,Overview);
+                await Shot("W31-sol");
+                ShowKeyProtection(records.First(p=>Network(p.Value)=="monero").Key,Overview);
+                await Shot("W31-xmr");
+                await Choose("Receiving subaddress");
+                AssertProtection(BackButton.IsVisible,"Monero subaddress back navigation");
+                await Shot("W31-subaddress");
+                Click(BackButton);
+                MonitorSigned(btc.Key,new string('d',64),"Signed locally");
+                await Page("wallets");
+                selectedId=btc.Key;
+                await OpenSendCrypto();await Layout();
+                AssertProtection(sendView is {} ordinaryBtc && ordinaryBtc.ChangeOptions.IsVisible && ordinaryBtc.FreshChange.IsChecked==false,
+                    "Bitcoin change remains optional when monitoring is on");
+                sendView!.FreshChange.IsChecked=true;
+                AssertProtection(!sendView.OfflineSigning.IsEnabled,"No offline downgrade for registered change");
+                await Shot("W15-change");
+                await Page("phone");ShowChangeStatus(btc.Key,Overview);await Shot("W22-change");
+                await Page("wallets");
+                var previewBtc=new JsonObject{["recipient"]="SYNTHETIC-DEMO",["amount"]="0.001",["symbol"]="BTC",
+                    ["fee"]="0.00001",["fee_symbol"]="BTC",["change"]="0.00019",["change_address"]="SYNTHETIC-CHANGE-00000000000000000000000000"};
+                var noChange=previewBtc.DeepClone();
+                noChange["change"]="0";
+                AssertProtection(BitcoinChangeDetails(noChange).Trim()=="Change: None","No fictitious output for zero BTC change");
+                string PaymentExample(JsonNode s)=>Ui.F("Ui_PaymentPages_041","Bitcoin",Text(s["recipient"]),Text(s["amount"]),"BTC",Text(s["fee"]),"BTC")+BitcoinChangeDetails(s);
+                foreach(var example in new JsonNode[]{previewBtc,noChange})
+                {
+                    var decision=Ask("Review payment",PaymentExample(example),payment:true);
+                    await Shot(example==previewBtc?"W16":"W18");
+                    AssertProtection(Descendants(ContentHost).OfType<TextBlock>().Any(x=>x.Text.Contains(BitcoinChangeDetails(example))),"Bitcoin change in review");
+                    cancelInteraction!();
+                    AssertProtection(!await decision,"Cancel payment review without signing");
+                }
+                ShowOfflineSigned(btc.Value,btc.Key,providers["bitcoin"],previewBtc,new JsonObject(),new string('d',64),storageEpoch,false);
+                await Shot("W29");
+                ShowKeyProtection(btc.Key,Overview);
+                AssertProtection(VisibilityOf(btc.Value).Label=="Publication unknown","Local signature only");
+                await Shot("W29-observation");
+                MonitorSigned(btc.Key,new string('d',64),"Submitted");
+                AssertProtection(VisibilityOf(btc.Value).Label=="Public key visible","Accepted submission");
+                ShowKeyProtection(btc.Key,Overview);
+                await Shot("W05-visible");
+                await Choose("Test recovery");
+                await Shot("W12");
+                AssertProtection(PageHost.Content is WizardFlowPage && Descendants(PageHost).OfType<Button>().Any(b=>AutomationProperties.GetName(b)=="Test recovery" && !b.IsEnabled),"Audit requires a backup and password");
+                ShowAddressAuditResult(btc.Key,()=>ShowKeyProtection(btc.Key,Overview));
+                await Shot("W12-result");
+                await Choose("Done");
+                AssertProtection(PageTitle.Text=="Address visibility","Audit returns to selected key");
+                void ReceivePreview()=>ShowReceivingRequest("SYNTHETIC-DEMO-NOT-A-BITCOIN-ADDRESS",
+                    Guid.Parse("12000000-1111-2222-3333-444444444444"),Overview,Overview,
+                    ()=>ShowReceiveUnavailable(ReceivePreview,Overview,Overview));
+                ReceivePreview();
+                await Shot("W14");
+                AssertProtection(Descendants(ContentHost).OfType<PixelQrImage>().Count()==1,"Single receiving QR in the card");
+                await Choose("New request");
+                await Shot("W34-receive");
+                AssertProtection(!Descendants(ContentHost).OfType<PixelQrImage>().Any(),"Blocked request never reveals a QR");
+                await Choose("Retry");
+                AssertProtection(Descendants(ContentHost).OfType<TextBlock>().Any(x=>x.Text=="Receiving request 12000000"),"Retry keeps original request");
+                ShowKeyProtection(btc.Key,Overview);
+                await Choose("Bitcoin addresses");
+                await Shot("W09-addresses");
+                var prevTime=balanceTimes.GetValueOrDefault(btc.Key);
+                balanceTimes[btc.Key]=DateTimeOffset.UtcNow.AddDays(-1);
+                BitcoinAddresses(btc.Key,Overview);
+                await Shot("W09-stale");
+                AssertProtection(Descendants(ContentHost).OfType<TextBlock>().Any(x=>x.Text=="Total unavailable"),"Missing balances never treated as zero");
+                if(prevTime==default)balanceTimes.Remove(btc.Key);else balanceTimes[btc.Key]=prevTime;
+                ShowKeyProtection(btc.Key,Overview);
+                await Choose("Address reserve");
+                await Shot("W09");
+                await Choose("Prepare addresses");
+                await Shot("W10");
+                var amountField=Descendants(ContentHost).OfType<TextBox>().Single(b=>b.Text=="4" && b.IsVisible);
+                amountField.Text="481";
+                await Layout();
+                AssertProtection(Descendants(ContentHost).OfType<TextBlock>().Any(x=>x.Text.StartsWith("Choose between 1 and 10")),"Reserve capacity refusal");
+                await Shot("W10-limit");
+                amountField.Text="0";
+                await Layout();
+                AssertProtection(!Descendants(ContentHost).OfType<Button>().Single(b=>AutomationProperties.GetName(b)=="Create keys").IsEnabled,"No empty reserve");
+                amountField.Text="2";
+                var reserveId=Guid.NewGuid();
+                var reserveLabels=new List<string>();
+                var sampleReserve=await ExecuteCreateBatch(new(){["action"]="create_offline",["name"]="QA",["wallet_id"]=Guid.NewGuid().ToString(),
+                    ["label"]="Reserve Receive "+reserveId,["_reserve_batch"]=true},[TokenAssets.ForNetwork("bitcoin").First()],2,
+                    CancellationToken.None,null,(item,_)=>{
+                        reserveLabels.Add((string)item["label"]!);
+                        return Task.FromResult(new JsonObject{["vault_id"]=Guid.NewGuid().ToString()});
+                    });
+                AssertProtection(reserveLabels.SequenceEqual(new[]{"Reserve Receive "+reserveId+" #1/2","Reserve Receive "+reserveId+" #2/2"}) &&
+                    sampleReserve["created"]!.AsArray().Count==2,"Prepared key labels bind the batch and sequence");
+                Click(((WizardFlowPage)PageHost.Content).Back);
+                await Choose("Test recovery");
+                await Shot("W12-reserve");
+                await Choose("Cancel test");
+                AssertProtection(PageTitle.Text=="Address reserve","Reserve test can be dismissed");
+                var guarded=(JsonObject)btc.Value.DeepClone();
+                AssertProtection(!IsReserveEntry(guarded),"Ordinary record keeps its receive shortcut");
+                foreach(var kind in new[]{"Change","Transfer","Receive"})
+                {
+                    Record(guarded)["label"]="Reserve "+kind+" "+reserveId+" #1";
+                    AssertProtection(ReserveShortcut(guarded) && !RoleEligible(btc.Key,guarded) &&
+                        !Descendants(ContentHost).OfType<PixelQrImage>().Any(),"Unissued "+kind+" cannot be offered as a receiving request or Vault");
+                }
+                await Shot("W08-locked");
+                var auditId=Guid.Parse("12500000-1111-2222-3333-444444444444");
+                var fixtures=new List<string>();
+                try
+                {
+                    for(int position=1;position<=2;position++)
+                    {
+                        var entry=(JsonObject)btc.Value.DeepClone();
+                        string key=Guid.NewGuid().ToString();
+                        Header(entry)["vault_id"]=key;
+                        Record(entry)["label"]=$"Reserve Change {auditId:D} #{position}/2";
+                        Record(entry)["address"]="SYNTHETIC-DEMO-ADDRESS-"+position;
+                        fixtures.Add(key);
+                        records[key]=entry;
+                        ShowAddressAudit(key,Overview);
+                        await Layout();
+                        if(position==1)
+                        {
+                            AssertProtection(Descendants(ContentHost).OfType<TextBlock>().Any(x=>x.Text=="Incomplete reserve"),"Missing member blocks reserve recovery");
+                            await Shot("W12-incomplete");
+                        }
+                    }
+                    var slot=ParseReserve(records[fixtures[0]])!;
+                    AssertProtection(ReserveMembers(slot,records[fixtures[0]])!.SequenceEqual(fixtures) && PageHost.Content is WizardFlowPage,"Full batch follows creation order in recovery wizard");
+                    await Shot("W12-batch");
+                    var optical=Descendants(ContentHost).OfType<CheckBox>().SingleOrDefault(c=>c.Content as string=="Scan the request by QR");
+                    AssertProtection((optical!=null)==!standardProtection,"Only Maximum reserves offer QR + encrypted return");
+                    if(optical!=null)
+                    {
+                        optical.IsChecked=true;
+                        await Layout();
+                        await Shot("W12-qr");
+                    }
+                    ShowReserveAuditResult(slot,new string('1',64),new string('2',64),new JsonObject(),Overview);
+                    await Layout();
+                    AssertProtection(Descendants(ContentHost).OfType<Button>().Any(b=>AutomationProperties.GetName(b)=="Save address list" && !b.IsEnabled),"Synthetic results cannot be exported");
+                    await Shot("W12-batch-result");
+                    Record(records[fixtures[1]])["label"]=$"Reserve Change {auditId:D} #1/2";
+                    AssertProtection(ReserveMembers(slot,records[fixtures[0]])==null,"Duplicate batch slot blocks proof");
+                }
+                finally{foreach(string key in fixtures)records.Remove(key);}
+                ShowKeyProtection(eth.Key,Overview);
+                await Choose("Preview payment");
+                await Shot("W19");
+                await Choose("Not now");
+                AssertProtection(PageTitle.Text=="Address visibility","No follow-up after decline");
+                await Choose("Preview payment");
+                await Choose("Review transfer");
+                await Shot("W20");
+                await Choose("Review plan");
+                await Shot("W21");
+                await Choose("Preview progress");
+                await Shot("W22");
+                await Choose("Check status");
+                AssertProtection(!Descendants(ContentHost).OfType<Button>().Single(x=>x.IsVisible && AutomationProperties.GetName(x)=="Continue remaining").IsEnabled,"No repeat after unknown submission");
+                await Choose("Close");
+                await Choose("Preview expired quote");
+                await Shot("W37");
+                await Choose("Continue remaining");
+                AssertProtection(!Descendants(ContentHost).OfType<TextBlock>().Any(x=>x.IsVisible && x.Text.Contains("USDC")),"Already confirmed tokens cannot be repeated");
+                await Choose("Edit plan");
+                await Choose("Close");
+                await Choose("Preview fee limit");
+                await Shot("W35");
+                await Choose("Edit rules");
+                await Shot("W35-rules");
+                var cap=Descendants(ContentHost).OfType<TextBox>().Single(b=>b.Text=="2.50" && b.IsVisible);
+                cap.Text="0";
+                await Layout();
+                AssertProtection(!Descendants(ContentHost).OfType<Button>().Single(b=>AutomationProperties.GetName(b)=="Apply limits").IsEnabled,"Reject zero fee cap");
+                cap.Text="2.00";
+                await Choose("Apply limits");
+                AssertProtection(Descendants(ContentHost).OfType<TextBlock>().Any(x=>x.Text.Contains("$2.00")),"Both fee limits enforced");
+                await Choose("Not now");
+                await Choose("Preview completion");
+                await Shot("W23");
+                await Choose("Done");
+                await Choose("Preview fee limit");
+                await Choose("Refresh estimate");
+                AssertProtection(Descendants(ContentHost).OfType<TextBlock>().Any(x=>x.IsVisible && x.Text.StartsWith("$2.50")),"Refresh recomputes fee preview");
+                await Choose("Not now");
+                await Choose("Edit plan");
+                var token=Descendants(ContentHost).OfType<CheckBox>().Single(x=>x.IsVisible && Equals(x.Content,"840 USDC"));
+                token.IsChecked=false;
+                await Choose("Review plan");
+                AssertProtection(Descendants(ContentHost).OfType<TextBlock>().Any(x=>x.IsVisible && x.Text=="0.0004 ETH"),"Transfer preview excludes unchecked token fee");
+                await Choose("Cancel");
+                AssertProtection(PageTitle.Text=="Address visibility","Transfer preview cancel");
+                UpdateStatusSnapshots();
+                ShowActivityPanel("Status");activityPanel?.FocusStatus("address-protection");
+                await Layout();
+                await Shot("W26");
+                CloseActivityPanel();
+                OpenActivityDestination("address-protection");
+                AssertProtection(PageTitle.Text=="Address protection","Status deep link");
+                await Page("history");
+                await ShowHistory((request, _) => Task.FromResult(new JsonObject { ["entries"] = new JsonArray(), ["next"] = "more" }));
+                await Layout();
+                historyRows!.Clear();
+                foreach(var item in sample)historyRows.Add(item);
+                refreshHistorySummary?.Invoke();
+                await Layout();
+                var txRow=(DataGridRow)transactionView!.Rows.ItemContainerGenerator.ContainerFromIndex(0);
+                Click(Descendants(txRow).OfType<Button>().Single());
+                await Shot("W25");
+                await Choose("Address visibility");
+                AssertProtection(PageTitle.Text=="Address visibility","Transaction to key details");
+                var selectedTx=((HistoryRow)txRow.Item).Key;
+                Click(BackButton);
+                await Layout();
+                AssertProtection(transactionView!.Rows.SelectedItem is HistoryRow restoredTx && restoredTx.Key==selectedTx && transactionView.Details.IsVisible,"Transaction selection restored");
+                var exported=activityHub!.ExportRedacted()+activityHub.ExportText();
+                AssertProtection(!exported.Contains(Text(Record(eth.Value)["address"])) && !exported.Contains(MonitorId(eth.Value)) && !exported.Contains(common.Evidence!.Tx),"Activity exports omit address links");
+                activityHub.ClearNonRunning();
+                AssertProtection(Observations(eth.Value).Evidence==common.Evidence && common.ReceivedAgain,"Clearing Activity keeps evidence");
+                await SaveMonitor();
+                var stored=Path.Combine(CoreClient.DataRoot,MonitorFile);
+                AssertProtection(IsMonitorFixture && File.Exists(stored) && !System.Text.Encoding.UTF8.GetString(File.ReadAllBytes(stored)).Contains("Signer verified"),"Fixture DPAPI file");
+                PrivacyOverlay.Visibility=Visibility.Visible;
+                UpdateActivityPrivacy();
+                UpdateStatusSnapshots();
+                AssertProtection(!Monitoring && IndicatorFor(eth.Value)==null && Segment("address-protection").Facts.All(f=>f.Value=="Hidden"),"Privacy overlay hides address data");
+                ResetMonitor();
+                LoadMonitor();
+                Navigate("wallets");
+                AssertProtection(monitorScope==null && dashboard!.Records.Items.OfType<WalletRow>().All(r=>r.Indicator==null),"No monitor load behind lock screen");
+                DisplayUnlockedStorage();
+                await Layout();
+                AssertProtection(dashboard!.Records.Items.OfType<WalletRow>().First(r=>r.Id==eth.Key).Indicator?.Label=="Received again","Unlock restores wallet shields without navigation");
+                AssertProtection(VisibilityOf(btc.Value).Label=="Public key visible" && monitor.AllowChecks && Observations(tron.Value).Declared>0,"Reload after DPAPI save");
+                Add("Personal","Savings","ethereum","ETH","9.5",2842m,"Atlas Travel","0.7");
+                var savings=records.Last(p=>Network(p.Value)=="ethereum" && AssetOf(p.Value).Symbol=="ETH");
+                await Page("phone");
+                ShowAddressProtection();
+                await Choose("Vault and spending");
+                var roles=Descendants(ContentHost).OfType<AccessibleComboBox>().Where(c=>c.IsVisible).ToArray();
+                roles[0].SelectedItem=roles[0].Items.Cast<string>().First(x=>x.EndsWith(" · Ethereum"));
+                roles[1].SelectedIndex=0;
+                roles[2].SelectedIndex=0;
+                await Layout();
+                AssertProtection(!Descendants(ContentHost).OfType<Button>().Single(b=>AutomationProperties.GetName(b)=="Save roles").IsEnabled,"Duplicate role assignment blocked");
+                roles[1].SelectedIndex=1;
+                roles[3].SelectedIndex=2;
+                await Shot("W35-auto");
+                roles[3].SelectedIndex=1;
+                await Choose("Save roles");
+                ResetMonitor();LoadMonitor();
+                AssertProtection(PaymentRole(eth.Key,eth.Value)=="Spending" && PaymentRole(savings.Key,savings.Value)=="Vault","Verified roles persist under DPAPI");
+                ShowAddressProtection();
+                await Choose("Vault and spending");
+                await Shot("W27");
+                await Choose("Review top-up");
+                await Shot("W27-review");
+                AssertProtection(!Descendants(ContentHost).OfType<Button>().Single(b=>AutomationProperties.GetName(b)=="Enter amount").IsEnabled,"Top-up cannot send from the fixture");
+                await Page("address_book");
+                var recipient=people.Last(p=>p.Name=="Atlas Travel" && p.Symbol=="ETH");
+                var offerTx="0x"+new string('e',64);
+                TrackMoveOffer(eth.Key,offerTx,Text(Record(savings.Value)["address"]));
+                AssertProtection(moveOffers.Count==0,"Internal payment does not prompt");
+                TrackMoveOffer(eth.Key,offerTx,recipient.Address);
+                AssertProtection(moveOffers.Count==1 && !moveOffers.Values.Single().Confirmed,"No review before confirmation");
+                ConfirmMoveOffer(eth.Key,offerTx);
+                ConfirmMoveOffer(eth.Key,offerTx);
+                ShowAddressProtection();
+                await Shot("W19-ask");
+                await Choose("Review transfer");
+                await Shot("W20-review");
+                await Choose("Use a fresh destination");
+                await Shot("W20-reserve");
+                AssertProtection(PageHost.Content is WizardFlowPage && !Descendants(ContentHost).OfType<Button>().Single(b=>AutomationProperties.GetName(b)=="Reserve address").IsEnabled,
+                    "Synthetic transfer preview cannot allocate or sign");
+                ShowAddressProtection();
+                await Choose("Not now");
+                ConfirmMoveOffer(eth.Key,offerTx);
+                AssertProtection(moveOffers.Count==0,"Not now dismisses repeated confirmation");
+                var originEvent=new VisibilityEvent("Submitted","ethereum",offerTx,AddressMonitor.Now,"Accepted");
+                var originData=monitor.Get(MonitorId(eth.Value));
+                originData.Add(originEvent);
+                ProtectionHistory(eth.Key,()=>ShowAddressProtection());
+                await Choose("Transfer status");
+                await Shot("W22-status");
+                AssertProtection(!Descendants(ContentHost).OfType<Button>().Single(b=>AutomationProperties.GetName(b)=="Check registry").IsEnabled,
+                    "Transfer status is read only in a synthetic profile");
+                AssertProtection(MoveTx(offerTx)==MoveTx(offerTx.ToUpperInvariant()) && MoveTx(offerTx)==new string('e',64),
+                    "Stable transaction ID after restart");
+                var transferEntry=new JsonObject{["txid"]=offerTx,["direction"]="Sent",["amount"]="1",
+                    ["symbol"]="ETH",["state"]="Confirmed",["confirmations"]=2L};
+                var transferHistory=new JsonObject{["entries"]=new JsonArray(transferEntry),["network"]="ethereum",
+                    ["address"]="test",["symbol"]="ETH",["mainnet_verified"]=true};
+                string Observation()=>TransferObservation(transferHistory,AssetOf(eth.Value),"test",MoveTx(offerTx));
+                AssertProtection(Observation().Contains("confirmed outgoing"),"Confirmed transfer requires a matching outgoing transaction");
+                transferEntry["state"]="Pending";
+                AssertProtection(Observation().Contains("pending transfer"),"Pending transfer is not confirmed");
+                transferEntry["txid"]=new string('f',64);
+                AssertProtection(Observation().Contains("unknown"),"Missing transaction is not a failure or a confirmation");
+                transferHistory["network"]="base";
+                bool rejectedNetwork=false;
+                try{Observation();}catch(InvalidDataException){rejectedNetwork=true;}
+                AssertProtection(rejectedNetwork,"Transfer status rejects a different network");
+                originData.Events.Remove(originEvent);
+                ShowAddressProtection();
+                TrackMoveOffer(eth.Key,offerTx,recipient.Address);
+                ConfirmMoveOffer(eth.Key,offerTx);
+                TrackMoveOffer(eth.Key,"0x"+new string('a',64),Text(Record(savings.Value)["address"]));
+                AssertProtection(moveOffers.Count==0,"A later internal payment withdraws the previous review");
+                var roleScope=RoleGroup(eth.Value)!;
+                monitor.Roles[roleScope]=monitor.Roles[roleScope] with {AfterPayment="Prepare"};
+                TrackMoveOffer(eth.Key,offerTx,recipient.Address);
+                ConfirmMoveOffer(eth.Key,offerTx);
+                ShowAddressProtection();
+                await Layout();
+                AssertProtection(!Descendants(ContentHost).OfType<Button>().Single(b=>AutomationProperties.GetName(b)=="Review in Send Crypto").IsEnabled,
+                    "Auto preparation stops at review");
+                await Choose("Not now");
+                await Page("address_book");
+                await ShowSendingWalletChooser(recipient,[savings,eth]);
+                await Shot("W28");
+                var pick=Descendants(ContentHost).OfType<DataGrid>().Single(t=>t.IsVisible);
+                AssertProtection(pick.SelectedItem is SenderChoice { Role:"Spending" } c && c.Id==eth.Key,"Spending suggested even when Vault appears first");
+                verified.Remove(savings.Key);
+                AssertProtection(PaymentRole(eth.Key,eth.Value)=="","Unverified peer disables role suggestions");
+                await ShowSendingWalletChooser(recipient,[savings,eth]);
+                await Layout();
+                AssertProtection(Descendants(ContentHost).OfType<DataGrid>().Single(t=>t.IsVisible).SelectedItem==null,
+                    "No Vault fallback when the pair is not verified");
+                verified.Add(savings.Key);
+                foreach(var n in new[]{"bitcoin","base","arbitrum","tron"})
+                {
+                    var primary=records.First(p=>Network(p.Value)==n && AssetOf(p.Value).Contract==null);
+                    var peer=Add("Personal","Role QA",n,AssetOf(primary.Value).Symbol,"1",1m,"Role QA","0.1");
+                    var scope=RoleGroup(primary.Value);
+                    AssertProtection(scope!=null && scope==RoleGroup(peer.Value),"Native role group "+n);
+                    monitor.Roles[scope!]=new(MonitorId(peer.Value),MonitorId(primary.Value),true);
+                    AssertProtection(PaymentRole(primary.Key,primary.Value)=="Spending" && PaymentRole(peer.Key,peer.Value)=="Vault",
+                        "Verified role pair "+n);
+                    verified.Remove(peer.Key);
+                    AssertProtection(PaymentRole(primary.Key,primary.Value)=="","Unverified peer blocks "+n);
+                    monitor.Roles.Remove(scope!);
+                    records.Remove(peer.Key);
+                }
+                AssertProtection(records.Values.Where(f=>AssetOf(f).Contract!=null || Network(f) is "solana" or "monero")
+                    .All(f=>RoleGroup(f)==null),"Roles do not cross token or unsupported networks");
+                foreach(var family in new[]{"bitcoin","ethereum","base","arbitrum","tron"}){
+                    var pay=records.First(p=>Network(p.Value)==family && AssetOf(p.Value).Contract==null && !IsReserveEntry(p.Value));
+                    var payKey=pay.Key;
+                    var asset=AssetOf(pay.Value);
+                    var scopeQA=RoleGroup(pay.Value)!;
+                    var profileQA=Guid.NewGuid();
+                    var walletQA=Guid.Parse(WalletIdOf(pay.Value));
+                    var keeper=Add("Personal","New Vault QA",family,asset.Symbol,"1",1m,"Spending QA","0.1");
+                    var batchQA=Guid.NewGuid();
+                    var memberQA=Guid.NewGuid();
+                    var memberIdQA=memberQA.ToString("D");
+                    var reserveQA=pay.Value.DeepClone().AsObject();
+                    var hQA=Header(reserveQA);
+                    hQA["vault_id"]=memberIdQA;
+                    hQA["credential_id"]=profileQA.ToString("D");
+                    hQA["revision"]=3UL;hQA["factor_epoch"]=4U;
+                    hQA["wallet_id"]=walletQA.ToString("D");
+                    var destQA=people.Last().Address;
+                    Record(reserveQA)["address"]=destQA;
+                    Record(reserveQA)["label"]=$"Reserve Transfer {batchQA:D} #1/1";
+                    var clientQA=new AddressRegistryClient("localhost",22,"test","",profileQA,walletQA,Guid.NewGuid(),1,batchQA,new string('d',64),"Standard",false,"",family,"Transfer");
+                    var rolesQA=new WalletRoles(MonitorId(keeper.Value),MonitorId(pay.Value),true);
+                    var oldQA=monitor.Roles.GetValueOrDefault(scopeQA);
+                    monitor.Roles[scopeQA]=rolesQA;
+                    var txQA=new string('a',64);
+                    var offeredQA=new MoveOffer(payKey,keeper.Key,scopeQA,rolesQA,txQA,"external-fixture",storageEpoch,true);
+                    var moveQA=new RegisteredMove(offeredQA,profileQA,walletQA,clientQA.Generation,batchQA,clientQA.Commitment,clientQA.TransferId(Guid.Parse(payKey),txQA),memberQA,destQA,3UL,4U,[asset.Symbol],[]);
+                    records.Add(memberIdQA,reserveQA);verified.Add(memberIdQA);
+                    AssertProtection(CurrentOffer(offeredQA)&&CurrentDestination(moveQA,clientQA),"Eligible verified Transfer reserve "+family);
+                    AssertProtection(!CurrentDestination(moveQA with {Revision=2UL},clientQA) && !CurrentDestination(moveQA with {FactorEpoch=5U},clientQA),"Reject key revision and epoch mismatch "+family);
+                    AssertProtection(!CurrentDestination(moveQA with {Address=destQA+"0"},clientQA)&& !CurrentDestination(moveQA,clientQA with {Purpose="Receive"}),"Reject address or purpose mismatch "+family);
+                    AssertProtection(!CurrentDestination(moveQA with {Generation=Guid.NewGuid()},clientQA)&& !CurrentDestination(moveQA with {Request=Guid.NewGuid()},clientQA),"Reject generation or request mismatch "+family);
+                    verified.Remove(memberIdQA);
+                    AssertProtection(!CurrentDestination(moveQA,clientQA),"Reject unverified reserve member "+family);
+                    verified.Add(memberIdQA);
+                    Record(reserveQA)["label"]=$"Reserve Transfer {batchQA:D} #1/2";
+                    AssertProtection(!CurrentDestination(moveQA,clientQA),"Reject incomplete destination batch "+family);
+                    Record(reserveQA)["label"]=$"Reserve Transfer {batchQA:D} #1/1";
+                    AssertProtection(CurrentDestination(moveQA,clientQA),"Restored exact member "+family);
+                    var tmpQA=Guid.NewGuid().ToString();
+                    records[tmpQA]=reserveQA.DeepClone().AsObject();
+                    Record(records[tmpQA])["label"]="Duplicate";Header(records[tmpQA])["vault_id"]=tmpQA;
+                    AssertProtection(!CurrentDestination(moveQA,clientQA),"Reject duplicate address "+family);
+                    records.Remove(tmpQA);
+                    if(family!="bitcoin")
+                    {
+                        var tokenQA=TokenAssets.ForNetwork(family).First(a=>a.Contract!=null);
+                        string newId=Guid.NewGuid().ToString();
+                        var linkedQA=reserveQA.DeepClone().AsObject();
+                        Header(linkedQA)["vault_id"]=newId;
+                        Record(linkedQA)["asset"]=JsonSerializer.SerializeToNode(tokenQA.Json());
+                        Record(linkedQA)["label"]=$"Transfer asset {memberIdQA} {tokenQA.Symbol}";
+                        records.Add(newId,linkedQA);
+                        AssertProtection(SenderFor(memberIdQA,tokenQA.Symbol)==null,"Unverified token blocked "+family);
+                        verified.Add(newId);
+                        AssertProtection(SenderFor(memberIdQA,tokenQA.Symbol)==newId && IsReserveEntry(linkedQA),
+                            "Verified matched companion "+family);
+                        Record(linkedQA)["asset"]!["contract"]="invalid";
+                        AssertProtection(SenderFor(memberIdQA,tokenQA.Symbol)==null,"Unknown contract blocked "+family);
+                        verified.Remove(newId);records.Remove(newId);
+                    }
+                    var prevId=selectedId;
+                    var prevProvider=providers[family];
+                    providers.Remove(family);
+                    selectedId=payKey;
+                    pendingSendDraft=new(payKey,storageEpoch,destQA,"",asset.Symbol,false,null,false,"",moveQA);
+                    await OpenSendCrypto();await Layout();
+                    AssertProtection(sendView is {} formQA && ReferenceEquals(ContentHost.Content,formQA) &&
+                     formQA.RecipientAddress.IsReadOnly && formQA.RecipientAddress.Text==destQA && !formQA.OpenBook.IsEnabled &&
+                     !formQA.OfflineSigning.IsVisible && !formQA.Continue.IsEnabled,"Recipient locked and no provider prevents send "+family);
+                    await Shot("transfer-"+family);
+                    providers[family]=prevProvider;
+                    await Page("address_book");
+                    selectedId=prevId;
+                    monitor.Get(MonitorId(reserveQA)).Add(new VisibilityEvent("Submitted",family,family is "ethereum" or "base" or "arbitrum"?"0x"+txQA:txQA,AddressMonitor.Now,"Accepted"));
+                    AssertProtection(!CurrentDestination(moveQA,clientQA),"Reject previously active destination "+family);
+                    monitor.Keys.Remove(MonitorId(reserveQA));
+                    records.Remove(memberIdQA);verified.Remove(memberIdQA);
+                    records.Remove(keeper.Key);verified.Remove(keeper.Key);
+                    if(oldQA==null)monitor.Roles.Remove(scopeQA);else monitor.Roles[scopeQA]=oldQA;
+                }
+                AssertProtection(WithinLimits(50000,2,1,250,2,1,50,250,false,50000) &&
+                    !WithinLimits(4999999,4,1,1,2,1,50,250,false,50000) &&
+                    WithinLimits(1,6,1,1,2,1,50,250,true,50000) &&
+                    !WithinLimits(50000,2,1,251,2,1,50,250,false) && !WithinLimits(50000,2,1,250001,5,1,50,250,false) &&
+                    !WithinLimits(50000,2,0,1,2,1,50,250,false),"Both transfer fee caps without rounding");
+                var quoteQA=JsonNode.Parse("""{"summary":{"fee":"0.2","recipient":"demo"},"plan":{"nonce":2},"supplement":{"extra_fee":"0.01"}}""")!.AsObject();
+                var quoteCopy=quoteQA.DeepClone().AsObject();
+                AssertProtection(SameMoveQuote(quoteQA,quoteCopy,"base"),"Retain reviewed fee and nonce");
+                quoteCopy["supplement"]!["extra_fee"]="0.02";
+                AssertProtection(!SameMoveQuote(quoteQA,quoteCopy,"base"),"Reject updated posting charges");
+                quoteCopy=quoteQA.DeepClone().AsObject();
+                quoteCopy["plan"]!["nonce"]=3;
+                AssertProtection(!SameMoveQuote(quoteQA,quoteCopy,"ethereum"),"Reject stale EVM nonce");
+                File.WriteAllBytes(stored,System.Security.Cryptography.ProtectedData.Protect("""{"Version":2,"Keys":{}}"""u8.ToArray(),null,System.Security.Cryptography.DataProtectionScope.CurrentUser));
+                byte[] original=File.ReadAllBytes(stored);
+                await SaveMonitor();
+                AssertProtection(monitorWriteFailed && original.SequenceEqual(File.ReadAllBytes(stored)),"Stale writer cannot replace new metadata before reload");
+                ResetMonitor();LoadMonitor();await SaveMonitor();
+                AssertProtection(monitorUnavailable && original.SequenceEqual(File.ReadAllBytes(stored)),"Future version cannot be overwritten");
+                await Page("phone");
+                ShowAddressProtection();
+                await Shot("W34");
+                File.Delete(stored);ResetMonitor();LoadMonitor();monitor.Enabled=true;
+                await Page("phone");
+                records.Clear();
+                ShowAddressProtection();
+                await Shot("W39");
+                Log("DONE");
+                Application.Current.Shutdown(0);
+                return;
             }
             await Test("lists", async () =>
             {

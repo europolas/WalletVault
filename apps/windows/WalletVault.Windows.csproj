@@ -10,8 +10,8 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>WalletVault</AssemblyName>
-    <Version>0.4.44-dev</Version>
-    <AssemblyVersion>0.4.44.0</AssemblyVersion>
+    <Version>0.4.45-dev</Version>
+    <AssemblyVersion>0.4.45.0</AssemblyVersion>
     <NeutralLanguage>en</NeutralLanguage>
     <!-- UI and fallback resources are English. Keep globalization/region support. -->
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>

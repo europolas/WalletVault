@@ -17,7 +17,7 @@ internal sealed class CoreClient
         if (ExecuteForSmokeTest is {} fixture) return await fixture(request, optical, secret, cancellation);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         request.Remove("_managed_monero");
-        bool needsApproval = new[] { "configure_pc_protection", "backup_full", "monero_cross_pc", "phone_maintenance", "check_pairing_type", "pair", "pair_qr_hybrid", "replace_phone", "rebind_tpm_records", "setup_phone", "enable_tpm", "create", "create_offline", "verify", "verify_batch", "export", "sign_transfer", "rotate_pc", "migrate_pc", "recover_pending", "monero_refresh", "restore_full", "prepare_recovery", "change_vault_password", "app_reset" }.Contains(request["action"]?.ToString());
+        bool needsApproval = new[] { "configure_pc_protection", "audit_backup", "backup_full", "monero_cross_pc", "phone_maintenance", "check_pairing_type", "pair", "pair_qr_hybrid", "replace_phone", "rebind_tpm_records", "setup_phone", "enable_tpm", "create", "create_offline", "verify", "verify_batch", "export", "sign_transfer", "rotate_pc", "migrate_pc", "recover_pending", "monero_refresh", "restore_full", "prepare_recovery", "change_vault_password", "app_reset" }.Contains(request["action"]?.ToString());
         bool moneroScan=request.Remove("_monero_scan",out var scanHint)&&scanHint is true;
         bool moneroBroadcast=request["action"]?.ToString()=="broadcast_transfer"&&request.GetValueOrDefault("signed") is JsonNode signed&&signed["plan"]?["kind"]?.GetValue<string>()=="monero";
         bool twoStages = request["action"]?.ToString() is "rotate_pc" or "migrate_pc";
@@ -32,7 +32,7 @@ internal sealed class CoreClient
         bool snapshotHint=request.Remove("_snapshot_read",out var hint)&&hint is true;
         bool metadataRead=request["action"]?.ToString()=="list_recipients"||snapshotHint&&request["action"]?.ToString() is "validate_address" or "balance" or "address_history" or "transfer_history" or "probe_provider" or "prepare_transfer" or "prepare_offline_transfer" or "inspect_offline_transfer";
         using var profileOperation=remote is null||metadataRead?null:await remote.AcquireProfileAsync(cancellation);
-        if(remote is not null && request.TryGetValue("password",out var pcPassword) && pcPassword is string password && request["action"]?.ToString() is "set_pc_password" or "create" or "create_offline" or "backup_full" or "restore_full" or "rebind_tpm_records")
+        if(remote is not null && request.TryGetValue("password",out var pcPassword) && pcPassword is string password && request["action"]?.ToString() is "set_pc_password" or "create" or "create_offline" or "backup_full" or "audit_backup" or "restore_full" or "rebind_tpm_records")
         {
             try { await remote.VerifyPasswordAsync(password); }
             catch(System.Security.Cryptography.CryptographicException) when(request["action"]?.ToString() is "backup_full" or "restore_full")
@@ -93,7 +93,7 @@ internal sealed class CoreClient
         try
         {
             var ready = await stdout.ReadObjectAsync(16*1024,cancellation).WaitAsync(TimeSpan.FromSeconds(15), cancellation);
-            if (ready?["event"]?.GetValue<string>() != "core_ready" || ready?["version"]?.GetValue<string>() != "0.4.44-dev" || ready?["transport"]?.GetValue<string>() != "manual_noise_kn_psk0")
+            if (ready?["event"]?.GetValue<string>() != "core_ready" || ready?["version"]?.GetValue<string>() != "0.4.45-dev" || ready?["transport"]?.GetValue<string>() != "manual_noise_kn_psk0")
                 throw new InvalidOperationException(Ui.Get("Ui_CoreClient_002"));
         if(changingRemotePassword)await remote!.PreparePasswordChangeAsync((string)request["old_password"]!,(string)request["new_password"]!);
             // Snapshot parsing and large wire JSON serialization run off the UI

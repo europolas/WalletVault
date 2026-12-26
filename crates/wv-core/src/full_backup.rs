@@ -100,7 +100,7 @@ pub struct Header {
     version: u32,
     id: Uuid,
     kdf: String,
-    issuer: String,
+    pub(crate) issuer: String,
     strict_public: String,
     salt: String,
     inner_nonce: String,
@@ -300,6 +300,7 @@ pub(super) fn snapshot(root: &Path, public: &str) -> Result<(Snapshot, Option<us
         if let Some(parent) = parent {
             for (name, relative) in [
                 ("providers.dpapi", "providers.dpapi"),
+                ("address-protection.dpapi", "address-protection.dpapi"),
                 ("appearance.json", "appearance.json"),
                 ("operations.jsonl", "logs/operations.jsonl"),
             ] {
@@ -318,7 +319,7 @@ pub(super) fn snapshot(root: &Path, public: &str) -> Result<(Snapshot, Option<us
                         continue;
                     }
                     // Include protection overhead for the desktop's 1 MiB preferences.
-                    let limit = if name == "providers.dpapi" {
+                    let limit = if name.ends_with(".dpapi") {
                         1024 * 1024 + 4096
                     } else {
                         64 * 1024
@@ -408,6 +409,8 @@ fn validate_state(path: &str, plain: &[u8]) -> Result<()> {
         crate::organization::decode(plain)?;
     } else if path == crate::address_book::FILE {
         crate::address_book::decode(plain)?;
+    } else if path.ends_with("address-protection.dpapi") {
+        crate::address_protection::validate_monitor(plain)?;
     } else if path.ends_with("operations.jsonl") {
         let text = std::str::from_utf8(plain).map_err(|_| Error::Authentication)?;
         for line in text.lines().filter(|s| !s.trim().is_empty()) {
@@ -467,6 +470,7 @@ impl Snapshot {
             let valid = path == crate::organization::FILE
                 || path == crate::address_book::FILE
                 || path == "ui/providers.dpapi"
+                || path == "ui/address-protection.dpapi"
                 || path == "ui/appearance.json"
                 || path == "ui/operations.jsonl"
                 || path == "ui/app-lock.json"
@@ -632,7 +636,10 @@ pub fn inspect(input: &Path) -> Result<Value> {
 }
 fn read(path: &Path) -> Result<Archive> {
     let bytes = bounded_read(path, MAX_FULL_ARCHIVE)?;
-    let document: Value = serde_json::from_slice(&bytes).map_err(|error| {
+    parse_archive(&bytes)
+}
+fn parse_archive(bytes: &[u8]) -> Result<Archive> {
+    let document: Value = serde_json::from_slice(bytes).map_err(|error| {
         Error::Invalid(if error.is_eof() {
             "Full backup JSON document is incomplete"
         } else {
@@ -654,7 +661,7 @@ fn read(path: &Path) -> Result<Archive> {
     // No declared archive byte length exists in this JSON format; an EOF is
     // an incomplete JSON document, not proof of a claimed expected byte count.
     drop(document);
-    let archive: Archive = serde_json::from_slice(&bytes)
+    let archive: Archive = serde_json::from_slice(bytes)
         .map_err(|_| Error::Invalid("Full backup structure is invalid"))?;
     archive
         .header
@@ -681,9 +688,54 @@ pub struct RecoveryPacket {
     pub switch_to_standard: bool,
     #[serde(default, skip_serializing_if = "crate::format::is_false")]
     pub maximum_delay: bool,
+    #[cfg(feature = "tpm-short")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reserve_audit: Option<crate::address_protection::Batch>,
+    #[cfg(feature = "tpm-short")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub registry_challenge: Option<crate::address_protection::Challenge>,
 }
 impl RecoveryPacket {
     fn context(&self) -> Result<Vec<u8>> {
+        #[cfg(feature = "tpm-short")]
+        if let Some(batch) = &self.reserve_audit {
+            if self.rebind_records
+                || self.maximum_delay
+                || self.switch_to_standard
+                || self.header.version != 2
+                || batch.mode != crate::address_protection::Mode::Maximum
+                || batch.phone.as_ref() != Some(&self.header.strict_public)
+            {
+                return Err(Error::Authentication);
+            }
+            if let Some(q) = &self.registry_challenge {
+                q.bytes()?;
+                if q.batch != batch.commitment()?
+                    || batch.purpose == crate::address_protection::Purpose::Audit
+                    || !(q.issued..q.issued.saturating_add(600)).contains(&(self.issued_ms / 1000))
+                {
+                    return Err(Error::Authentication);
+                }
+                return Ok(serde_json::to_vec(&(
+                    "WalletVault/RegistryAudit/1",
+                    self.session_id,
+                    &self.desktop_public,
+                    self.issued_ms,
+                    self.expires_ms,
+                    &self.header,
+                    q,
+                ))?);
+            }
+            return Ok(serde_json::to_vec(&(
+                "WalletVault/ReserveAudit/1",
+                self.session_id,
+                &self.desktop_public,
+                self.issued_ms,
+                self.expires_ms,
+                &self.header,
+                batch.commitment()?,
+            ))?);
+        }
         let purpose = if self.maximum_delay {
             "WalletVault/MaximumDelay/1"
         } else if self.switch_to_standard {
@@ -708,6 +760,12 @@ impl RecoveryPacket {
         }
         let p: Self = serde_json::from_str(text)?;
         p.header.validate()?;
+        #[cfg(feature = "tpm-short")]
+        if p.reserve_audit.is_some() {
+            p.context()?;
+        } else if p.registry_challenge.is_some() {
+            return Err(Error::Authentication);
+        }
         if (p.switch_to_standard || p.maximum_delay) && !p.rebind_records
             || p.switch_to_standard && p.maximum_delay
             || p.protocol != RECOVERY
@@ -741,7 +799,15 @@ impl RecoverySession {
                 "Restore requires an empty, unpaired WalletVault profile. Existing wallet data will not be overwritten.",
             ));
         }
-        Self::start_archive(root, read(input)?, password, false, "")
+        Self::start_archive(
+            root,
+            read(input)?,
+            password,
+            false,
+            "",
+            #[cfg(feature = "tpm-short")]
+            None,
+        )
     }
     #[cfg(feature = "tpm-short")]
     pub(crate) fn validate_pc_mode(&self, root: &Path, text: &str) -> Result<Option<u64>> {
@@ -777,7 +843,7 @@ impl RecoverySession {
         if archive.header.version != 2 {
             return Err(Error::Authentication);
         }
-        Self::start_archive(root, archive, password, true, purpose)
+        Self::start_archive(root, archive, password, true, purpose, None)
     }
     fn start_archive(
         root: &Path,
@@ -785,6 +851,10 @@ impl RecoverySession {
         password: &str,
         rebind_records: bool,
         purpose: &str,
+        #[cfg(feature = "tpm-short")] reserve_audit: Option<(
+            crate::address_protection::Batch,
+            Option<crate::address_protection::Challenge>,
+        )>,
     ) -> Result<Self> {
         let key = archive.checked_password(password)?;
         let private = channel::identity(root)?;
@@ -800,6 +870,10 @@ impl RecoverySession {
             rebind_records,
             switch_to_standard: purpose == "switch_to_standard",
             maximum_delay: purpose == "maximum_delay",
+            #[cfg(feature = "tpm-short")]
+            registry_challenge: reserve_audit.as_ref().and_then(|(_, q)| q.clone()),
+            #[cfg(feature = "tpm-short")]
+            reserve_audit: reserve_audit.map(|(b, _)| b),
         };
         let nonce = random_key();
         let remote =
@@ -821,6 +895,54 @@ impl RecoverySession {
             nonce,
             started: Instant::now(),
         })
+    }
+    /// Read once. The bytes hashed for the attestation are exactly the bytes opened.
+    /// An ephemeral verifier identity is kept separate from the active profile.
+    #[cfg(feature = "tpm-short")]
+    pub fn start_audit(
+        input: &Path,
+        password: &str,
+        batch: crate::address_protection::Batch,
+    ) -> Result<crate::address_protection::MaximumAudit> {
+        Self::start_registry_audit(input, password, batch, None)
+    }
+    #[cfg(feature = "tpm-short")]
+    pub fn start_registry_audit(
+        input: &Path,
+        password: &str,
+        batch: crate::address_protection::Batch,
+        q: Option<crate::address_protection::Challenge>,
+    ) -> Result<crate::address_protection::MaximumAudit> {
+        let bytes = bounded_read(input, MAX_FULL_ARCHIVE)?;
+        let archive = parse_archive(&bytes)?;
+        if archive.header.version != 2 || q.as_ref().is_some_and(|c| c.archive != digest(&bytes)) {
+            return Err(Error::Authentication);
+        }
+        let isolated = tempfile::tempdir()?;
+        let session = Self::start_archive(
+            isolated.path(),
+            archive,
+            password,
+            false,
+            "",
+            Some((batch.clone(), q)),
+        )?;
+        Ok(crate::address_protection::MaximumAudit::new(
+            session,
+            isolated,
+            digest(&bytes),
+            batch,
+        ))
+    }
+
+    #[cfg(feature = "tpm-short")]
+    pub(crate) fn audit_members(
+        self,
+        root: &Path,
+        reply: &str,
+        batch: &crate::address_protection::Batch,
+    ) -> Result<Option<crate::address_protection::PhoneSeal>> {
+        tpm::audit_members(self, root, reply, batch)
     }
     pub fn requires_usb(&self) -> bool {
         self.archive.header.version == 2
@@ -1093,6 +1215,11 @@ fn apply_snapshot(root: &Path, snapshot: &Snapshot, pair: &Value) -> Result<()> 
         let path = match path.as_str() {
             "ui/operations.jsonl" => root.join("desktop/logs/operations.jsonl"),
             "ui/providers.dpapi" => root.join("desktop/providers.dpapi"),
+            "ui/address-protection.dpapi" => {
+                // A restored copy cannot speak for the period since the archive.
+                plain = Zeroizing::new(crate::address_protection::restored_monitor(&plain)?);
+                root.join("desktop/address-protection.dpapi")
+            }
             "ui/appearance.json" => root.join("desktop/appearance.json"),
             "ui/app-lock.json" if crate::profile_fs::is_memory(root) => {
                 root.join("desktop/app-lock.json")
@@ -1244,6 +1371,10 @@ mod tests {
             rebind_records: false,
             switch_to_standard: false,
             maximum_delay: false,
+            #[cfg(feature = "tpm-short")]
+            reserve_audit: None,
+            #[cfg(feature = "tpm-short")]
+            registry_challenge: None,
         };
         let session = RecoverySession {
             packet,
@@ -1293,11 +1424,20 @@ mod tests {
         let _master =
             crate::master::Master::create_or_load(dir.path(), "Synthetic journal master password")
                 .unwrap();
+        let key = "a".repeat(64);
+        let observations = json!({
+            "Version": 1, "AllowChecks": true,
+            "Keys": {&key: {"Signed": true, "Checks": {"bitcoin": {"Complete": true}}}}
+        });
+        let monitor_path = dir.path().join("desktop/address-protection.dpapi");
         let snapshot = Snapshot {
             credential: crate::master::Credential::read(dir.path()).unwrap(),
             files: vec![],
             history: vec![entry],
-            protected_state: BTreeMap::new(),
+            protected_state: BTreeMap::from([(
+                "ui/address-protection.dpapi".into(),
+                encode(&serde_json::to_vec(&observations).unwrap()),
+            )]),
         };
         let pair = json!({"offline_strict_public":hex::encode([7;32]),"synthetic":true});
         assert!(commit(dir.path(), &snapshot, &pair).is_err());
@@ -1309,12 +1449,24 @@ mod tests {
         assert!(crate::profile_fs::exists(
             dir.path().join("full-restore.pending")
         ));
+        assert!(!monitor_path.exists());
         crate::profile_fs::remove_file(&path).unwrap();
         reconcile(dir.path()).unwrap();
         assert!(crate::profile_fs::exists(dir.path().join("phone.pairing")));
         assert!(!crate::profile_fs::exists(
             dir.path().join("full-restore.pending")
         ));
+        let saved = bounded_read(&monitor_path, 8192).unwrap();
+        let recovered = crate::address_protection::validate_monitor(
+            &wv_platform::unprotect_local(&saved).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(recovered["Keys"][&key]["Signed"], true);
+        assert_eq!(
+            recovered["Keys"][&key]["Checks"]["bitcoin"]["Complete"],
+            false
+        );
+        assert_eq!(recovered["AllowChecks"], false);
         let expected = bounded_read(&path, 1024).unwrap();
         let restored = crate::transfer_journal::list(dir.path()).unwrap();
         assert_eq!(restored[0].state, "finalized");
@@ -1324,6 +1476,7 @@ mod tests {
         );
         reconcile(dir.path()).unwrap();
         assert_eq!(expected, bounded_read(&path, 1024).unwrap());
+        assert_eq!(saved, bounded_read(&monitor_path, 8192).unwrap());
     }
     #[test]
     fn profile_lock_excludes_a_second_writer_until_owner_drops() {

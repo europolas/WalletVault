@@ -131,7 +131,35 @@ internal sealed class SftpProfileSession : IDisposable
         catch {profileGate.Release();throw;}
     }
     private string Remote(string name)=>Settings.Directory.TrimEnd('/')+"/"+name;
-    internal sealed record StoredProfile(int Version,long Revision,string PreviousHash,string Machine,JsonObject Profile);
+    internal sealed record StoredProfile(int Version,long Revision,string PreviousHash,string Machine,JsonObject Profile)
+    {
+        internal const string Monitor = "desktop/address-protection.dpapi";
+
+        // The envelope upgrade and the first monitoring write must be published
+        // together. A 0.4.44 client accepts version 1 only.
+        internal static int Format(JsonObject previous, JsonObject next, bool monitorWrite=false)
+        {
+            if (previous.ContainsKey(Monitor) && !monitorWrite && !JsonNode.DeepEquals(previous[Monitor],next[Monitor]))
+                throw new InvalidDataException("A profile snapshot cannot replace address history.");
+            if (next.ContainsKey(Monitor))
+            {
+                if (next[Monitor] is not JsonValue data || !data.TryGetValue<string>(out var text) ||
+                    string.IsNullOrWhiteSpace(text)) throw new InvalidDataException("Missing address history.");
+                return 2;
+            }
+            if (previous.ContainsKey(Monitor))
+                throw new InvalidDataException("The update would discard address history.");
+            return 1;
+        }
+
+        // Do not serialize a computed property into the authenticated wire format.
+        internal bool Supported() => Profile?["files"] is JsonObject files && Version switch
+        {
+            1 => !files.ContainsKey(Monitor),
+            2 => files[Monitor] is JsonValue data && data.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text),
+            _ => false
+        };
+    }
     internal static Task<string> ProbeFingerprintAsync(SftpConnectionSettings settings)=>Task.Run(()=>{
         settings.Validate(allowUnpinned:true);
         // Reject at host-key exchange, before account authentication. No real account secret is used.
@@ -488,10 +516,11 @@ internal sealed class SftpProfileSession : IDisposable
             var stored=JsonSerializer.Deserialize<StoredProfile>(plain);
             bool original=stored?.Revision==Settings.Revision&&Hash(encrypted)==Settings.HeadHash;
             bool next=stored?.Revision==Settings.Revision+1&&stored.PreviousHash==Settings.HeadHash;
-            if(stored is not {Version:1}||(!original&&!next)||stored.Machine!=LocalSftpBackup.CurrentMachine||stored.Machine!=Settings.Machine)
+            if(stored==null||!stored.Supported()||(!original&&!next)||stored.Machine!=LocalSftpBackup.CurrentMachine||stored.Machine!=Settings.Machine)
                 throw new SftpProfileFailure("SFTP_PROFILE_NOT_OWNED","The server profile must match this Windows account and the saved revision before clearing its lock.");
         }
         finally{CryptographicOperations.ZeroMemory(plain);}
+        using var barrier=new ProfileHeadLock(this);
         if(CurrentLease()!=confirmed)throw new SftpProfileFailure("SFTP_SESSION_IN_USE","The server lock changed. Inspect it again before attempting recovery.");
         cancellation.ThrowIfCancellationRequested();
         string quarantine=Remote("session.lock.stale-"+Guid.NewGuid().ToString("N"));
@@ -541,7 +570,7 @@ internal sealed class SftpProfileSession : IDisposable
             try
             {
                 var stored=JsonSerializer.Deserialize<StoredProfile>(plain);
-                if(stored is not {Version:1,Revision:>0}||stored.Profile["files"]?["vault.credential"]==null)
+                if(stored is not {Revision:>0}||!stored.Supported()||stored.Profile["files"]?["vault.credential"]==null)
                     throw new InvalidDataException("This server file does not contain a configured WalletVault profile.");
                 if(stored.Machine!=LocalSftpBackup.CurrentMachine)
                     throw new SftpProfileFailure("SFTP_PROFILE_NOT_OWNED","This working profile belongs to another Windows PC or account. Restore a full backup on this PC.");
@@ -619,8 +648,8 @@ internal sealed class SftpProfileSession : IDisposable
             byte[] plain=RemoteProfileCrypto.Open(profileKey,encrypted,"profile");
             try {
                 var stored=JsonSerializer.Deserialize<StoredProfile>(plain)??throw new InvalidDataException("Invalid profile.");
-                bool next = !replacing && stored.Version==1 && stored.Revision==Settings.Revision+1 && stored.PreviousHash==Settings.HeadHash;
-                if(stored.Version!=1 || !next && (stored.Revision!=Settings.Revision || hash!=Settings.HeadHash))
+                bool next = !replacing && stored.Revision==Settings.Revision+1 && stored.PreviousHash==Settings.HeadHash;
+                if(!stored.Supported() || !next && (stored.Revision!=Settings.Revision || hash!=Settings.HeadHash))
                     throw new InvalidDataException("Remote profile differs from the last saved revision. Automatic rollback or adoption is blocked; use independent recovery.");
                 if(stored.Machine!=Settings.Machine || Settings.Machine!=LocalSftpBackup.CurrentMachine)
                     throw new InvalidDataException("This active profile is bound to another Windows device/account. Restore an independent full backup on a new device.");
@@ -659,21 +688,26 @@ internal sealed class SftpProfileSession : IDisposable
     }
 
     internal JsonObject Snapshot() { EnsureConnected(); return profile.Read(); }
-    internal async Task CommitAsync(JsonObject snapshot,CancellationToken cancellation=default,IProgress<int>? stages=null,
-        string cause="profile_change",bool runtimeCheckpoint=false,Guid? operationId=null)
+    internal Task CommitAsync(JsonObject snapshot,CancellationToken cancellation=default,IProgress<int>? stages=null,
+        string cause="profile_change",bool runtimeCheckpoint=false,Guid? operationId=null) =>
+        CommitSnapshotAsync(snapshot,cancellation,stages,cause,runtimeCheckpoint,operationId,false);
+
+    private async Task CommitSnapshotAsync(JsonObject snapshot,CancellationToken cancellation,IProgress<int>? stages,
+        string cause,bool runtimeCheckpoint,Guid? operationId,bool monitorWrite)
     {
         await gate.WaitAsync(cancellation);
-        try { EnsureConnected(); await Task.Run(()=>Commit(snapshot,cancellation,stages,cause,runtimeCheckpoint,operationId),cancellation); }
+        try { EnsureConnected(); await Task.Run(()=>Commit(snapshot,cancellation,stages,cause,runtimeCheckpoint,operationId,monitorWrite),cancellation); }
         catch(OperationCanceledException) when(cancellation.IsCancellationRequested) { throw; }
         catch { faulted=true; throw; }
         finally { gate.Release(); }
     }
 
-    private void Commit(JsonObject snapshot,CancellationToken cancellation,IProgress<int>? stages,string cause,bool runtimeCheckpoint,Guid? operationId)
+    private void Commit(JsonObject snapshot,CancellationToken cancellation,IProgress<int>? stages,string cause,bool runtimeCheckpoint,Guid? operationId,bool monitorWrite)
     {
         cancellation.ThrowIfCancellationRequested();
         var previous=profile.Read()["files"]!.AsObject();
         var next=snapshot["files"]!.AsObject();
+        int format=StoredProfile.Format(previous,next,monitorWrite);
         var changed=previous.Select(p=>p.Key).Concat(next.Select(p=>p.Key)).Distinct(StringComparer.Ordinal)
             .Where(name=>!JsonNode.DeepEquals(previous[name],next[name])).ToArray();
         if(Settings.Revision>0&&changed.Length==0)return;
@@ -696,7 +730,7 @@ internal sealed class SftpProfileSession : IDisposable
         try
         {
             CheckWriteHead(cancellation);
-            byte[] plain=JsonSerializer.SerializeToUtf8Bytes(new StoredProfile(1,revision,Settings.HeadHash,Settings.Machine,snapshot));
+            byte[] plain=JsonSerializer.SerializeToUtf8Bytes(new StoredProfile(format,revision,Settings.HeadHash,Settings.Machine,snapshot));
             bool useNext=nextBootstrapKey!=null&&(rekeyCommitted||next["vault.credential"]?.GetValue<string>()!=credentialBeforeRekey);
             byte[] encrypted;
             try { encrypted=RemoteProfileCrypto.Seal(useNext?nextProfileKey!:profileKey,useNext?nextSalt!:salt,plain,"profile"); }
@@ -725,6 +759,21 @@ internal sealed class SftpProfileSession : IDisposable
         }
     }
 
+    // Atomic mkdir is also the registry's server-side write barrier. Keep the
+    // critical section short. Never remove a lock acquired by another process.
+    private sealed class ProfileHeadLock : IDisposable
+    {
+        private readonly SftpClient connection;
+        private readonly string path;
+        internal ProfileHeadLock(SftpProfileSession session)
+        {
+            connection=session.client;
+            path=session.Remote(".walletvault-head.lock");
+            connection.CreateDirectory(path);
+        }
+        public void Dispose()=>connection.DeleteDirectory(path);
+    }
+
     private void CheckWriteHead(CancellationToken cancellation)
     {
         if(ReadLease()!=token)throw new IOException("SFTP session lock changed. Profile is locked.");
@@ -743,6 +792,8 @@ internal sealed class SftpProfileSession : IDisposable
             if(Hash(ReadBounded(stage,cancellation:cancellation))!=hash)
                 throw new IOException("Remote upload verification failed.");
             cancellation.ThrowIfCancellationRequested();
+            using var barrier=destination==Remote("current.wvs") ? new ProfileHeadLock(this) : null;
+            if(barrier!=null)CheckWriteHead(cancellation);
             if(ReadLease()!=token)throw new IOException("SFTP session lock changed before publish. Profile is locked.");
             publishing?.Invoke();
             client.RenameFile(stage,destination,replace);
@@ -979,6 +1030,37 @@ internal sealed class SftpProfileSession : IDisposable
         await gate.WaitAsync();try {EnsureConnected();await Task.Run(()=>{if(ReadLease()!=token)throw new IOException("SFTP session ownership changed.");
             client.SetLastWriteTimeUtc(Remote("session.lock"),DateTime.UtcNow);});}catch{faulted=true;throw;}finally{gate.Release();}
     }
+    // Keep profile changes and lease maintenance out of the issue/reopen
+    // interval. If either read fails, the assigned slot is recovered through
+    // inventory. Never display the address from an uncertain operation.
+    internal async Task<JsonObject> QueryRegistryAsync(AddressRegistryClient registry, Guid? request,
+        CancellationToken cancellation, AddressRegistryClient.Attempt? attempt=null, bool statusOnly=false,string? intent=null,string[]? previous=null)
+    {
+        using var operation=await AcquireProfileAsync(cancellation);
+        await gate.WaitAsync(cancellation);
+        try
+        {
+            void CheckBinding()
+            {
+                EnsureConnected();
+                cancellation.ThrowIfCancellationRequested();
+                if (!registry.Remote || registry.Revision != Settings.Revision || !leased || Settings.Revision < 1)
+                    throw new InvalidDataException("The address reserve does not match the active SFTP revision.");
+                CheckWriteHead(cancellation);
+            }
+            await Task.Run(CheckBinding,cancellation);
+            var owner=Hash(Encoding.ASCII.GetBytes(token));
+            var result=previous!=null
+                ? await registry.ResumeAsync(request ?? throw new InvalidDataException(),previous,cancellation,Settings.HeadHash,owner)
+                : statusOnly
+                ? await registry.TransferStatus(request ?? throw new InvalidDataException(),cancellation,Settings.HeadHash,owner)
+                : attempt==null ? await registry.Query(request,cancellation,Settings.HeadHash,owner,intent)
+                : await registry.AttemptAsync(attempt,cancellation,Settings.HeadHash,owner);
+            await Task.Run(CheckBinding,cancellation);
+            return result;
+        }
+        finally {gate.Release();}
+    }
     internal async Task<JsonObject> DownloadVerifiedSnapshotAsync(CancellationToken cancellation, IProgress<double>? progress=null)
     {
         using var operation=await AcquireProfileAsync(cancellation);
@@ -993,7 +1075,7 @@ internal sealed class SftpProfileSession : IDisposable
                 try
                 {
                     var stored=JsonSerializer.Deserialize<StoredProfile>(plain)??throw new InvalidDataException("Invalid SFTP profile.");
-                    if(stored.Version!=1||stored.Revision!=Settings.Revision||stored.Machine!=Settings.Machine)
+                    if(!stored.Supported()||stored.Revision!=Settings.Revision||stored.Machine!=Settings.Machine)
                         throw new IOException("The server returned a different profile revision.");
                     return profile.Read();
                 }
@@ -1019,11 +1101,32 @@ internal sealed class SftpProfileSession : IDisposable
         finally {CryptographicOperations.ZeroMemory(plain);}
     }
     internal byte[]? ReadDesktop(string name) { var files=Snapshot()["files"]!.AsObject(); return files[name] is JsonValue value ? Convert.FromBase64String(value.GetValue<string>()) : null; }
+    internal async Task<string> WriteMonitorAsync(byte[] bytes,string? expected)
+    {
+        using var operation=await AcquireProfileAsync();
+        var snapshot=Snapshot();
+        var files=snapshot["files"]!.AsObject();
+        var previous=files[StoredProfile.Monitor]?.GetValue<string>();
+        var encrypted=previous==null ? null : Convert.FromBase64String(previous);
+        if ((encrypted==null ? null : Hash(encrypted))!=expected)
+            throw new InvalidDataException("Address history changed.");
+        if (encrypted!=null)
+        {
+            var prior=ProtectedData.Unprotect(encrypted,null,DataProtectionScope.CurrentUser);
+            try { if (prior.AsSpan().SequenceEqual(bytes)) return expected!; }
+            finally { CryptographicOperations.ZeroMemory(prior); }
+        }
+        byte[] next=ProtectedData.Protect(bytes,null,DataProtectionScope.CurrentUser);
+        files[StoredProfile.Monitor]=Convert.ToBase64String(next);
+        await CommitSnapshotAsync(snapshot,default,null,ProfileSaveReceipt.SettingsCause(StoredProfile.Monitor),false,null,true);
+        return Hash(next);
+    }
     internal async Task WriteDesktopAsync(string name,byte[] bytes,bool protectForWindowsUser=false)
     {
         using var operation=await AcquireProfileAsync();
         var snapshot=Snapshot();
         var files=snapshot["files"]!.AsObject();
+        if(name==StoredProfile.Monitor)throw new InvalidDataException("Use the versioned address history writer.");
         if((protectForWindowsUser || name=="desktop/providers.dpapi") && files[name] is JsonValue previous)
         {
             byte[]? plain=null;
@@ -1058,6 +1161,7 @@ internal sealed class SftpProfileSession : IDisposable
             EnsureConnected();
             await Task.Run(()=>
             {
+                using var barrier=new ProfileHeadLock(this);
                 var files=DirectoryEntries(client,Settings.Directory,limit.Token);
                 var current=files.SingleOrDefault(file=>file.Name=="current.wvs");
                 var history=files.Where(file=>RevisionName.IsMatch(file.Name)||RuntimeNamePattern.IsMatch(file.Name)).ToArray();
@@ -1123,6 +1227,7 @@ internal sealed class SftpProfileSession : IDisposable
             if(leased)
             {
                 if(!client.IsConnected)SftpSshPolicy.Connect(client, Settings);
+                using var barrier=new ProfileHeadLock(this);
                 if(ReadLease()==token)
                 {
                     foreach(var stage in temporaryUploads.ToArray())CleanStaged(stage);

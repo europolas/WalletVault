@@ -656,6 +656,7 @@ fn create_common(
     input: Zeroizing<String>,
     policy: &str,
     approve: bool,
+    transfer_tokens: bool,
     event: &mut impl FnMut(Value),
     read: &mut impl FnMut(Duration) -> Result<Zeroizing<String>>,
 ) -> Result<Value> {
@@ -682,7 +683,36 @@ fn create_common(
     }
     let store = Store::new(root)?;
     let existing = store.list()?;
-    if existing.len() >= MAX_KEYS {
+    let aliases = if transfer_tokens {
+        if !cfg!(feature = "tpm-short")
+            || approve
+            || !input.is_empty()
+            || asset.contract.is_some()
+            || !matches!(
+                asset.network,
+                Network::Ethereum | Network::Base | Network::Arbitrum | Network::Tron
+            )
+            || !label.starts_with("Reserve Transfer ")
+            || label
+                .split(' ')
+                .nth(2)
+                .and_then(|id| Uuid::parse_str(id).ok())
+                .is_none()
+        {
+            return Err(Error::Invalid(
+                "token entries require a new Transfer reserve",
+            ));
+        }
+        let catalog: Vec<Asset> =
+            serde_json::from_str(include_str!("../../../apps/windows/TokenAssets.json"))?;
+        catalog
+            .into_iter()
+            .filter(|a| a.network == asset.network && a.contract.is_some())
+            .collect::<Vec<_>>()
+    } else {
+        vec![]
+    };
+    if existing.len() + aliases.len() >= MAX_KEYS {
         return Err(Error::Invalid("Vault limit reached"));
     }
     let wallet_id = wallet_id.unwrap_or_else(Uuid::new_v4);
@@ -693,6 +723,18 @@ fn create_common(
     }
     let master = crate::master::Master::load(root, &password)?;
     drop(password);
+    #[cfg(feature = "tpm-short")]
+    if !approve {
+        crate::address_protection::prepare::preflight(
+            root,
+            &label,
+            wallet_id,
+            &name,
+            &asset,
+            standard,
+            1 + aliases.len(),
+        )?;
+    }
     let new_address = input.is_empty();
     if standard && approve && !new_address {
         // Reject malformed imports before requesting a second factor. Keep no
@@ -719,7 +761,7 @@ fn create_common(
     };
     let id = Uuid::new_v4();
     let factor = random_key();
-    let (header, inner) = {
+    let (header, inner, linked) = {
         let (private, address) = if approve && !new_address {
             prepare_import(&asset.network, input)?
         } else {
@@ -786,34 +828,59 @@ fn create_common(
         crate::monero_pc::initialize(root, id, &record, new_address)?;
         #[cfg(not(feature = "monero-pc"))]
         let _ = new_address;
-        (header, inner)
+        // A token companion uses the same signing address but its own ID,
+        // nonce, encrypted file and backup capsule. No private material crosses IPC.
+        let mut linked = Vec::new();
+        for token in aliases {
+            let mut r = record.clone();
+            r.id = Uuid::new_v4().to_string();
+            r.label = format!("Transfer asset {id} {}", token.symbol);
+            r.asset = token;
+            let mut h = header.clone();
+            h.vault_id = Uuid::new_v4();
+            h.nonce = encode(&random_key()[..24]);
+            h.metadata.records = vec![PublicRecord::from(&r)];
+            h.validate()?;
+            let payload = make_inner_for_header(&h, std::slice::from_ref(&r), master.token())?;
+            linked.push((h, payload));
+        }
+        (header, inner, linked)
     };
-    #[cfg(feature = "tpm-short")]
-    let file = if let Some(key) = pc_key {
-        crate::pc_only::seal_record(header, &inner, &key)?
-    } else if header.version == crate::tpm_short::FILE_VERSION {
-        let (pairing, channel) = manual_channel::pairing_data(root, false)?;
-        let issuer = pairing["desktop_public"]
-            .as_str()
-            .ok_or(Error::Authentication)?;
-        let mut gate = crate::tpm_native::NativeGate::bundled(
-            header.credential_id.ok_or(Error::Authentication)?,
-        )?
-        .with_master(&master)?;
-        crate::tpm_short::LabRecord::create(
-            &mut gate,
-            header,
-            &inner,
-            issuer,
-            &channel,
-            crate::tpm_profile::recipient(root)?,
-        )?
-        .as_vault()?
-    } else {
-        crate::offline_keys::seal(root, header, &inner, &factor)?
+    let seal = |header: OuterHeader, inner: &[u8]| -> Result<VaultFile> {
+        #[cfg(feature = "tpm-short")]
+        {
+            if let Some(key) = &pc_key {
+                crate::pc_only::seal_record(header, inner, key)
+            } else if header.version == crate::tpm_short::FILE_VERSION {
+                let (pairing, channel) = manual_channel::pairing_data(root, false)?;
+                let issuer = pairing["desktop_public"]
+                    .as_str()
+                    .ok_or(Error::Authentication)?;
+                let mut gate = crate::tpm_native::NativeGate::bundled(
+                    header.credential_id.ok_or(Error::Authentication)?,
+                )?
+                .with_master(&master)?;
+                crate::tpm_short::LabRecord::create(
+                    &mut gate,
+                    header,
+                    inner,
+                    issuer,
+                    &channel,
+                    crate::tpm_profile::recipient(root)?,
+                )?
+                .as_vault()
+            } else {
+                crate::offline_keys::seal(root, header, inner, &factor)
+            }
+        }
+        #[cfg(not(feature = "tpm-short"))]
+        crate::offline_keys::seal(root, header, inner, &factor)
     };
-    #[cfg(not(feature = "tpm-short"))]
-    let file = crate::offline_keys::seal(root, header, &inner, &factor)?;
+    let file = seal(header, &inner)?;
+    let companions = linked
+        .into_iter()
+        .map(|(h, payload)| seal(h, &payload))
+        .collect::<Result<Vec<_>>>()?;
     drop(master);
     drop(inner);
     drop(factor);
@@ -840,6 +907,10 @@ fn create_common(
             let _still_encrypted = open_outer(&file, &key)?;
         }
         remaining(deadline)?;
+    }
+    // Publish the native member last. A partial write cannot complete the batch.
+    for companion in &companions {
+        store.insert(companion)?;
     }
     store.insert(&file)?;
     Ok(
@@ -1018,6 +1089,9 @@ fn execute_inner(
     if snapshot_read {
         return match request {
             Request::ListRecipients { root } => crate::address_book::list(&root),
+            // Preserve desktop transfer fields on this read-only path. The
+            // standalone service does not support registered transfers.
+            req @ Request::PrepareTransfer { .. } => crate::service::prepare_snapshot(req, true),
             other => crate::service::execute(other, event),
         };
     }
@@ -1181,6 +1255,9 @@ fn execute_inner(
                 json!({"paired":true,"transport":if usb_pair { "x_wing_encrypted_response" } else { "manual_noise_kn_psk0" },"comparison_code":pending["comparison_code"]}),
             )
         }
+        #[cfg(feature="tpm-short")]
+        Request::AuditBackup{root,input,vault_id,password,reserve} => crate::address_protection::audit_current(
+            &root,&input,vault_id,reserve,Zeroizing::new(password),event,read),
         Request::BackupFull {
             root,
             output,
@@ -1244,13 +1321,13 @@ fn execute_inner(
             crate::master::change_password(&root,&old,&new)?;
             Ok(json!({"password_changed":true,"all_records":true,"financial_keys_opened":false}))
         }
-        Request::CreateOffline {root,wallet_id,name,label,asset,password,recovery_policy,restore_height} => {
+        Request::CreateOffline {root,wallet_id,name,label,asset,password,recovery_policy,restore_height,transfer_tokens} => {
             if restore_height>0 && asset.network!=Network::Monero{return Err(Error::Invalid("Restore height is only supported for Monero"));}
             let input=if asset.network==Network::Monero {serde_json::to_string(&json!({"kind":"monero_generate","restore_height":restore_height}))?}else{String::new()};
-            create_common(&root,wallet_id,name,label,asset,Zeroizing::new(password),Zeroizing::new(input),&recovery_policy,false,event,read)
+            create_common(&root,wallet_id,name,label,asset,Zeroizing::new(password),Zeroizing::new(input),&recovery_policy,false,transfer_tokens,event,read)
         },
         Request::Create {root,wallet_id,name,label,asset,password,private_key,recovery_policy,..} =>
-            create_common(&root,wallet_id,name,label,asset,Zeroizing::new(password),Zeroizing::new(private_key),&recovery_policy,true,event,read),
+            create_common(&root,wallet_id,name,label,asset,Zeroizing::new(password),Zeroizing::new(private_key),&recovery_policy,true,false,event,read),
         #[cfg(feature = "monero-pc")]
         Request::MoneroSubaddress {root,vault_id,account,index} => {
             let file=Store::new(&root)?.get(vault_id)?;
@@ -1330,33 +1407,27 @@ fn execute_inner(
             }
             Ok(serde_json::to_value(crate::balances::fetch(r, &p)?)?)
         }
-        Request::PrepareTransfer {
-            root,
-            vault_id,
-            endpoint,
-            tron_api_key,
-            recipient,
-            amount,
-        } => {
-            let file = Store::new(&root)?.get(vault_id)?;
-            let r = &file.header.metadata.records[0];
-            let p = crate::balances::Provider {
-                network: r.asset.network.clone(),
-                endpoint,
-                enabled: true,
-                tron_api_key,
-            };
-            #[cfg(feature = "monero-pc")]
-            if r.asset.network == Network::Monero {
-                let plan = crate::transactions::TransferPlan::Monero {
-                    transfer: crate::monero_pc::prepare(
-                        &root, vault_id, r, &p, recipient, &amount,
-                    )?,
-                };
-                return Ok(json!({"summary":plan.summary(r)?,"plan":plan}));
+        Request::PrepareTransfer { root,vault_id,endpoint,tron_api_key,recipient,protected_move,maximum_bitcoin,amount } => {
+            // Only Monero preparation requires a writable, locked profile.
+            if protected_move || maximum_bitcoin {
+                return Err(Error::Invalid("unsupported Monero transfer option"));
             }
-            let plan = crate::transactions::prepare(r, &p, recipient, &amount)?;
-            Ok(json!({"summary":plan.summary(r)?,"plan":plan}))
+            #[cfg(feature="monero-pc")]
+            {
+                let file = Store::new(&root)?.get(vault_id)?;
+                let record = &file.header.metadata.records[0];
+                if record.asset.network != Network::Monero {return Err(Error::Authentication);}
+                let provider=crate::balances::Provider{network: Network::Monero,endpoint,enabled:true,tron_api_key};
+                let plan=crate::transactions::TransferPlan::Monero{
+                    transfer: crate::monero_pc::prepare(&root,vault_id,record,&provider,recipient,&amount)?,
+                };
+                Ok(json!({"summary":plan.summary(record)?,"plan":plan}))
+            }
+            #[cfg(not(feature="monero-pc"))]
+            {
+                let _=(root,vault_id,endpoint,tron_api_key,recipient,amount);
+                Err(Error::Invalid("Monero transfer requires the PC application"))
+            }
         }
         #[cfg(feature = "monero-pc")]
         request @ Request::BroadcastTransfer { .. } => {
@@ -1431,6 +1502,8 @@ fn execute_inner(
             let standard = file.header.version == crate::pc_only::FILE_VERSION;
             #[cfg(not(feature = "tpm-short"))]
             let standard = false;
+            #[cfg(feature="tpm-short")]
+            let change = crate::bitcoin_transfer::registered::Checked::open(&root, &file, &plan,endpoint.is_some())?;
             if standard && endpoint.is_none() {
                 return Err(Error::Invalid("Standard protection requires an online reviewed payment so delayed-payment controls stay active"));
             }
@@ -1444,6 +1517,7 @@ fn execute_inner(
                 if let Some(delayed) = crate::pc_only::authorize_payment(&root, &approved.master, &summary, &file.header.metadata.records[0].asset)? {
                     return Ok(delayed);
                 }
+                if let Some(slot)=&change {slot.check_standard(&approved.key,approved.master.token(),deadline)?;}
                 Some(approved)
             } else { None };
             let (phone_key, deadline, refresh_recent_blockhash) = if standard {
@@ -1533,6 +1607,8 @@ fn execute_inner(
                     if let Some(context) = monero_signing.as_mut() {
                         return context.sign(&records[0]);
                     }
+                    #[cfg(feature="tpm-short")]
+                    if let Some(slot)=&change {return slot.sign(&plan,&records[0]);}
                     crate::transactions::sign_material(&plan, &records[0])
                 },
             )?;

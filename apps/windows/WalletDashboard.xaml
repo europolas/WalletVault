@@ -33,7 +33,16 @@
        <DataGridTextColumn Header="Label" Binding="{Binding Label}" ElementStyle="{StaticResource GridValue}" Width="1.1*" MinWidth="0"/>
        <DataGridTemplateColumn Header="Currency" SortMemberPath="Symbol" Width=".8*" MinWidth="0"><DataGridTemplateColumn.CellTemplate><DataTemplate><Grid VerticalAlignment="Center" Margin="{DynamicResource RecordInset}" ToolTip="{Binding Symbol}"><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><Image Source="{Binding Icon}" d:Source="{local:AssetIcon ETH}" Margin="{DynamicResource RecordIconGap}" Width="{DynamicResource RecordIconSize}" Height="{DynamicResource RecordIconSize}" HorizontalAlignment="Left"/><TextBlock Style="{StaticResource TableText}" Grid.Column="1" Text="{Binding Symbol}" TextTrimming="CharacterEllipsis" d:Text="ETH"/></Grid></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
        <DataGridTextColumn Header="Network" Binding="{Binding Network}" ElementStyle="{StaticResource GridValue}" Width="*" MinWidth="0"/>
-       <DataGridTemplateColumn Header="Public address" SortMemberPath="FullAddress" Width="1.4*" MinWidth="0"><DataGridTemplateColumn.CellTemplate><DataTemplate><local:MiddleAddressTextBlock CharacterLimit="16" Style="{StaticResource TableText}" Address="{Binding FullAddress}" Margin="{DynamicResource RecordInset}" VerticalAlignment="Center"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
+       <DataGridTemplateColumn Header="Public address" SortMemberPath="FullAddress" Width="1.4*" MinWidth="0"><DataGridTemplateColumn.CellTemplate><DataTemplate><Grid Margin="{DynamicResource RecordInset}">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <TextBlock VerticalAlignment="Center" Margin="0,0,6,0">
+         <TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><DataTrigger Binding="{Binding Indicator}" Value="{x:Null}"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+         <Hyperlink Click="OpenIndicator" TextDecorations="{x:Null}" ToolTip="{Binding Indicator.Hint}" AutomationProperties.Name="{Binding Indicator.Hint}">
+          <InlineUIContainer BaselineAlignment="Center"><local:AddressShield DataContext="{Binding Indicator}" IsHitTestVisible="False"/></InlineUIContainer>
+         </Hyperlink>
+        </TextBlock>
+        <local:MiddleAddressTextBlock Grid.Column="1" CharacterLimit="16" Style="{StaticResource TableText}" Address="{Binding FullAddress}" VerticalAlignment="Center"/>
+       </Grid></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
        <DataGridTextColumn Header="Balance" HeaderStyle="{StaticResource RecordColumnHeader}" Binding="{Binding Balance}" ElementStyle="{StaticResource CryptoBalanceValue}" Width="1.2*" MinWidth="0"/>
        <DataGridTextColumn Header="Value" HeaderStyle="{StaticResource RecordColumnHeader}" Binding="{Binding FiatBalance}" ElementStyle="{StaticResource FiatBalanceValue}" Width="*" MinWidth="0" Visibility="Collapsed"/>
       </DataGrid.Columns>
@@ -78,6 +87,7 @@
        <Grid MinHeight="24" Margin="0,0,0,2"><Grid.ColumnDefinitions><ColumnDefinition Width="{StaticResource DetailsLabelWidth}"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="Balance" Style="{StaticResource DetailsLabel}"/><TextBlock x:Name="BalanceValue" Grid.Column="1" Style="{StaticResource DetailsValue}"/></Grid>
        <Grid MinHeight="24" Margin="0,0,0,2"><Grid.ColumnDefinitions><ColumnDefinition Width="{StaticResource DetailsLabelWidth}"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="Fiat" Style="{StaticResource DetailsLabel}"/><TextBlock x:Name="FiatValue" Grid.Column="1" Style="{StaticResource DetailsValue}"/></Grid>
        <Grid MinHeight="24"><Grid.ColumnDefinitions><ColumnDefinition Width="{StaticResource DetailsLabelWidth}"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions><TextBlock Text="Verification" Style="{StaticResource DetailsLabel}"/><TextBlock x:Name="VerifiedValue" Grid.Column="1" Style="{StaticResource DetailsValue}"/></Grid>
+       <Button x:Name="AddressVisibility" Margin="0,12,0,0" HorizontalAlignment="Stretch" AutomationProperties.Name="Address protection"/>
       </StackPanel>
       </StackPanel>
      <StackPanel x:Name="RecordActions" Grid.Row="1" VerticalAlignment="Bottom">

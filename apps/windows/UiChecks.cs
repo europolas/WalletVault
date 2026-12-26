@@ -1019,7 +1019,7 @@ public partial class MainWindow
                 full_transaction_time_first_and_fixed_fiat_width = true,
                 transaction_headers_preserved_when_empty_and_loading = true,
                 time_and_filler_header_borders_and_loading_backgrounds_both_themes = true,
-                version = "0.4.44-dev",
+                version = "0.4.45-dev",
                 batch_network_asset_matrix = true,
                 batch_quantity_per_asset_and_maximum_420 = true,
                 batch_partial_save_and_cancellation = true,

@@ -128,6 +128,19 @@ public partial class MainWindow
             try{FluentTheme.SetTransactionColumns(next,remote==null);ConfigureTransactionColumns(view);if(remote!=null)await remote.WriteDesktopAsync("desktop/appearance.json",AppearanceSnapshot());}catch{FluentTheme.SetTransactionColumns(previous);ConfigureTransactionColumns(view);throw;}
         }),PlacementMode.Top);
         view.CopyTransactionId.Click+=(_,_)=>{if(detailsRow is {} row)CopyPublicAddress(row.Txid,"Transaction ID copied.");};
+        view.AddressEvidence.Click+=(_,_)=>{
+            if(detailsRow is {} row && !busy)
+                ShowKeyProtection(row.VaultId, () =>
+                {
+                    Navigate("history");
+                    // ReformatHistory may have replaced the row while the inspector was away.
+                    if (transactionView is not {} current || current.Rows.Items.OfType<HistoryRow>()
+                        .FirstOrDefault(candidate => candidate.Key == row.Key) is not {} restored) return;
+                    current.Rows.SelectedItem = restored;
+                    current.Rows.ScrollIntoView(restored);
+                    current.SetInspector(true);
+                });
+        };
         view.CopyWalletAddress.Click+=(_,_)=>{if(detailsRow is {} row)CopyPublicAddress(row.Address,"Wallet public address copied.");};
         void FillDetails(HistoryRow row)
         {
@@ -149,6 +162,7 @@ public partial class MainWindow
             view.DetailTime.Text=row.Date;
             view.TransactionId.Text=TableDetails.Mask(row.Txid);
             view.WalletAddress.Text=TableDetails.Mask(row.Address);
+            view.AddressEvidence.Visibility=Monitoring && records.ContainsKey(row.VaultId)?Visibility.Visible:Visibility.Collapsed;
             view.CopyTransactionId.IsEnabled=row.Txid.Length>0;
             view.CopyWalletAddress.IsEnabled=row.Address.Length>0;
         }

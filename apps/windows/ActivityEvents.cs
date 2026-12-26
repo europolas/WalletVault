@@ -26,6 +26,7 @@ public partial class MainWindow
         foreach(var entry in entries.OfType<JsonObject>())
         {
             if(StarterGuideContent.ConfirmedTransfer(history,entry,asset.Network,address,asset.Symbol,asset.Decimals)!=21||!awaitingPaymentFinality.Remove(PaymentActivityKey(id,Text(entry["txid"]))))continue;
+            ConfirmMoveOffer(id,Text(entry["txid"]));
             if(RecordActivity("transfer_finalized","OPERATION_COMPLETED",ActivityOutcome.Completed,"rpc") is {} item)SetActivityWallet(item,id);
         }
     }

@@ -32,6 +32,7 @@ public partial class MainWindow
             "replace_phone" or "rebind_tpm_records" => ("Change phone", "Enter the matching recovery words and original PIN on the phone.", "Verify the encrypted recovery response"),
             "switch_to_standard" => ("Switch to Standard protection", "Enter the matching recovery words and original PIN on the phone.", "Verify the encrypted recovery response"),
             "maximum_delay" => ("Confirm Maximum protection delay", "Enter the matching recovery words and original PIN on the phone.", "Verify the encrypted recovery response"),
+            "audit_backup" => ("Test recovery", "Verify the PC identity and each selected address on the paired phone.", "Verify the encrypted test response"),
             "restore_full" => ("Restore full backup", "Enter the recovery words and their original PIN on the phone.", "Verify the encrypted recovery response"),
             "create" or "import_key" => ("Add key", "Check the selected asset and approve on your phone.", "Verify the encrypted reply"),
             "check_pairing_type" => ("Change phone pairing type", "Confirm USB with your WalletVault PIN.", "Verify the pairing response"),

@@ -1,6 +1,7 @@
 #![forbid(unsafe_code)]
 
 pub mod address_book;
+pub mod address_protection;
 pub mod addresses;
 pub mod airgap;
 pub mod balances;

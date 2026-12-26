@@ -453,6 +453,7 @@ fn managed(name: &str) -> bool {
             | GRANT
             | "desktop/appearance.json"
             | "desktop/providers.dpapi"
+            | "desktop/address-protection.dpapi"
             | "desktop/app-lock.json"
             | "desktop/starter-guide.json"
             | "desktop/transaction-notifications.json"

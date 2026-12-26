@@ -6,6 +6,105 @@ using System.Text.Json.Nodes;
 using WalletVault;
 using Renci.SshNet;
 
+if(args is ["--registry-enrollment"]) { RegistryEnrollmentChecks.Run(); return; }
+
+if(args.Length==2&&args[0]=="--registry")
+{
+    var config=JsonNode.Parse(File.ReadAllText(args[1]))!;
+    var client=new AddressRegistryClient("127.0.0.1",(int)config["port"]!,(string)config["user"]!,
+        (string)config["fingerprint"]!,(Guid)config["profile"]!,(Guid)config["wallet"]!,(Guid)config["generation"]!,
+        (long)config["revision"]!,(Guid)config["batch"]!,(string)config["commitment"]!,"Standard",false,
+        File.ReadAllText((string)config["key"]!),(string)config["network"]!,(string)config["purpose"]!);
+    var info=await client.Query(null,CancellationToken.None);
+    if((int?)info["ready"]!=2)throw new InvalidDataException();
+    if(client.Purpose=="Change"){
+        string intent=new('e',64);
+        Guid request=client.ChangeId(intent);
+        var slot=await client.Query(request,default,intent:intent);
+        if(!JsonNode.DeepEquals(slot,await client.Query(request,default,intent:intent)))throw new InvalidDataException();
+        try { await client.Query(request,default,intent:new string('f',64));throw new Exception("Different plan accepted"); }
+        catch(InvalidDataException){}
+        var claim=new AddressRegistryClient.Attempt(request,(Guid)slot["vault"]!,new string('b',64));
+        await client.AttemptAsync(claim,default);
+        try { await client.AttemptAsync(claim,default);throw new Exception("Duplicate claim accepted"); }
+        catch(InvalidDataException){}
+        var recovered=await (client with {}).TransferStatus(request,default);
+        if((string?)recovered["state"]!="Attempted" || (string?)recovered["tx"]!=claim.Tx)throw new InvalidDataException();
+        Console.WriteLine("PASS Bitcoin change, exact intent, no duplicate attempt, restart");
+        return;
+    }
+    var source=Guid.NewGuid();
+    string origin=new('b',64);
+    Guid req=client.Purpose=="Transfer"?client.TransferId(source,origin):Guid.NewGuid();
+    var allocated=await client.Query(req,CancellationToken.None);
+    var repeat=await client.Query(req,CancellationToken.None);
+    if(!JsonNode.DeepEquals(allocated,repeat) || allocated["address"]?.ToString()!=config["first"]?.ToString())throw new InvalidDataException();
+    if (client.Purpose=="Transfer")
+    {
+        if (req!=client.TransferId(source,origin) || req==client.TransferId(Guid.NewGuid(),origin))throw new InvalidDataException();
+        var attempt=new AddressRegistryClient.Attempt(req,(Guid)allocated["vault"]!,new string('a',64));
+        async Task Denied(Func<Task> run)
+        {
+            try { await run(); }
+            catch(InvalidDataException){return;}
+            throw new Exception("Invalid transition accepted");
+        }
+        await Denied(()=>(client with {Purpose="Receive"}).Query(null,default));
+        await Denied(()=>client.AttemptAsync(attempt with {Member=Guid.NewGuid()},default));
+        async Task CheckStatus(string expected)
+        {
+            var reopened=client with {};
+            var status=await reopened.TransferStatus(reopened.TransferId(source,origin),default);
+            if((string?)status["state"]!=expected ||
+                (string?)status["tx"]!=(expected=="Issued"?null:attempt.Tx))throw new InvalidDataException();
+        }
+        await CheckStatus("Issued");
+        await Denied(()=>client.TransferStatus(Guid.NewGuid(),default));
+        await client.AttemptAsync(attempt,default);
+        await CheckStatus("Attempted");
+        await Denied(()=>client.AttemptAsync(attempt,default));
+        await Denied(()=>client.Query(req,default));
+        await Denied(()=>client.AttemptAsync(attempt with {Tx=new string('d',64),Outcome="Confirmed"},default));
+        foreach(string state in new[]{"Confirmed","NeedsReview","Confirmed"})
+        {
+            await client.AttemptAsync(attempt with {Outcome=state},default);
+            await CheckStatus(state);
+        }
+        if((int?) (await client.Query(null,default))["used"]!=1)throw new InvalidDataException();
+        if(client.Network!="bitcoin"){
+            var next=Guid.NewGuid();
+            var issued=await client.Query(next,default);
+            var order=client.Orders().MaxBy(steps=>steps.Length)!;
+            var prior=new List<string>();
+            foreach(var step in order){
+                var id=new string("cde"[prior.Count],64);
+                var part=new AddressRegistryClient.Attempt(next,(Guid)issued["vault"]!,id,null,order,prior.ToArray());
+                if(prior.Count!=0){
+                    var resumed=await (client with {}).ResumeAsync(next,prior.ToArray(),default);
+                    if((Guid?)resumed["vault"]!=part.Member)throw new InvalidDataException();
+                    await Denied(()=>client.AttemptAsync(part with {Previous=[]},default));
+                    await Denied(()=>client.AttemptAsync(part with {Order=["BTC"]},default));
+                }
+                await client.AttemptAsync(part,default);
+                prior.Add(id);
+                await Denied(()=>client.ResumeAsync(next,prior.ToArray(),default));
+                await client.AttemptAsync(part with {Outcome="Confirmed"},default);
+            }
+            await Denied(()=>client.ResumeAsync(next,prior.ToArray(),default));
+            await client.AttemptAsync(new(next,(Guid)issued["vault"]!,prior[0],"NeedsReview"),default);
+            if((string?)(await client.TransferStatus(next,default))["state"]!="NeedsReview")throw new InvalidDataException();
+            Console.WriteLine($"PASS desktop {client.Network} {string.Join(" -> ",order)}, exact prefix, restart, prior-step reorg");
+        }
+        Console.WriteLine($"PASS desktop {client.Network} issue, attempt, replay rejection, confirm, reorg and reconfirm");
+        return;
+    }
+    var invalid=client with {Fingerprint="SHA256:"+Convert.ToBase64String(new byte[32]).TrimEnd('=')};
+    try{await invalid.Query(null,CancellationToken.None);throw new InvalidDataException();}
+    catch(Renci.SshNet.Common.SshConnectionException){}
+    Console.WriteLine("PASS desktop SSH client rejects unpinned host and reopens the same BTC request");
+    return;
+}
+
 if(args.Length==5&&args[0]=="--profile-revision-policy")
 {
     await ProfileRevisionPolicyChecks.Run(args[1],int.Parse(args[2]),args[3],args[4]);

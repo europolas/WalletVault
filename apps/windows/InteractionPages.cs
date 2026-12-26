@@ -64,7 +64,7 @@ public partial class MainWindow
         bool pairingUsb = pairingCheck && fileMode;
         bool pairingQr = pairingCheck && !fileMode;
         bool protectionRecovery = purpose is "switch_to_standard" or "maximum_delay";
-        bool recovery = rebinding || protectionRecovery || purpose == "restore_full";
+        bool recovery = rebinding || protectionRecovery || purpose is "restore_full" or "audit_backup";
         var existingPayment = purpose == "sign" ? paymentWizard : null;
         var existingRecovery = purpose == "restore_full" && restoringFullProfile ? PageHost.Content as WizardFlowPage : null;
         var existingPin = purpose == "change_pin" && PageHost.Content is WizardFlowPage { StableSteps: true } pin ? pin : null;
@@ -87,7 +87,7 @@ public partial class MainWindow
         bool requireFileComparison = fileMode && (message["file_comparison_required"]?.GetValue<bool>() ?? (pairing || recovery || replacing));
         bool replacementStarted = fileMode && (replacing || rebinding) &&
             PageHost.Content is WizardFlowPage { PhoneAction.Content: Button };
-        if (existingPin == null) FormBody(fileMode ? (pairing ? "Pair phone" : rebinding ? "Re-bind TPM records" : recovery ? "Restore WalletVault" : "Phone authorization") : pairing ? "Pair phone · step 1 of 2" : confirming ? "Pair phone · step 2 of 2" : recovery ? "Restore full WalletVault" : "Phone authorization", fileMode ? "WalletVault transfers files over USB and verifies the response from your offline phone." : confirming ? "Scan the NEW QR on the phone, then compare the codes. No response entry is needed in step 2." : "PC displays QR · offline phone scans · enter the response shown on the phone.");
+        if (existingPin == null) FormBody(fileMode ? (pairing ? "Pair phone" : rebinding ? "Re-bind TPM records" : purpose == "audit_backup" ? "Test recovery" : recovery ? "Restore WalletVault" : "Phone authorization") : pairing ? "Pair phone · step 1 of 2" : confirming ? "Pair phone · step 2 of 2" : recovery ? "Restore full WalletVault" : "Phone authorization", fileMode ? "WalletVault transfers files over USB and verifies the response from your offline phone." : confirming ? "Scan the NEW QR on the phone, then compare the codes. No response entry is needed in step 2." : "PC displays QR · offline phone scans · enter the response shown on the phone.");
         if (protectionRecovery)
             Header(purpose == "switch_to_standard" ? "Switch to Standard protection" : "Confirm Maximum protection delay",
                 "Authorize with your paired offline phone.");
@@ -205,6 +205,7 @@ public partial class MainWindow
                 ? "Compare these details with your paired phone. Connect in File transfer (MTP) mode, press Start USB setup in WalletVault on Android. Select your phone if Windows lists several devices. Approve on the phone to return the encrypted response."
                 : "Compare these details with the phone. Approve with your WalletVault PIN, then enter the phone response.";
         }
+        if(purpose == "audit_backup") { view.StepTitle.Text="Test recovery";view.Instructions.Text="Compare the PC identity and address on your phone. Enter the recovery words and original PIN on the phone. Check that the response codes match."; }
         if(replacing) { view.StepTitle.Text="Restore replacement phone";view.Instructions.Text="Enter the 24-word WalletVault recovery phrase and its original PIN ONLY on the replacement phone. Compare the PC identity before continuing. Existing wallets and protection are kept. The old phone is not revoked by this recovery.";view.IdentityLabel.Visibility=view.Identity.Visibility=Visibility.Visible;view.Identity.Text=ReadPairIdentity(frames); }
         view.Comparison.Visibility = response ? Visibility.Collapsed : Visibility.Visible;
         view.Comparison.Text = Text(message["comparison_code"]);
@@ -282,8 +283,10 @@ public partial class MainWindow
                 view.Paging.Visibility = frames.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
                 view.ApprovalScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
                 view.StepTitle.Visibility = view.Instructions.Visibility = view.FileStatus.Visibility = Visibility.Visible;
-                view.StepTitle.Text = "Pair using QR and a response file";
-                view.Instructions.Text = "Scan all parts in WalletVault on the phone. Follow the setup steps, then bring the .wvresponse file to this PC. Open it below and compare the file code on both devices.";
+                view.StepTitle.Text = purpose=="audit_backup" ? "Scan the recovery test" : "Pair using QR and a response file";
+                view.Instructions.Text = purpose=="audit_backup"
+                    ? "Scan every part. Compare the PC identity and each address. Enter recovery words only on the paired phone. Open its .wvresponse file here and compare both codes."
+                    : "Scan all parts in WalletVault on the phone. Follow the setup steps, then bring the .wvresponse file to this PC. Open it below and compare the file code on both devices.";
                 view.ManualImport.Visibility = Visibility.Visible;
                 view.ManualImport.IsExpanded = true;
                 view.Response.Visibility = Visibility.Collapsed;

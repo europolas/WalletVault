@@ -7,11 +7,21 @@ namespace WalletVault;
 public partial class MainWindow
 {
     private static string OfflineNonceDetails(JsonNode summary)=>summary["valid_until_nonce_changes"]?.GetValue<bool>()==true?$"\n\nDurable nonce account: {Text(summary["durable_nonce_account"])}\nNonce: {Text(summary["durable_nonce_value"])}\nAuthority: {Text(summary["nonce_authority"])}\nThe nonce advances and the fee is charged even if the payment execution fails.":"";
+    private static string BitcoinChangeDetails(JsonNode summary)
+    {
+        if (summary["change"]==null) return "";
+        var change=Text(summary["change"]);
+        if (ExactUnits(change,8) is not {} amount) throw new System.IO.InvalidDataException("Invalid Bitcoin change.");
+        if (amount.IsZero) return "\nChange: None";
+        var address=Text(summary["change_address"]);
+        if (string.IsNullOrWhiteSpace(address)) throw new System.IO.InvalidDataException("Missing Bitcoin change address.");
+        return "\nChange: "+change+" BTC\nChange address: "+address;
+    }
     private static string OfflineFinancialExtras(JsonNode summary)
     {
         string text=OfflineNonceDetails(summary);
         if(Text(summary["rent"]) is string rent&&rent.Length>0&&rent!="0")text+="\nRecipient account deposit: "+rent+" SOL";
-        if(summary["change"]!=null)text+="\nOwn change: "+Text(summary["change"])+" BTC\nChange address: "+Text(summary["change_address"]);
+        text+=BitcoinChangeDetails(summary);
         if(summary["rollup_l1_fee_additional"]?.GetValue<bool>()==true)text+="\nAdditional L1 / operator fees are not included in this limit.";
         if(summary["tron_fees_estimated"]?.GetValue<bool>()==true)text+="\nTRON energy limit: "+Text(summary["energy_limit"])+" TRX; bandwidth and activation estimates may change.";
         return text;
@@ -52,7 +62,9 @@ public partial class MainWindow
                 else details.Children.Add(Compact(AsyncButton("Continue to disconnected signing",()=>CompleteOfflinePayment(file,id,providers.TryGetValue(Network(file),out var configured)&&configured.ProviderId!="disabled"?configured.Copy():new(){ProviderId="disabled"},inspected,imported:true),true)));
             }else{
                 var reviewHost=PageHost.Content;
-                var signed=inspected["signed"]!.DeepClone();details.Children.Add(T("Signature and sender have been verified. Broadcasting requires a configured provider, current input/nonce/fee checks and another explicit confirmation. This never re-signs a stale transaction."));
+                var signed=inspected["signed"]!.DeepClone();
+                MonitorSigned(id,Text(signed["txid"]),"Signed file");
+                details.Children.Add(T("Signature and sender have been verified. Broadcasting requires a configured provider, current input/nonce/fee checks and another explicit confirmation. This never re-signs a stale transaction."));
                 details.Children.Add(Compact(AsyncButton("Validate and broadcast original transaction",async()=>{
                     if(!providers.TryGetValue(Network(file),out var provider)||provider.ProviderId=="disabled")throw new InvalidOperationException("Configure the network provider before broadcasting.");
                     if(!await Ask("Broadcast imported signed payment?",$"Recipient: {Text(summary["recipient"])}\nAmount: {Text(summary["amount"])} {Text(summary["symbol"])}\nTransaction ID: {Text(signed["txid"])}"))return;

@@ -15,7 +15,7 @@ public partial class MainWindow
     private StatusSegment Segment(string key)=>statusSegments.Single(s=>s.Key==key);
     private void InitializeStatusSnapshots()
     {
-        foreach(var item in new[]{("protection","Protection","\uE72E"),("profile","Profile","DRIVE"),("phone","Phone","\uE8EA"),("tpm","TPM","\uE950"),("monero-node","Monero node","\uE968"),("sol-rpc","Solana RPC","\uE753"),("backups","Backups","\uEA35"),("verified","Addresses verified","\uE73E"),("auto-lock","Auto-lock","\uE72E"),("monero-wallet","Monero wallet","\uE8D4"),("other-rpc","EVM / Tron / BTC RPC","\uE753"),("app","App","\uE946")})
+        foreach(var item in new[]{("protection","Protection","\uE72E"),("profile","Profile","DRIVE"),("phone","Phone","\uE8EA"),("tpm","TPM","\uE950"),("monero-node","Monero node","\uE968"),("sol-rpc","Solana RPC","\uE753"),("backups","Backups","\uEA35"),("verified","Addresses verified","\uE73E"),("auto-lock","Auto-lock","\uE72E"),("monero-wallet","Monero wallet","\uE8D4"),("other-rpc","EVM / Tron / BTC RPC","\uE753"),("address-protection","Address protection","\uE72E"),("app","App","\uE946")})
             statusSegments.Add(new(item.Item1,item.Item2,item.Item3));
         UpdateStatusSnapshots();
     }
@@ -30,6 +30,7 @@ public partial class MainWindow
     {
         if(statusSegments.Count==0)return;
         bool locked=ActivityLocked;string storage=core.RemoteRequired?core.Remote?.Settings.LocalBackupEnabled==true?"SFTP + Local":Ui.Get("StatusBar_Sftp_Short"):Ui.Get("StatusBar_Local_Short");
+        MonitorStatus(locked);
         bool storageSaving=ProfileSaveState.State=="saving";
         bool storageError=ProfileSaveState.State=="error"||core.Remote is {Connected:false}||core.Remote?.LocalBackupError!=null||core.RemoteRequired&&!locked&&core.Remote==null;
         string profile=locked?"Locked":storageError?"Storage error":storageSaving?"Saving":storage;
@@ -126,6 +127,6 @@ public partial class MainWindow
         string auto=locked?"Locked":!lockEnabled?"Auto-lock off":phoneApprovalOpen?"Auto-lock after phone approval":left<60_000?"Locks in "+time:"Auto-lock "+time;
         Segment("auto-lock").Update(auto,locked?"Locked":lockEnabled?time:"Off",locked?"Locked":lockEnabled?time:"Off",auto+". Select to lock now. Ctrl+Shift+L also locks WalletVault.",!lockEnabled||!locked&&left<60_000?StatusSeverity.Warning:locked?StatusSeverity.Info:StatusSeverity.Healthy,null,
             new StatusFact("Policy",lockEnabled?lockMinutes+" min idle":"Disabled"),new StatusFact("Lock now","Ctrl+Shift+L"),new StatusFact("Remaining",locked?"Locked":time));
-        Segment("app").Update("0.4.44-dev","App","","WalletVault 0.4.44-dev, development candidate. Publisher signature not verified by this status view.",StatusSeverity.Info,null,new StatusFact("Version","0.4.44-dev"),new StatusFact("Signature","Development candidate; see package verification"),new StatusFact("UI language","English"));
+        Segment("app").Update("0.4.45-dev","App","","WalletVault 0.4.45-dev, development candidate. Publisher signature not verified by this status view.",StatusSeverity.Info,null,new StatusFact("Version","0.4.45-dev"),new StatusFact("Signature","Development candidate; see package verification"),new StatusFact("UI language","English"));
     }
 }

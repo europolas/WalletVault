@@ -23,6 +23,8 @@ public partial class MainWindow
         PageHeading.Visibility = Visibility.Collapsed;
         BackButton.Visibility = Visibility.Collapsed;
         var view = new WalletDashboard();
+        view.OpenProtection += row => { if(row is WalletRow record && !busy) OpenWalletProtection(record.Id); };
+        view.AddressVisibility.Click += (_,_)=>{ if(selectedId is {} id && !busy)OpenWalletProtection(id); };
         if (!paired && !standardProtection && core.Remote == null && records.Count == 0)
         {
             view.EmptyRecoveryActions.Children.Add(FirstRunButton("Connect existing SFTP", ShowExistingSftpProfile));
@@ -64,7 +66,7 @@ public partial class MainWindow
         view.Send.Click += async (_, _) => { if (!busy) await SendCrypto(); };
         view.Refresh.Click += async (_, _) => { if (!busy) await RefreshBalance(); };
         view.More.Click += (_, _) => ShowMore();
-        view.CopyAddress.Click += (_, _) => { if (Selected is not { } file) return; CopyPublicAddress(Text(Record(file)["address"]));GuideComplete(8,"A public address was copied to the clipboard."); Status.Text = "Public address copied."; };
+        view.CopyAddress.Click += (_, _) => { if (Selected is not { } file || ReserveShortcut(file)) return; CopyPublicAddress(Text(Record(file)["address"]));GuideComplete(8,"A public address was copied to the clipboard."); Status.Text = "Public address copied."; };
         var scopes=new[]{new WalletScope("all","All wallets"),new WalletScope("status:unverified","Not verified this session")}.Concat(records.Values.GroupBy(WalletIdOf).Select(g=>new WalletScope(g.Key,WalletNameOf(g.First())))).ToArray();
         if(!scopes.Any(s=>s.Id==walletId))walletId=null;
         view.WalletSelector.ItemsSource=scopes;
@@ -122,7 +124,11 @@ public partial class MainWindow
         RefreshWalletList();
         UpdateWalletTotals();
         var freshness = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
-        freshness.Tick += (_, _) => UpdateWalletTotals(); freshness.Start(); view.Unloaded += (_, _) => freshness.Stop();
+        freshness.Tick += (_, _) =>
+        {
+            UpdateWalletTotals();
+            if (ReferenceEquals(dashboard,view) && Monitoring) RefreshMonitorIndicators();
+        }; freshness.Start(); view.Unloaded += (_, _) => freshness.Stop();
         var cooldown=new System.Windows.Threading.DispatcherTimer{Interval=TimeSpan.FromSeconds(1)};cooldown.Tick+=(_,_)=>UpdateTotalsCooldown(view);view.Loaded+=(_,_)=>cooldown.Start();view.Unloaded+=(_,_)=>cooldown.Stop();UpdateTotalsCooldown(view);
         view.RefreshTotals.Click += async (_, _) => {if(!busy)await RefreshPortfolio(view,true);};
         view.VerifyAll.IsEnabled=records.Count>0;
@@ -147,6 +153,8 @@ public partial class MainWindow
         public override int GetHashCode()=>StringComparer.Ordinal.GetHashCode(Id);
         public override string ToString()=>$"{Label} · {Symbol} · {Network} · address ending {FullAddress[Math.Max(0,FullAddress.Length-6)..]}";
         public string DetailsActionName=>$"Toggle details for {this}";
+        private AddressIndicator? indicator;
+        public AddressIndicator? Indicator { get=>indicator;set{indicator=value;PropertyChanged?.Invoke(this,new(nameof(Indicator)));} }
         private string fiatBalance="Not queried";
         public string FiatBalance {get=>fiatBalance;set{if(fiatBalance!=value){fiatBalance=value;PropertyChanged?.Invoke(this,new(nameof(FiatBalance)));}}}
         public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
@@ -184,7 +192,7 @@ public partial class MainWindow
             if (!haystack.Contains(search, StringComparison.CurrentCultureIgnoreCase))
                 continue;
             string label=RecordNameOf(file)+(recordsWithIntegrityErrors.Contains(id)?" · integrity error":"");
-            var item = new WalletRow(id, label, symbol, NetworkLabel(Network(file)), Short(address), BalanceDisplay(file), address, AssetIcons.Image(symbol, 32).Source){FiatBalance=FiatBalanceOf(file)};
+            var item = new WalletRow(id, label, symbol, NetworkLabel(Network(file)), Short(address), BalanceDisplay(file), address, AssetIcons.Image(symbol, 32).Source){FiatBalance=FiatBalanceOf(file), Indicator=IndicatorFor(file)};
             UpdateBalanceAppearance(item,file);list.Items.Add(item);
             if (item.Id == previous)
                 list.SelectedItem = item;
@@ -223,6 +231,7 @@ public partial class MainWindow
         view.FiatValue.Text=FiatBalanceOf(file);
         view.BalanceValue.ToolTip = balanceTimes.TryGetValue(selectedId!, out var time) ? view.BalanceValue.Text + " · " + FluentTheme.FormatDateTime(time) : view.BalanceValue.Text;
         view.VerifiedValue.Text = RecordVerificationStatus(selectedId!);
+        SetInspectorVisibility(view,file);
         view.RecordMetadata.Visibility = Visibility.Visible;
         view.InspectorInfo.ToolTip = null;
     }
@@ -247,11 +256,12 @@ public partial class MainWindow
         Item("Edit record", () => { ShowRecordEditor(false); return Task.CompletedTask; });
         Item("Delete key", () => { ShowRecordEditor(true); return Task.CompletedTask; });
         Item("Export private key", () => { ShowPrivateKeyAccess(); return Task.CompletedTask; });
-        Item(Ui.Get("Ui_WalletPage_029"), () => { CopyPublicAddress(Text(Record(Selected!)["address"])); Status.Text = Ui.Get("Ui_WalletPage_030"); return Task.CompletedTask; });
+        Item(Ui.Get("Ui_WalletPage_029"), () => { if (Selected is not { } file || ReserveShortcut(file)) return Task.CompletedTask; CopyPublicAddress(Text(Record(file)["address"])); Status.Text = Ui.Get("Ui_WalletPage_030"); return Task.CompletedTask; });
         Item(Ui.Get("Ui_WalletPage_031"), () => { ShowRecord(); return Task.CompletedTask; });
         Item(Ui.Get("Ui_WalletPage_033"), () => { Navigate("providers"); return Task.CompletedTask; });
         if (Network(Selected) == "monero")
             Item(Ui.Get("Ui_WalletPage_034"), () => { ShowMoneroAddress(); return Task.CompletedTask; });
+        Item("Address protection",()=>{if(selectedId is {} id) OpenWalletProtection(id);return Task.CompletedTask;});
         menu.Resources.MergedDictionaries.Add(Resources);
         menu.PlacementTarget = moreButton;
         menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Top;

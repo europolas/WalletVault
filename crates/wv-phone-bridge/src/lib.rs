@@ -107,7 +107,19 @@ pub fn change_phone_pin(
 
 #[uniffi::export]
 pub fn usb_request_text(packet: String) -> Result<String, PhoneError> {
-    Ok(wv_core::usb_return::Request::parse(&packet)?.request)
+    let text = wv_core::usb_return::Request::parse(&packet)?.request;
+    #[cfg(feature = "tpm-short")]
+    {
+        let value: serde_json::Value = serde_json::from_str(&text).map_err(|_| err())?;
+        if value["protocol"] == "WalletVault/RecoverFull/1" && value.get("reserve_audit").is_some()
+        {
+            // Validate and canonicalize audit data before a phone can render it.
+            let recovery = wv_core::full_backup::RecoveryPacket::parse(&text)?;
+            recovery.reserve_audit.as_ref().ok_or_else(err)?;
+            return serde_json::to_string(&recovery).map_err(|_| err());
+        }
+    }
+    Ok(text)
 }
 fn usb_or_plain(packet: &str) -> Result<(String, Option<String>), PhoneError> {
     if serde_json::from_str::<serde_json::Value>(packet).map_err(|_| err())?["protocol"]
@@ -225,7 +237,18 @@ pub fn open_recovery_phrase_file(file: Vec<u8>, password: String) -> Result<Stri
 #[uniffi::export]
 pub fn describe_verify_batch(packet: String, store_json: String) -> Result<String, PhoneError> {
     let store_json = Zeroizing::new(store_json);
-    let members = wv_core::verify_batch::describe(&packet, &parse_store(&store_json)?)?;
+    let store = parse_store(&store_json)?;
+    let envelope = wv_core::usb_return::Request::parse(&packet)?;
+    if let Ok(recovery) = wv_core::full_backup::RecoveryPacket::parse(&envelope.request) {
+        envelope.verify_channel(&store)?;
+        recovery
+            .reserve_audit
+            .as_ref()
+            .ok_or_else(err)?
+            .validate()?;
+        return serde_json::to_string(&recovery).map_err(|_| err());
+    }
+    let members = wv_core::verify_batch::describe(&packet, &store)?;
     serde_json::to_string(&members).map_err(|_| err())
 }
 
@@ -365,9 +388,28 @@ pub fn recover_full(
         let request = usb.as_deref().ok_or_else(|| PhoneError::Failed {
             reason: "TPM WalletVault recovery requires USB files".into(),
         })?;
+        let parsed = wv_core::full_backup::RecoveryPacket::parse(&inner)?;
+        if parsed.reserve_audit.is_some() {
+            wv_core::usb_return::Request::parse(request)?
+                .verify_channel(existing.as_ref().ok_or_else(err)?)?;
+        }
         let (store, answer) =
             wv_core::full_backup::phone_recover_tpm(&inner, &phrase, &pin, existing)?;
         let file = wv_core::usb_return::seal(request, &answer)?;
+        if parsed.registry_challenge.is_some() {
+            return serde_json::to_string(
+                &serde_json::json!({"reserve_recorded":true,"store":serialize_store(&store)?,
+                "response_file":file,"comparison_code":wv_core::usb_return::comparison(&file)?}),
+            )
+            .map_err(|_| err());
+        }
+        if parsed.reserve_audit.is_some() {
+            return serde_json::to_string(
+                &serde_json::json!({"audit_only":true,"response_file":file,
+                "comparison_code":wv_core::usb_return::comparison(&file)?}),
+            )
+            .map_err(|_| err());
+        }
         return serde_json::to_string(&serde_json::json!({"store":serialize_store(&store)?,"response_file":file,"comparison_code":wv_core::usb_return::comparison(&file)?})).map_err(|_|err());
     }
 

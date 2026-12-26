@@ -49,11 +49,22 @@ public partial class MainWindow
                 catch(CoreOperationException error) when(IsManagedNodeStartIssue(error.Code)){ObserveManagedMoneroFailure(error);throw;}
                 return new(){["reachable"]=true,["network"]="monero",["height"]=info["height"]?.DeepClone(),["synchronized"]=info["synchronized"]?.DeepClone()};
             }
-            await EnsureManagedMonero(request,cancel.Token,progress); if(!snapshot){await coreGate.WaitAsync(cancel.Token); held = true;} var result=await core.ExecuteAsync(request, progress:progress,cancellation: cancel.Token);if(observeGuide)GuideObserveRead(request,result);if(action=="address_history")ObserveActivityFinality(request.GetValueOrDefault("vault_id")?.ToString()??"",result);if(networkRead&&!evmHistory&&readEpoch==storageEpoch&&result["needs_view_initialization"]?.GetValue<bool>()!=true)RecordPublicRead(readNetwork,endpoint,readClock.ElapsedMilliseconds,true);return result; }
+            await EnsureManagedMonero(request,cancel.Token,progress); if(!snapshot){await coreGate.WaitAsync(cancel.Token); held = true;} var result=await core.ExecuteAsync(request, progress:progress,cancellation: cancel.Token);if(!cancel.IsCancellationRequested&&readEpoch==storageEpoch&&action is ("address_history" or "transfer_history"))
+            {
+                try { ObserveMonitorRead(request,result); }
+                catch(Exception ex) when(ex is not OutOfMemoryException){MonitorCheckFailed(request.GetValueOrDefault("vault_id")?.ToString()??"");}
+            }
+            if(observeGuide)GuideObserveRead(request,result);if(action=="address_history"&&readEpoch==storageEpoch)ObserveActivityFinality(request.GetValueOrDefault("vault_id")?.ToString()??"",result);if(networkRead&&!evmHistory&&readEpoch==storageEpoch&&result["needs_view_initialization"]?.GetValue<bool>()!=true)RecordPublicRead(readNetwork,endpoint,readClock.ElapsedMilliseconds,true);return result; }
         catch(OperationCanceledException){throw;}
         catch(CoreOperationException failure) when(networkRead&&!evmHistory&&ActivityError.IsProviderFailure(failure.Code))
         {
+            if(readEpoch==storageEpoch && action=="address_history") MonitorCheckFailed(request.GetValueOrDefault("vault_id")?.ToString()??"");
             if(readEpoch==storageEpoch)RecordPublicRead(readNetwork,endpoint,readClock.ElapsedMilliseconds,false,failure.Code);
+            throw;
+        }
+        catch(Exception) when(readEpoch==storageEpoch && action=="address_history")
+        {
+            MonitorCheckFailed(request.GetValueOrDefault("vault_id")?.ToString()??"");
             throw;
         }
         finally

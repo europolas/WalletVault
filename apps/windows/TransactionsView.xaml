@@ -61,6 +61,7 @@
     <Border Height="1" Background="{DynamicResource StrokeBrush}" Margin="0,6,0,6"/>
     <Grid MinHeight="24" Margin="0,0,0,2"><Grid.ColumnDefinitions><ColumnDefinition Width="{StaticResource DetailsLabelWidth}"/><ColumnDefinition Width="*"/><ColumnDefinition Width="28"/></Grid.ColumnDefinitions><TextBlock Text="Transaction ID" Style="{StaticResource DetailsLabel}"/><TextBlock x:Name="TransactionId" Grid.Column="1" Style="{StaticResource DetailsIdentifier}"/><Button x:Name="CopyTransactionId" Grid.Column="2" Style="{StaticResource DetailsIconButton}" HorizontalAlignment="Right" AutomationProperties.Name="Copy transaction id" Content="{local:SymbolIcon &#xE8C8;, Size=14}"/></Grid>
     <Grid MinHeight="24"><Grid.ColumnDefinitions><ColumnDefinition Width="{StaticResource DetailsLabelWidth}"/><ColumnDefinition Width="*"/><ColumnDefinition Width="28"/></Grid.ColumnDefinitions><TextBlock Text="Address" Style="{StaticResource DetailsLabel}"/><TextBlock x:Name="WalletAddress" Grid.Column="1" Style="{StaticResource DetailsIdentifier}"/><Button x:Name="CopyWalletAddress" Grid.Column="2" Style="{StaticResource DetailsIconButton}" HorizontalAlignment="Right" AutomationProperties.Name="Copy wallet public address" Content="{local:SymbolIcon &#xE8C8;, Size=14}"/></Grid>
+    <Button x:Name="AddressEvidence" Content="Address visibility" AutomationProperties.Name="Address visibility" HorizontalAlignment="Stretch" Margin="0,12,0,0"/>
    </StackPanel></ScrollViewer></DockPanel>
   </Border>
   </Grid>

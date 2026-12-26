@@ -148,6 +148,7 @@ public partial class MainWindow : Window
         SizeChanged += (_, _) => AdaptNavigation();
         PreviewKeyDown += (sender, e) =>
         {
+            if (previewRunning && e.Key is not (Key.F2 or Key.F3 or Key.F4 or Key.Escape)) return;
             if(LoginSettingsButton.IsVisible && e.Key==Key.OemComma && Keyboard.Modifiers==ModifierKeys.Control)
             {e.Handled=true;OpenLoginSettings();return;}
             if(!FormDialogOverlay.IsVisible){ActivityShortcut(sender,e);if(e.Handled)return;}
@@ -358,6 +359,7 @@ public partial class MainWindow : Window
 
     private void NavigateTo(string target,string? providerNetwork=null)
     {
+        if (previewRunning && target != "wallets") return;
         if(missingLocalProfile!=null&&!core.RemoteRequired){ShowMissingLocalProfile();return;}
         if(sftpLocked) {ShowSftpUnlock();return;}
         if (busy)
@@ -636,6 +638,9 @@ public partial class MainWindow : Window
         if(activityId is {} referenced&&request.GetValueOrDefault("input") is string filePath)SetActivityFile(referenced,filePath);
         else if(activityId is {} walletActivity&&request.GetValueOrDefault("vault_id") is string recordId)SetActivityWallet(walletActivity,recordId);
         long operationEpoch=storageEpoch;
+        if(request.GetValueOrDefault("action")?.ToString()=="broadcast_transfer" &&
+            request.GetValueOrDefault("vault_id") is string sendingId && request.GetValueOrDefault("signed") is JsonObject sending)
+            MonitorSigned(sendingId,Text(sending["txid"]),"Submission attempted");
         long operationNavigation=navigationGeneration;
         if (disabledContent != null)
             disabledContent.IsEnabled = false;
@@ -680,11 +685,13 @@ public partial class MainWindow : Window
             if (actionName == "broadcast_transfer" && !incomplete && request.GetValueOrDefault("vault_id") is string submittedId &&
                 request.GetValueOrDefault("signed") is JsonObject submitted && Text(submitted["txid"]) is { Length: > 0 } submittedTxid)
             {
+                if(operationEpoch==storageEpoch)MonitorSigned(submittedId,submittedTxid,"Submitted");
                 while (awaitingPaymentFinality.Count >= 512) awaitingPaymentFinality.Remove(awaitingPaymentFinality.First());
                 awaitingPaymentFinality.Add(PaymentActivityKey(submittedId, submittedTxid));
                 var plan = submitted["plan"];
                 if (Text(plan?["kind"]) == "solana_durable") plan = plan?["transfer"]?["payment"];
                 string destination = Text(plan?["to"] ?? plan?["transfer"]?["to"]);
+                if(operationEpoch==storageEpoch) TrackMoveOffer(submittedId,submittedTxid,destination);
                 var affected = InvalidateAfterPayment(submittedId, destination);
                 _ = Dispatcher.InvokeAsync(() => RefreshAfterPayment(affected, operationEpoch));
             }
@@ -729,7 +736,7 @@ public partial class MainWindow : Window
                 operationHost.Content=previousContent;
                 PageTitle.Text=previousTitle;PageSubtitle.Text=previousSubtitle;PageHeading.Visibility=previousHeading;
             }
-            if (actionName is "configure_pc_protection" or "monero_cross_pc" or "phone_maintenance" or "check_pairing_type" or "pair" or "pair_qr_hybrid" or "create" or "create_offline" or "verify" or "verify_batch" or "export" or "sign_transfer" or "rotate_pc" or "migrate_pc" or "recover_pending" or "monero_refresh" or "restore_full" or "backup_full" or "prepare_recovery" or "change_vault_password" or "app_reset")
+            if (actionName is "configure_pc_protection" or "monero_cross_pc" or "phone_maintenance" or "check_pairing_type" or "pair" or "pair_qr_hybrid" or "create" or "create_offline" or "verify" or "verify_batch" or "export" or "sign_transfer" or "rotate_pc" or "migrate_pc" or "recover_pending" or "monero_refresh" or "restore_full" or "backup_full" or "audit_backup" or "prepare_recovery" or "change_vault_password" or "app_reset")
                 ClearSecrets(!completed && !lastOperationCancelled && !operation.IsCancellationRequested && ReferenceEquals(previousContent, operationHost.Content) ? retryInputs : null);
             if(backupOpened&&!completed&&activityId is {} inspectFailed)activityHub?.RecordStage(inspectFailed,ActivityStage.InspectBackup,lastOperationCancelled?ActivityOutcome.Cancelled:ActivityOutcome.Failed,actionClock.Elapsed);
             if (batchAuthorization != null)
@@ -787,6 +794,7 @@ public partial class MainWindow : Window
         providers.TryAdd("monero",ProviderCatalog.DefaultMonero());
         foreach (var file in result["files"]!.AsArray().OfType<JsonObject>())
             records[Text(Header(file)["vault_id"])] = file;
+        LoadMonitor();
         verified.RemoveWhere(id => !verifiedFiles.TryGetValue(id, out var previous) ||
             !records.TryGetValue(id, out var current) || !JsonNode.DeepEquals(previous, current));
         QueueActivityRefresh();

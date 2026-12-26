@@ -9,7 +9,7 @@ public partial class MainWindow
     private SavedRecipient? initialRecipient;
     private bool sendFromAddressBook;
     private SendCryptoView? sendView;
-    private sealed record SendDraft(string Id,long Epoch,string Recipient,string Amount,string Unit,bool Offline,SavedRecipient? Saved,bool FromBook,string NonceAccount);
+    private sealed record SendDraft(string Id,long Epoch,string Recipient,string Amount,string Unit,bool Offline,SavedRecipient? Saved,bool FromBook,string NonceAccount,RegisteredMove? Move=null,bool FreshChange=false,MoveOffer? VaultOffer=null);
     private SendDraft? pendingSendDraft;
     private SendDraft? sendProviderDraft;
     private Task RestoreSendDraft(){Navigate("send");return navigationTask;}
@@ -43,7 +43,8 @@ public partial class MainWindow
         var view = new SendCryptoView(); sendView = view; ContentHost.Content = view;guideDraftViewed=true;
         view.SourceIcon.Source = AssetIcons.Image(asset.Symbol, 20).Source;
         view.SourceNetwork.Text = NetworkLabel(n) + " (" + NativeAsset(n).Symbol + ")";
-        view.SourceWallet.Text = WalletNameOf(file) + " / " + RecordNameOf(file);
+        var role=PaymentRole(id,file);
+        view.SourceWallet.Text = WalletNameOf(file) + " / " + RecordNameOf(file) + (role==""?"":" · "+role);
         view.SourceAddress.Address = Text(Record(file)["address"]);
         view.SourceBalance.Text = "—";
         string fiat=FluentTheme.FiatCurrency;
@@ -54,10 +55,11 @@ public partial class MainWindow
         view.CompatibleHint.Text = NetworkLabel(n) + " · " + asset.Symbol;
         view.RecipientHint.Text = "Enter " + (n == "ethereum" ? "an " : "a ") + NetworkLabel(n) + " address…";
         ProtectRecipientPaste(view.RecipientAddress);
+        view.CopySource.IsEnabled=!IsReserveEntry(file);
         view.CopySource.Click += (_, _) => { CopyPublicAddress(view.SourceAddress.Address,"Sender address copied."); };
         view.NetworkIcon!.Source=AssetIcons.Image(n=="base"?"BASE":n=="arbitrum"?"ARBITRUM":NativeAsset(n).Symbol,16).Source;
         AddSendNetworkBadge(n);
-        var copyMenu=new ContextMenu();var copy=new MenuItem{Header="Copy full sender address"};copy.Click+=(_,_)=>CopyPublicAddress(view.SourceAddress.Address,"Sender address copied.");copyMenu.Items.Add(copy);view.SourceAddress.ContextMenu=copyMenu;
+        var copyMenu=new ContextMenu();var copy=new MenuItem{Header="Copy full sender address",IsEnabled=view.CopySource.IsEnabled};copy.Click+=(_,_)=>CopyPublicAddress(view.SourceAddress.Address,"Sender address copied.");copyMenu.Items.Add(copy);view.SourceAddress.ContextMenu=copyMenu;
         SavedRecipient? picked = restored?.Saved??initialRecipient; initialRecipient = null;
         if (picked != null && asset.Matches(picked.Asset)) { view.RecipientAddress.Text = picked.Address; view.SelectedName.Text = picked.Name; view.SelectedName.Visibility = Visibility.Visible; }
         else picked = null;
@@ -67,6 +69,46 @@ public partial class MainWindow
         PriceQuote? quote = prices.Cached(asset)??prices.LastKnown(asset);
         string unit = restored?.Unit is {} savedUnit&&new[]{cryptoUnit,fiat}.Contains(savedUnit)?savedUnit:cryptoUnit;
         if(restored!=null){view.AmountUnit.SelectedItem=unit;view.RecipientAddress.Text=restored.Recipient;view.Amount.Text=restored.Amount;view.OfflineSigning.IsChecked=restored.Offline;view.NonceAccount.Text=restored.NonceAccount;}
+        var move=restored?.Move;
+        var vaultOffer=restored?.VaultOffer;
+        var proposal=move?.Offer??vaultOffer;
+        bool amountEdited=false;
+        if(vaultOffer!=null)
+        {
+            view.RecipientAddress.IsReadOnly=true;
+            view.OpenBook.IsEnabled=false;
+            view.OfflineSigning.Visibility=Visibility.Collapsed;
+            view.SelectedName.Text="Verified Vault · separate approval";
+            view.SelectedName.Visibility=Visibility.Visible;
+        }
+        if(n=="bitcoin" && move==null && vaultOffer==null && Monitoring && !IsReserveEntry(file))
+        {
+            view.ChangeOptions.Visibility=Visibility.Visible;
+            view.FreshChange.IsChecked=restored?.FreshChange==true;
+            void SyncOptions()
+            {
+                view.FreshChange.IsEnabled=view.OfflineSigning.IsChecked!=true;
+                view.OfflineSigning.IsEnabled=view.FreshChange.IsChecked!=true && SupportsOfflineFiles(n);
+            }
+            view.FreshChange.Checked+=(_,_)=>SyncOptions();
+            view.FreshChange.Unchecked+=(_,_)=>SyncOptions();
+            view.OfflineSigning.Checked+=(_,_)=>SyncOptions();
+            view.OfflineSigning.Unchecked+=(_,_)=>SyncOptions();
+            SyncOptions();
+        }
+        if(move!=null)
+        {
+            view.RecipientAddress.IsReadOnly=true;
+            view.OpenBook.IsEnabled=false;
+            view.OfflineSigning.Visibility=Visibility.Collapsed;
+            view.SelectedName.Text="Verified Transfer reserve · "+move.Progress;
+            if(move.Step=="Activate")
+            {
+                view.Amount.IsReadOnly=true;
+                view.AmountUnit.IsEnabled=false;
+            }
+            view.SelectedName.Visibility=Visibility.Visible;
+        }
         bool FreshFiat()=>quote is {Fresh:true} q && q.Price(fiat)>0;
         bool formatting=false,feeReady=false,currentBalance=false,checkingFee=false,checkingBalance=false;
         long revision = 0;
@@ -78,6 +120,7 @@ public partial class MainWindow
         Dictionary<string, object?> Request(string action, string? recipient = null, BigInteger? amount = null)
         {
             var request = new Dictionary<string, object?> { ["action"] = action, ["vault_id"] = id, ["endpoint"] = provider!.ResolveEndpoint(), ["tron_api_key"] = provider.TronHeader ? provider.ApiKey : null };
+            if(action=="prepare_transfer" && (move!=null || vaultOffer!=null))request["protected_move"]=true;
             if (action == "prepare_transfer") { request["recipient"] = recipient; request["amount"] = UnitAmount(amount!.Value, asset.Decimals); }
             if(action=="prepare_transfer"&&n=="solana"&&view.OfflineSigning.IsChecked==true){request["action"]="prepare_offline_transfer";request["nonce_account"]=view.NonceAccount.Text.Trim();}
             return request;
@@ -107,7 +150,7 @@ public partial class MainWindow
                 : checkingFee ? "Checking the network fee…"
                 : feeReady && estimatedFee is {} cost && MaximumWithFee(cost) <= 0 ? "The balance does not cover the network fee." : null;
             string help = reason ?? "Check the network fee and fill the maximum amount";
-            view.Max.IsEnabled = reason == null;
+            view.Max.IsEnabled = reason == null && move?.Step!="Activate";
             view.Max.ToolTip = help;
             System.Windows.Automation.AutomationProperties.SetHelpText(view.Max, help);
         }
@@ -146,7 +189,22 @@ public partial class MainWindow
             var summary = result["summary"];
             if (Text(summary?["fee_symbol"]) != feeSymbol || ExactUnits(Text(summary?["fee"]), NativeAsset(n).Decimals) is not {} fee)
                 throw new InvalidOperationException("The provider did not return a usable network fee.");
+            if(move!=null || vaultOffer!=null)
+            {
+                if(ExactUnits(Text(result["supplement"]?["extra_fee"]),NativeAsset(n).Decimals) is not {} extra)
+                    throw new InvalidOperationException("The fee breakdown is incomplete.");
+                fee+=extra;
+            }
             return fee;
+        }
+        bool CheckProposal(JsonObject result)
+        {
+            if(proposal?.Pair.AfterPayment!="Prepare")return true;
+            if(CurrentOffer(proposal) && WithinOfferLimits(proposal,move?.Step=="Activate",asset,result))return true;
+            feeReady=false;estimatedFee=null;view.Continue.IsEnabled=false;
+            Problem("Transfer on hold. Refresh USD prices and check your minimum transfer value and fee limits in Vault and spending.");
+            Overview();
+            return false;
         }
         void ShowFee(BigInteger fee)
         {
@@ -176,7 +234,7 @@ public partial class MainWindow
                 await Task.Delay(450, token);
                 var result = await ReadCore(Request("prepare_transfer", recipient, amount), token);
                 if (!Current() || expected != revision || token.IsCancellationRequested) return;
-                ShowFee(ReadFee(result));
+                if(CheckProposal(result))ShowFee(ReadFee(result));
             }
             catch (OperationCanceledException) { }
             catch (Exception e)
@@ -209,6 +267,7 @@ public partial class MainWindow
             string recipient = view.RecipientAddress.Text.Trim();
             Problem(amountText.Length>0 && units==null ? unit!=cryptoUnit && !FreshFiat()?"A current conversion rate is needed for fiat entry.":
                 $"Enter a positive amount with up to {(unit==cryptoUnit?asset.Decimals:2)} decimal places." :
+                units>available && role=="Spending" ? "Insufficient Spending balance. Top up this address or reduce the amount. Vault funds are never used automatically." :
                 units>available ? "Insufficient balance for this amount." : null);
             Equivalents();
             sendFeeTask = Task.CompletedTask;
@@ -219,7 +278,7 @@ public partial class MainWindow
             sendFeeTask = Estimate(revision, amount, recipient, feeCancel.Token);
         }
         view.RecipientAddress.IsKeyboardFocusWithinChanged+=(_,_)=>view.RecipientHint.Visibility=view.RecipientAddress.Text.Length==0&&!view.RecipientAddress.IsKeyboardFocusWithin?Visibility.Visible:Visibility.Collapsed;
-        view.Amount.TextChanged += (_, _) => Changed(true);
+        view.Amount.TextChanged += (_, _) => {if(!formatting)amountEdited=true;Changed(true);};
         void OfflineChanged(){view.NonceFields.Visibility=n=="solana"&&view.OfflineSigning.IsChecked==true?Visibility.Visible:Visibility.Collapsed;Changed(false);view.ArrangeForViewport();}
         view.OfflineSigning.Checked+=(_,_)=>OfflineChanged();view.OfflineSigning.Unchecked+=(_,_)=>OfflineChanged();view.NonceAccount.TextChanged+=(_,_)=>Changed(false);
         view.NonceFields.Visibility=n=="solana"&&view.OfflineSigning.IsChecked==true?Visibility.Visible:Visibility.Collapsed;
@@ -253,6 +312,7 @@ public partial class MainWindow
         view.AmountUnit.SelectionChanged += async (_, _) =>
         {
             if (formatting || view.AmountUnit.SelectedItem is not string next) return;
+            amountEdited=true;
             if (next != cryptoUnit && !FreshFiat())
             {
                 await Quote();if(!Current())return;if(!FreshFiat()){formatting = true; view.AmountUnit.SelectedItem = unit; formatting = false;await ShowErrorPrompt("Conversion rate unavailable","A current "+fiat+" rate is needed for fiat entry. Your input was kept; use "+asset.Symbol+" or try again later.",kind:PromptKind.Warning);return;}
@@ -274,7 +334,11 @@ public partial class MainWindow
             catch (OperationCanceledException) { }
             finally { if (Current()) view.SetQuoteLoading(false); }
         }
-        view.RefreshQuote.Click += async (_, _) => await Quote();
+        view.RefreshQuote.Click += async (_, _) =>
+        {
+            await Quote();
+            if(Current() && proposal?.Pair.AfterPayment=="Prepare" && unit==cryptoUnit)Changed(false);
+        };
         var freshness = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(30) };
         freshness.Tick += async (_, _) =>
         {
@@ -299,13 +363,13 @@ public partial class MainWindow
         }
         view.UseAddress.Click += (_,_)=>ChooseRecipient();
         view.Contacts.MouseDoubleClick += (_,e)=>{if(e.ChangedButton==System.Windows.Input.MouseButton.Left && e.OriginalSource is System.Windows.DependencyObject source && ItemsControl.ContainerFromElement(view.Contacts,source)!=null)ChooseRecipient();};
-        SendDraft CaptureDraft() => new(id,storageEpoch,view.RecipientAddress.Text,view.Amount.Text,unit,view.OfflineSigning.IsChecked==true,picked,sendFromAddressBook,view.NonceAccount.Text);
+        SendDraft CaptureDraft() => new(id,storageEpoch,view.RecipientAddress.Text,view.Amount.Text,unit,view.OfflineSigning.IsChecked==true,picked,sendFromAddressBook,view.NonceAccount.Text,move,view.FreshChange.IsChecked==true,vaultOffer);
         view.Continue.Click += async (_, _) =>
         {
             if (busy || provider == null || !feeReady || units is not { } amount || amount <= 0) return;
             if (unit != cryptoUnit && !FreshFiat()) { Problem("Quote expired. Refresh before continuing."); return; }
             pendingSendDraft=CaptureDraft();
-            await CompletePayment(file, id, provider, view.RecipientAddress.Text.Trim(), UnitAmount(amount, asset.Decimals),view.OfflineSigning.IsChecked==true,active.Token,picked!=null,view.NonceAccount.Text.Trim());
+            await CompletePayment(file, id, provider, view.RecipientAddress.Text.Trim(), UnitAmount(amount, asset.Decimals),view.OfflineSigning.IsChecked==true,active.Token,picked!=null,view.NonceAccount.Text.Trim(),move,view.FreshChange.IsChecked==true,vaultOffer);
         };
         (BigInteger Amount, string Text) MaximumInput(BigInteger limit)
         {
@@ -330,12 +394,13 @@ public partial class MainWindow
             view.FeeHint.Visibility=Visibility.Visible;
             try
             {
-                if(asset.Contract==null&&fee==null)
+                if(asset.Contract==null&&(fee==null||n=="bitcoin"))
                 {
-                    // A small draft leaves room for the fee. Bitcoin's probe
-                    // clears standard output dust and can select multiple inputs.
-                    BigInteger probeAmount=n=="bitcoin"?BigInteger.Min(balance,BigInteger.Max(546,balance/2)):BigInteger.One;
-                    var probe=await ReadCore(Request("prepare_transfer",recipient,probeAmount),token);
+                    // A prior amount can use fewer BTC inputs. Price all confirmed
+                    // outputs against the displayed balance before subtracting fees.
+                    var draft=Request("prepare_transfer",recipient,n=="bitcoin"?balance:BigInteger.One);
+                    if(n=="bitcoin")draft["maximum_bitcoin"]=true;
+                    var probe=await ReadCore(draft,token);
                     if(!Current()||revision!=expected||token.IsCancellationRequested)return;
                     if(unit!=cryptoUnit&&!FreshFiat())throw new InvalidOperationException("The conversion rate expired. Refresh the rate before trying Max again.");
                     fee=ReadFee(probe);
@@ -353,6 +418,7 @@ public partial class MainWindow
                     var actualFee=ReadFee(result);
                     fee=actualFee;
                     if(MaximumWithFee(actualFee) is not {} revised||revised<=0||candidate!=MaximumInput(revised))continue;
+                    if(!CheckProposal(result))return;
                     units=candidate.Amount;
                     formatting=true;view.Amount.Text=candidate.Text;formatting=false;
                     ShowFee(actualFee);
@@ -368,7 +434,7 @@ public partial class MainWindow
                 if(Current()&&revision==expected){checkingFee=false;view.FeeHint.Visibility=Visibility.Collapsed;UpdateMax();}
             }
         }
-        view.Max.Click+=async(_,_)=>{sendMaxTask=Maximum();await sendMaxTask;};
+        view.Max.Click+=async(_,_)=>{amountEdited=true;sendMaxTask=Maximum();await sendMaxTask;};
         async Task RefreshBalance()
         {
             if(!Current()||provider==null||checkingBalance)return;
@@ -416,12 +482,24 @@ public partial class MainWindow
             NavigateTo("providers",n);
             if(page=="providers")sendProviderDraft=draft;
         };
-        Changed(restored!=null);sendRecipientTask=CheckRecipient();
+        Changed(restored!=null);var firstRecipient=sendRecipientTask=CheckRecipient();
         if (!await LoadRecipients() || !Current()) return;
         Filter();var quoteTask=Quote();
         if (!Current()) return;
         if(provider==null){SetProviderIssue("Choose a network provider before sending.");Changed(false);}
         else await RefreshBalance();
         await quoteTask;
+        // A suggestion may fill a draft only. Never replace an edit or spend the fee
+        // asset implicitly when tokens, activation or a sequence are involved.
+        if(proposal!=null && restored?.Amount=="" && (move==null || move.Order.Length==1 && move.Step!="Activate"))
+        {
+            await firstRecipient;
+            if(Current() && !amountEdited && view.Amount.Text.Length==0 && unit==cryptoUnit &&
+                CurrentOffer(proposal) && CanEstimateRemainder(proposal,file))
+            {
+                sendMaxTask=Maximum();
+                await sendMaxTask;
+            }
+        }
     }
 }

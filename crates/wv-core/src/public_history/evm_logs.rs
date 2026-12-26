@@ -40,6 +40,7 @@ pub(super) fn history(
     let mut requests = REQUEST_BUDGET;
     let deadline = Instant::now() + PAGE_BUDGET;
     let mut amounts = BTreeMap::<(String, &str), u128>::new();
+    let mut sources = BTreeMap::new();
     let mut seen = BTreeSet::new();
 
     'page: while requests >= filters.len() {
@@ -148,6 +149,24 @@ pub(super) fn history(
             let amount = hex_to_decimal(text(log, "data")?)?
                 .parse::<u128>()
                 .map_err(|_| Error::Network)?;
+            if direction == "Received" {
+                let origin = topics[1].as_str().and_then(|topic| {
+                    let account = topic.strip_prefix("0x000000000000000000000000")?;
+                    let block =
+                        u64::from_str_radix(log["blockNumber"].as_str()?.strip_prefix("0x")?, 16)
+                            .ok()?;
+                    (!account.bytes().all(|b| b == b'0'))
+                        .then(|| (format!("0x{}", account.to_ascii_lowercase()), block))
+                });
+                sources
+                    .entry(txid.clone())
+                    .and_modify(|previous| {
+                        if *previous != origin {
+                            *previous = None;
+                        }
+                    })
+                    .or_insert(origin);
+            }
             let total = amounts.entry((txid, direction)).or_default();
             *total = total.checked_add(amount).ok_or(Error::Network)?;
         }
@@ -165,7 +184,7 @@ pub(super) fn history(
     let entries = amounts
         .into_iter()
         .map(|((txid, direction), amount)| {
-            Ok(row(
+            let mut item = row(
                 &txid,
                 direction,
                 format_units(&amount.to_string(), record.asset.decimals)?,
@@ -173,7 +192,14 @@ pub(super) fn history(
                 "Confirmed",
                 0,
                 1,
-            ))
+            );
+            if direction == "Received" {
+                if let Some(Some((sender, block))) = sources.get(&txid) {
+                    item["sender"] = json!(sender);
+                    item["block"] = json!(block);
+                }
+            }
+            Ok(item)
         })
         .collect::<Result<Vec<_>>>()?;
     let scope = format!("Blocks {start}–{end}. Load older for earlier blocks.");

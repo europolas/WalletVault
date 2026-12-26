@@ -55,6 +55,7 @@ fn create(dir: &TempDir, network: Network, policy: &str) -> VaultFile {
     };
     let result = manual_service::execute(
         Request::CreateOffline {
+            transfer_tokens: false,
             restore_height: 0,
             root: dir.path().into(),
             wallet_id: None,
@@ -238,6 +239,7 @@ fn stablecoin_presets_generate_offline_and_monero_preserves_selected_restore_hei
         let expected = asset.clone();
         let result = manual_service::execute(
             Request::CreateOffline {
+                transfer_tokens: false,
                 root: dir.path().into(),
                 wallet_id: None,
                 name: "Synthetic token wallet".into(),
@@ -422,6 +424,7 @@ fn batch_items_share_one_wallet_and_create_independent_encrypted_keys() {
             };
             let result = manual_service::execute(
                 Request::CreateOffline {
+                    transfer_tokens: false,
                     root: dir.path().into(),
                     wallet_id: Some(wallet),
                     name: "Batch wallet".into(),

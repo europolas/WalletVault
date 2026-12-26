@@ -1,6 +1,6 @@
 {
-  "updated_at_utc": "2026-12-20T11:49:05Z",
-  "reviewed_version": "0.4.44-dev",
-  "topics_sha256": "e251a5ec1e509309b6f0ef21acdcdd46daae7318afc7436e12803f3c794e969c",
-  "review_scope": "Review Windows 0.4.44-dev Standard protection fields and Phone 0.3.53-dev."
+  "updated_at_utc": "2026-12-21T16:36:02Z",
+  "reviewed_version": "0.4.45-dev",
+  "topics_sha256": "090c0ad8c858daef2defa6dbad582633a0685eae1bf70acc150c9242eecd76ef",
+  "review_scope": "Review Windows 0.4.45-dev Address Protection monitoring and Phone 0.3.53-dev."
 }

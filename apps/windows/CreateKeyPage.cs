@@ -42,6 +42,13 @@ public partial class MainWindow
             if(result==null){view.Create.Content="Create "+view.Requested+" keys";await ShowErrorPrompt("Key creation did not finish",(lastOperationFailure??"Creation was cancelled. Your choices have been kept.")+"\n\nNo saved keys were acknowledged. After a timeout, cancellation or save failure, review Wallets before retrying.",view.Password);return;}
             int created=result["created"]!.AsArray().Count;bool incomplete=result["incomplete"]?.GetValue<bool>()==true;
             view.Password.Clear();await RefreshRecords();
+            if(Monitoring)
+            {
+                foreach(var createdKey in result["created"]!.AsArray().OfType<JsonObject>())
+                    if(records.TryGetValue(Text(createdKey["vault_id"]),out var createdFile))
+                        monitor.Get(MonitorId(createdFile)).Generated=true;
+                await SaveMonitor();
+            }
             if(incomplete){view.Create.IsEnabled=false;Status.Text="Key creation stopped. Review the saved keys in Wallets.";lastStatusFailure=Text(result["error"]);await ShowErrorPrompt("Key creation stopped",$"{created} of {view.Requested} keys were confirmed saved. Saved keys were retained. The interrupted item may also have been saved; review Wallets before creating more.\n\n"+Text(result["error"]));Navigate("wallets");return;}
             Navigate("wallets");foreach(string network in assets.Select(a=>a.Network).Distinct()){await EnsureNetworkProvider(network);_ = RefreshNetworkBalances(network);}
             await ShowErrorPrompt(created==1?"Key created successfully":"Keys created successfully",
@@ -64,10 +71,14 @@ public partial class MainWindow
         string name=request.GetValueOrDefault("name")?.ToString()?.Trim()??"",label=request.GetValueOrDefault("label")?.ToString()?.Trim()??"";
         if(name.Length==0||System.Text.Encoding.UTF8.GetByteCount(name)>128||label.Length==0||System.Text.Encoding.UTF8.GetByteCount(label+(quantity>1?" "+quantity:""))>128)throw new InvalidOperationException("Wallet names and generated labels must fit within 128 UTF-8 bytes. Shorten the name or label.");
         int total=checked(assets.Length*quantity);if(records.Count+total>512)throw new InvalidOperationException("The batch exceeds the 512-key profile limit.");
+        bool reserve=request.Remove("_reserve_batch",out var marker) && marker is true;
+        if(reserve && (assets.Length!=1 || assets[0].Contract!=null || !AddressMonitor.Supported(assets[0].Network)
+            || !label.StartsWith("Reserve ",StringComparison.Ordinal) || !request.ContainsKey("wallet_id")))
+            throw new InvalidOperationException("Invalid address batch.");
         var created=new JsonArray();object? wallet=request.GetValueOrDefault("wallet_id");
         try{
             foreach(var asset in assets)for(int index=0;index<quantity;index++){
-                token.ThrowIfCancellationRequested();var item=new Dictionary<string,object?>(request){["asset"]=asset.Json(),["wallet_id"]=wallet,["restore_height"]=asset.Network=="monero"?request.GetValueOrDefault("restore_height")??0UL:0UL,["label"]=request["label"]?.ToString()+(quantity>1?" "+(index+1):"")};
+                token.ThrowIfCancellationRequested();var item=new Dictionary<string,object?>(request){["asset"]=asset.Json(),["wallet_id"]=wallet,["restore_height"]=asset.Network=="monero"?request.GetValueOrDefault("restore_height")??0UL:0UL,["label"]=reserve ? $"{label} #{index+1}/{quantity}" : label+(quantity>1?" "+(index+1):"")};
                 item.Remove("_batch_assets");item.Remove("_batch_quantity");
                 JsonObject result;
                 try{result=executeForTest!=null?await executeForTest(item,token):await core.ExecuteAsync(item,progress:progress,cancellation:token,secret:standardProtection?PromptPassword:null);}

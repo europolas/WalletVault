@@ -33,6 +33,9 @@ pub(super) struct Reply {
     factors: Vec<Factor>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     approved_at: Option<u64>,
+    #[zeroize(skip)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    phone_seal: Option<crate::address_protection::PhoneSeal>,
     proof: String,
 }
 impl Reply {
@@ -47,6 +50,14 @@ impl Reply {
             &self.recipient,
             &self.factors,
         );
+        if let Some(seal) = &self.phone_seal {
+            return Ok(serde_json::to_vec(&(
+                "WalletVault/ReserveReply/1",
+                legacy,
+                self.approved_at,
+                seal,
+            ))?);
+        }
         Ok(match self.approved_at {
             Some(time) => serde_json::to_vec(&(legacy, time))?,
             None => serde_json::to_vec(&legacy)?,
@@ -117,6 +128,19 @@ pub(super) fn phone_recover(
     }
     let public = hex::decode(&packet.header.strict_public).map_err(|_| Error::Authentication)?;
     let root = recover_root(words, pin, &public)?;
+    let audit = packet.reserve_audit.is_some();
+    if audit && !(packet.issued_ms..packet.expires_ms).contains(&channel::now_ms()?) {
+        return Err(Error::Authentication);
+    }
+    if audit
+        && !existing.as_ref().is_some_and(|s| {
+            s.manual_root.is_some()
+                && s.manual_channels.contains_key(&packet.header.issuer)
+                && s.manual_desktops.get(&packet.header.issuer) == Some(&true)
+        })
+    {
+        return Err(Error::Authentication);
+    }
     let mut store = match existing {
         Some(store) => {
             crate::phone::verify_pin(&store, pin)?;
@@ -132,6 +156,9 @@ pub(super) fn phone_recover(
         }
         None => crate::phone::initialize(pin)?,
     };
+    if packet.registry_challenge.is_some() && store.offline_no_backup_root.is_none() {
+        return Err(Error::Authentication);
+    }
     let private = crate::offline_keys::private(&root)?;
     let mut challenge = snow::Builder::new(N.parse().map_err(|_| Error::Authentication)?)
         .local_private_key(private.as_ref())
@@ -159,6 +186,16 @@ pub(super) fn phone_recover(
     {
         return Err(Error::Authentication);
     }
+    if let Some(batch) = &packet.reserve_audit {
+        batch.matches_headers(manifest.entries.iter().map(|e| &e.header))?;
+    }
+    // A recovery rehearsal never enrolls its temporary verifier as a desktop.
+    // Return the original store, including the original wrapping and counters.
+    let original = if audit {
+        Some(Zeroizing::new(serde_json::to_vec(&store)?))
+    } else {
+        None
+    };
     store.manual_root = Some(encode(&wrap_factor(&root, pin)?));
     store.recovery_phrase_shown = true;
     let (strict, device) = crate::offline_keys::ensure_roots(&mut store, pin)?;
@@ -167,23 +204,32 @@ pub(super) fn phone_recover(
         b"WalletVault/manual-channel/v3\0",
         packet.desktop_public.as_bytes(),
     )?;
-    if !store.manual_desktops.contains_key(&packet.desktop_public)
-        && store.manual_desktops.len() >= 16
-    {
-        return Err(Error::Invalid("Paired desktop limit reached"));
+    if !audit {
+        if !store.manual_desktops.contains_key(&packet.desktop_public)
+            && store.manual_desktops.len() >= 16
+        {
+            return Err(Error::Invalid("Paired desktop limit reached"));
+        }
+        store
+            .manual_desktops
+            .insert(packet.desktop_public.clone(), true);
+        store.manual_channels.insert(
+            packet.desktop_public.clone(),
+            crate::phone::ChannelSecret(encode(channel_key.as_ref())),
+        );
     }
-    store
-        .manual_desktops
-        .insert(packet.desktop_public.clone(), true);
-    store.manual_channels.insert(
-        packet.desktop_public.clone(),
-        crate::phone::ChannelSecret(encode(channel_key.as_ref())),
-    );
     let mut factors = Vec::new();
     let mut ids = HashSet::new();
     for entry in &manifest.entries {
         if !ids.insert(entry.header.vault_id) {
             return Err(Error::Authentication);
+        }
+        if packet
+            .reserve_audit
+            .as_ref()
+            .is_some_and(|b| !b.includes_header(&entry.header))
+        {
+            continue;
         }
         let key = entry.recover(&root)?;
         let mask_label = format!("record/{}", entry.header.vault_id);
@@ -193,9 +239,45 @@ pub(super) fn phone_recover(
         });
     }
     let archive_key = Zeroizing::new(decode(&manifest.archive_key)?);
+    let phone_seal = if let Some(q) = &packet.registry_challenge {
+        use ed25519_dalek::{Signer, SigningKey};
+        let now = channel::now_ms()? / 1000;
+        if !(q.issued..q.issued.saturating_add(600)).contains(&now) {
+            return Err(Error::Authentication);
+        }
+        // This factor is device-only. The backup phrase alone cannot authorize issuance.
+        let device_key = unwrap_factor(
+            &decode(
+                store
+                    .offline_no_backup_root
+                    .as_ref()
+                    .ok_or(Error::Authentication)?,
+            )?,
+            pin,
+        )?;
+        let key = SigningKey::from_bytes(&*channel::mac(
+            device_key.as_ref(),
+            b"WalletVault/ReserveSigningKey/1\0",
+            b"device",
+        )?);
+        Some(crate::address_protection::PhoneSeal {
+            key: hex::encode(key.verifying_key().to_bytes()),
+            signature: hex::encode(
+                key.sign(&crate::address_protection::ledger::phone_confirmation(q)?)
+                    .to_bytes(),
+            ),
+        })
+    } else {
+        None
+    };
     let mut reply = Reply {
+        phone_seal,
         version: 1,
-        channel: encode(unmask(nonce, b"channel", channel_key.as_ref())?.as_ref()),
+        channel: if audit {
+            encode(&[0; 32])
+        } else {
+            encode(unmask(nonce, b"channel", channel_key.as_ref())?.as_ref())
+        },
         strict_public: hex::encode(strict),
         device_public: hex::encode(device),
         archive_key: encode(unmask(nonce, b"archive", &archive_key)?.as_ref()),
@@ -216,6 +298,49 @@ pub(super) fn phone_recover(
     }
     let result = serde_json::to_string(&reply)?;
     Reply::parse(&result)?;
+    if let Some(bytes) = original {
+        store = serde_json::from_slice(&bytes)?;
+    }
+    if let Some(q) = &packet.registry_challenge {
+        let id = packet
+            .reserve_audit
+            .as_ref()
+            .ok_or(Error::Authentication)?
+            .id;
+        if store
+            .reserve_confirmations
+            .get(&id)
+            .is_some_and(|v| v != &q.batch)
+        {
+            return Err(Error::Authentication);
+        }
+        if let Some(batch) = packet
+            .reserve_audit
+            .as_ref()
+            .filter(|b| b.purpose == crate::address_protection::Purpose::Change)
+        {
+            if batch.commitment()? != q.batch {
+                return Err(Error::Authentication);
+            }
+            for member in &batch.members {
+                let key = crate::format::digest(member.address.as_bytes());
+                if store
+                    .change_members
+                    .insert(key, id)
+                    .is_some_and(|prior| prior != id)
+                {
+                    return Err(Error::Authentication);
+                }
+            }
+            if store.change_members.len() > MAX_KEYS {
+                return Err(Error::Authentication);
+            }
+        }
+        store.reserve_confirmations.insert(id, q.batch.clone());
+        if store.reserve_confirmations.len() > MAX_KEYS {
+            return Err(Error::Authentication);
+        }
+    }
     Ok((store, result))
 }
 
@@ -231,7 +356,8 @@ fn verify_recovery(session: &RecoverySession, root: &Path, text: &str) -> Result
     let reply = Reply::parse(text)?;
     let recipient =
         crate::tpm_short::validate_archive_capsule(&session.archive.header.key_capsule)?;
-    if reply.strict_public != session.packet.header.strict_public
+    if reply.phone_seal.is_some() != session.packet.registry_challenge.is_some()
+        || reply.strict_public != session.packet.header.strict_public
         || reply.recipient.id()? != recipient.id()?
         || reply.recipient.identity_public != reply.strict_public
     {
@@ -273,6 +399,13 @@ fn verify_recovery(session: &RecoverySession, root: &Path, text: &str) -> Result
         .files
         .iter()
         .filter(|f| f.header.version == FILE_VERSION)
+        .filter(|f| {
+            session
+                .packet
+                .reserve_audit
+                .as_ref()
+                .is_none_or(|b| b.includes_header(&f.header))
+        })
         .map(|f| f.header.vault_id)
         .collect::<HashSet<_>>();
     if expected_ids
@@ -346,12 +479,55 @@ pub(super) fn map_for_pc_mode<T>(
     Ok(output)
 }
 
+// Consumes the one-time recovery challenge. Does not install a phone, reseal
+// a TPM key, change the working profile or return any financial material.
+pub(super) fn audit_members(
+    session: RecoverySession,
+    root: &Path,
+    text: &str,
+    batch: &crate::address_protection::Batch,
+) -> Result<Option<crate::address_protection::PhoneSeal>> {
+    if session.packet.reserve_audit.as_ref() != Some(batch)
+        || session.packet.rebind_records
+        || session.packet.switch_to_standard
+        || session.packet.maximum_delay
+        || batch.mode != crate::address_protection::Mode::Maximum
+        || batch.phone.as_deref() != Some(&session.packet.header.strict_public)
+    {
+        return Err(Error::Authentication);
+    }
+    let proof = verify_recovery(&session, root, text)?;
+    batch.check_snapshot(
+        &proof.snapshot,
+        &proof.master,
+        session.started + channel::TTL,
+        |file| {
+            let factor = proof
+                .reply
+                .factors
+                .iter()
+                .find(|f| f.vault_id == file.header.vault_id)
+                .ok_or(Error::Authentication)?;
+            let key = unmask(
+                &session.nonce,
+                format!("record/{}", file.header.vault_id).as_bytes(),
+                &decode(&factor.key)?,
+            )?;
+            LabRecord::from_vault(file)?.open_with(&key)
+        },
+    )?;
+    Ok(proof.reply.phone_seal.clone())
+}
+
 pub(super) fn finish<G: SealedKeyGate>(
     session: RecoverySession,
     root: &Path,
     text: &str,
     make_gate: impl FnOnce(&crate::master::Master) -> Result<G>,
 ) -> Result<Value> {
+    if session.packet.reserve_audit.is_some() {
+        return Err(Error::Authentication);
+    }
     let VerifiedRecovery {
         reply,
         psk,
@@ -539,6 +715,16 @@ mod tests {
         Zeroizing<String>,
         std::path::PathBuf,
     ) {
+        fixture_for(false)
+    }
+    fn fixture_for(
+        btc: bool,
+    ) -> (
+        tempfile::TempDir,
+        PhoneStore,
+        Zeroizing<String>,
+        std::path::PathBuf,
+    ) {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("source");
         let pair = channel::PairSession::start_compact(&root).unwrap();
@@ -562,18 +748,46 @@ mod tests {
         let (pair, psk) = channel::pairing_data(&root, false).unwrap();
         let issuer = pair["desktop_public"].as_str().unwrap();
         let mut old_gate = TestGate::new();
+        let wallet = Uuid::new_v4();
         for index in 0..3 {
-            let private = bs58::encode([index + 1; 32]).into_string();
+            let private = if btc {
+                crate::phone::generate_private_key(&Network::Bitcoin)
+                    .unwrap()
+                    .to_string()
+            } else {
+                bs58::encode([index + 1; 32]).into_string()
+            };
             let record = SecretRecord {
                 id: Uuid::new_v4().to_string(),
-                label: format!("Synthetic record {index}"),
-                address: crate::addresses::derive_address(&Network::Solana, &private).unwrap(),
+                label: if btc {
+                    format!("Reserve Change {wallet} #{}/3", index + 1)
+                } else {
+                    format!("Synthetic record {index}")
+                },
+                address: crate::addresses::derive_address(
+                    if btc {
+                        &Network::Bitcoin
+                    } else {
+                        &Network::Solana
+                    },
+                    &private,
+                )
+                .unwrap(),
                 private_key: private,
-                asset: Asset {
-                    network: Network::Solana,
-                    symbol: "SOL".into(),
-                    contract: None,
-                    decimals: 9,
+                asset: if btc {
+                    Asset {
+                        network: Network::Bitcoin,
+                        symbol: "BTC".into(),
+                        contract: None,
+                        decimals: 8,
+                    }
+                } else {
+                    Asset {
+                        network: Network::Solana,
+                        symbol: "SOL".into(),
+                        contract: None,
+                        decimals: 9,
+                    }
                 },
             };
             let header = OuterHeader {
@@ -581,7 +795,7 @@ mod tests {
                 version: FILE_VERSION,
                 vault_id: Uuid::new_v4(),
                 credential_id: Some(master.id),
-                wallet_id: Uuid::new_v4(),
+                wallet_id: if btc { wallet } else { Uuid::new_v4() },
                 recovery_policy: "strict_pin".into(),
                 revision: 1,
                 factor_epoch: 1,
@@ -643,6 +857,298 @@ mod tests {
         create(&root, &backup, PASSWORD).unwrap();
         (dir, store, words, backup)
     }
+    #[test]
+    fn reserve_audit_maximum_isolated_usb_preserves_pairing_and_proves_exact_batch() {
+        use crate::address_protection::{Batch, Challenge, Member, Mode, Purpose};
+        let (dir, store, words, path) = fixture_for(true);
+        let source = dir.path().join("source");
+        let files = Store::new(&source).unwrap().list().unwrap();
+        let pairing = std::fs::read(source.join("phone.pairing")).unwrap();
+        let original = Zeroizing::new(serde_json::to_vec(&store).unwrap());
+        let header = &files[0].header;
+        let batch = Batch {
+            version: 1,
+            id: Uuid::new_v4(),
+            profile: header.credential_id.unwrap(),
+            wallet: header.wallet_id,
+            mode: Mode::Maximum,
+            phone: Some(read(&path).unwrap().header.strict_public),
+            generation: Uuid::new_v4(),
+            network: Network::Bitcoin,
+            purpose: Purpose::Change,
+            members: files
+                .iter()
+                .take(2)
+                .map(|f| Member::from_header(&f.header, &Network::Bitcoin).unwrap())
+                .collect(),
+        };
+        let check = RecoverySession::start_audit(&path, PASSWORD, batch.clone()).unwrap();
+        let text = serde_json::to_string(check.packet()).unwrap();
+        assert!(phone_recover(&text, &words, PIN, None).is_err());
+        let mut changed = check.packet().clone();
+        changed.reserve_audit.as_mut().unwrap().purpose = Purpose::Receive;
+        assert!(phone_recover(
+            &serde_json::to_string(&changed).unwrap(),
+            &words,
+            PIN,
+            Some(serde_json::from_slice(&original).unwrap())
+        )
+        .is_err());
+        let mut removed = check.packet().clone();
+        removed.reserve_audit = None;
+        assert!(phone_recover(
+            &serde_json::to_string(&removed).unwrap(),
+            &words,
+            PIN,
+            Some(serde_json::from_slice(&original).unwrap())
+        )
+        .is_err());
+        let (_, psk) = channel::pairing_data(&source, false).unwrap();
+        assert!(crate::usb_return::Session::new(&text).is_err());
+        let usb = crate::usb_return::Session::new_authenticated(&text, Some(&psk)).unwrap();
+        usb.request().verify_channel(&store).unwrap();
+        let other = crate::usb_return::Session::new_authenticated(&text, Some(&[1; 32])).unwrap();
+        assert!(other.request().verify_channel(&store).is_err());
+        let (after, response) = phone_recover(&text, &words, PIN, Some(store)).unwrap();
+        assert!(serde_json::to_vec(&after).unwrap() == *original);
+        assert!(Reply::parse(&response).unwrap().factors.len() == 2);
+        let sealed = crate::usb_return::seal(&usb.request().text().unwrap(), &response).unwrap();
+        let answer = usb.open(&sealed).unwrap();
+        let checked = check.finish(&answer).unwrap();
+        let verifier = ed25519_dalek::SigningKey::from_bytes(&random_key());
+        let bytes = std::fs::read(&path).unwrap();
+        let challenge = Challenge::new(&batch, &bytes, 10).unwrap();
+        #[cfg(all(unix, not(target_os = "android")))]
+        {
+            use crate::address_protection::registry;
+            use ed25519_dalek::SigningKey;
+            let source_phone: PhoneStore = serde_json::from_slice(&original).unwrap();
+            let device = unwrap_factor(
+                &decode(source_phone.offline_no_backup_root.as_ref().unwrap()).unwrap(),
+                PIN,
+            )
+            .unwrap();
+            let key = SigningKey::from_bytes(
+                &channel::mac(
+                    device.as_ref(),
+                    b"WalletVault/ReserveSigningKey/1\0",
+                    b"device",
+                )
+                .unwrap(),
+            );
+            let pin = hex::encode(key.verifying_key().to_bytes());
+            registry::exercise(&batch, &bytes, &verifier, Some(pin.clone()), |q| {
+                let job = serde_json::json!({"batch":batch,"challenge":q,"file":path,"expected_commitment":batch.commitment().unwrap(),"phone_key":pin,"recovery_key":hex::encode(verifier.verifying_key().to_bytes())});
+                let receipt = crate::address_protection::verifier::exchange(
+                    job,
+                    &verifier,
+                    PASSWORD,
+                    &hex::encode(psk.as_slice()),
+                    Some(&|text| {
+                        let request = crate::usb_return::Request::parse(text).unwrap();
+                        request.verify_channel(&source_phone).unwrap();
+                        let (_, answer) = phone_recover(
+                            &request.request,
+                            &words,
+                            PIN,
+                            Some(serde_json::from_slice(&original).unwrap()),
+                        )
+                        .unwrap();
+                        crate::usb_return::seal(text, &answer).unwrap()
+                    }),
+                );
+                receipt
+                    .verify(&verifier.verifying_key(), q, q.issued)
+                    .unwrap();
+                let mut changed = q.clone();
+                changed.archive = digest(b"wrong");
+                assert!(RecoverySession::start_registry_audit(
+                    &path,
+                    PASSWORD,
+                    batch.clone(),
+                    Some(changed)
+                )
+                .is_err());
+                let audit = RecoverySession::start_registry_audit(
+                    &path,
+                    PASSWORD,
+                    batch.clone(),
+                    Some(q.clone()),
+                )
+                .unwrap();
+                let text = serde_json::to_string(audit.packet()).unwrap();
+                let usb = crate::usb_return::Session::new_authenticated(&text, Some(&psk)).unwrap();
+                usb.request().verify_channel(&source_phone).unwrap();
+                let (saved, raw) = phone_recover(
+                    &text,
+                    &words,
+                    PIN,
+                    Some(serde_json::from_slice(&original).unwrap()),
+                )
+                .unwrap();
+                assert_eq!(
+                    saved.reserve_confirmations.get(&batch.id),
+                    Some(&batch.commitment().unwrap())
+                );
+                let sealed = crate::usb_return::seal(&usb.request().text().unwrap(), &raw).unwrap();
+                audit.finish(&usb.open(&sealed).unwrap()).unwrap()
+            });
+        }
+        let receipt = checked.attest(&challenge, &verifier).unwrap();
+        receipt
+            .verify(&verifier.verifying_key(), &challenge, 11)
+            .unwrap();
+        assert!(receipt
+            .verify(&verifier.verifying_key(), &challenge, 610)
+            .is_err());
+        assert!(receipt
+            .verify(&verifier.verifying_key(), &challenge, 9)
+            .is_err());
+        assert!(receipt
+            .verify(
+                &ed25519_dalek::SigningKey::from_bytes(&random_key()).verifying_key(),
+                &challenge,
+                11
+            )
+            .is_err());
+        assert!(checked
+            .attest(
+                &Challenge::new(&batch, b"different archive", 10).unwrap(),
+                &verifier
+            )
+            .is_err());
+        let mut alt = batch.clone();
+        alt.members.reverse();
+        assert!(checked
+            .attest(&Challenge::new(&alt, &bytes, 10).unwrap(), &verifier)
+            .is_err());
+        let mut reset = batch.clone();
+        reset.generation = Uuid::new_v4();
+        assert!(checked
+            .attest(&Challenge::new(&reset, &bytes, 10).unwrap(), &verifier)
+            .is_err());
+        assert!(RecoverySession::start_audit(&path, PASSWORD, batch.clone())
+            .unwrap()
+            .finish(&answer)
+            .is_err());
+        let reply = std::cell::RefCell::new(None);
+        let action = crate::service::Request::AuditBackup {
+            reserve: None,
+            root: source.clone(),
+            input: path.clone(),
+            vault_id: header.vault_id,
+            password: PASSWORD.into(),
+        };
+        let report = crate::manual_service::execute_usb(
+            action,
+            &mut |event| {
+                assert_eq!(event["purpose"], "audit_backup");
+                assert_eq!(event["frames"], serde_json::json!([]));
+                assert_eq!(event["qr_enrollment"], false);
+                assert_eq!(event["file_comparison_required"], true);
+                let request = event["request_file"].as_str().unwrap();
+                let envelope = crate::usb_return::Request::parse(request).unwrap();
+                envelope.verify_channel(&after).unwrap();
+                let (_, body) = phone_recover(
+                    &envelope.request,
+                    &words,
+                    PIN,
+                    Some(serde_json::from_slice(&original).unwrap()),
+                )
+                .unwrap();
+                assert_eq!(Reply::parse(&body).unwrap().factors.len(), 1);
+                let encrypted = crate::usb_return::seal(request, &body).unwrap();
+                reply.replace(Some(Zeroizing::new(
+                    serde_json::json!({"response":encrypted,"file_compared":true}).to_string(),
+                )));
+            },
+            &mut |_| reply.take().ok_or(Error::Authentication),
+        )
+        .unwrap();
+        assert_eq!(
+            report,
+            serde_json::json!({"verified":1,"profile_changed":false,"allocation_authorized":false})
+        );
+        let mut ids = files.iter().collect::<Vec<_>>();
+        ids.sort_by_key(|file| &file.header.metadata.records[0].label);
+        let ids = ids.iter().map(|f| f.header.vault_id).collect::<Vec<_>>();
+        let select = crate::address_protection::AuditSelection {
+            qr: true,
+            id: header.wallet_id,
+            purpose: Purpose::Change,
+            generation: batch.generation,
+            members: ids.clone(),
+        };
+        let report = crate::manual_service::execute_usb(
+            crate::service::Request::AuditBackup {
+                root: source.clone(),
+                input: path.clone(),
+                vault_id: header.vault_id,
+                password: PASSWORD.into(),
+                reserve: Some(select),
+            },
+            &mut |event| {
+                let request = event["request_file"].as_str().unwrap();
+                assert_eq!(event["qr_enrollment"], true);
+                assert_eq!(event["file_comparison_required"], true);
+                assert_eq!(event["response_transport"], "encrypted_usb_file");
+                let frames = event["frames"].as_array().unwrap();
+                assert!(frames.len() > 1);
+                let mut collector = crate::airgap::Collector::default();
+                let mut assembled = None;
+                for frame in frames.iter().rev() {
+                    assert!(assembled.is_none());
+                    assembled = collector.push(frame.as_str().unwrap()).unwrap();
+                }
+                assert_eq!(assembled.as_deref(), Some(request));
+                let envelope = crate::usb_return::Request::parse(request).unwrap();
+                envelope.verify_channel(&after).unwrap();
+                let packet = RecoveryPacket::parse(&envelope.request).unwrap();
+                assert!(packet.registry_challenge.is_none());
+                let review = packet.reserve_audit.unwrap();
+                assert_eq!(review.purpose, Purpose::Change);
+                assert!(review
+                    .members
+                    .iter()
+                    .map(|m| m.vault)
+                    .eq(ids.iter().copied()));
+                let (_, body) = phone_recover(
+                    &envelope.request,
+                    &words,
+                    PIN,
+                    Some(serde_json::from_slice(&original).unwrap()),
+                )
+                .unwrap();
+                assert_eq!(Reply::parse(&body).unwrap().factors.len(), 3);
+                let encrypted = crate::usb_return::seal(request, &body).unwrap();
+                reply.replace(Some(Zeroizing::new(
+                    serde_json::json!({"response":encrypted,"file_compared":true}).to_string(),
+                )));
+            },
+            &mut |_| reply.take().ok_or(Error::Authentication),
+        )
+        .unwrap();
+        assert_eq!(report["verified"], 3);
+        assert_eq!(report["allocation_authorized"], false);
+        assert_eq!(report["profile_changed"], false);
+        assert_eq!(report["archive"], crate::format::digest(&bytes));
+        let mut wrong = batch;
+        wrong.members[0].revision += 1;
+        let wrong = RecoverySession::start_audit(&path, PASSWORD, wrong).unwrap();
+        assert!(phone_recover(
+            &serde_json::to_string(wrong.packet()).unwrap(),
+            &words,
+            PIN,
+            Some(after)
+        )
+        .is_err());
+        assert!(pairing == std::fs::read(source.join("phone.pairing")).unwrap());
+        assert_eq!(
+            files.len(),
+            Store::new(&source).unwrap().list().unwrap().len()
+        );
+    }
+
     #[cfg(feature = "monero-pc")]
     #[test]
     fn large_monero_and_provider_state_round_trip_from_memory_profile() {
@@ -667,6 +1173,12 @@ mod tests {
             );
         }
         let providers = "desktop/providers.dpapi";
+        let observations = "desktop/address-protection.dpapi";
+        let metadata = br#"{"Version":1,"Enabled":true,"Keys":{}}"#;
+        profile.files.insert(
+            observations.into(),
+            encode(&wv_platform::protect_local(metadata).unwrap()),
+        );
         for (path, len) in [(watch.as_str(), 25 * 1024 * 1024), (providers, 75 * 1024)] {
             let bytes = serde_json::to_vec(&"a".repeat(len)).unwrap();
             profile.files.insert(
@@ -692,6 +1204,12 @@ mod tests {
         )
         .unwrap();
         finish(session, &target, &answer, |_| Ok(TestGate::new())).unwrap();
+        let restored = std::fs::read(target.join(observations)).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<Value>(&wv_platform::unprotect_local(&restored).unwrap())
+                .unwrap(),
+            serde_json::from_slice::<Value>(metadata).unwrap()
+        );
         for (path, len) in [(watch.as_str(), 25 * 1024 * 1024), (providers, 75 * 1024)] {
             let plain =
                 wv_platform::unprotect_local(&std::fs::read(target.join(path)).unwrap()).unwrap();

@@ -100,7 +100,7 @@ internal sealed partial class PriceQuotes
             if(token.IsCancellationRequested)throw new OperationCanceledException(token);return null;
         }
     }
-    private static (BigInteger Numerator, BigInteger Denominator) Fraction(decimal price)
+    internal static (BigInteger Numerator, BigInteger Denominator) Fraction(decimal price)
     {
         int[] bits = decimal.GetBits(price);
         return ((BigInteger)(uint)bits[0] | (BigInteger)(uint)bits[1] << 32 | (BigInteger)(uint)bits[2] << 64, BigInteger.Pow(10, (bits[3] >> 16) & 255));

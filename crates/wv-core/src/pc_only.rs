@@ -1,6 +1,7 @@
 //! Standard-mode records use the existing ECC TPM envelope and a locally
 //! verified factor. Maximum-mode records retain their phone-held authorization.
 mod backup;
+pub(crate) use backup::audit_members;
 mod clock;
 mod fido;
 mod migration;

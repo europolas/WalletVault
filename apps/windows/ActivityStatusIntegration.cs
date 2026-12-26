@@ -212,6 +212,7 @@ public partial class MainWindow
         if(ActivityLocked)return;
         switch(key)
         {
+            case "address-protection":Navigate("phone");ShowAddressProtection();break;
             case "protection":Navigate("phone");break;
             case "storage":case "profile":Navigate("phone");ShowSecurityWorkspace("storage");break;
             case "phone":case "tpm":Navigate("phone");ShowSecurityWorkspace(standardProtection?"pc-factors":"pairing");break;

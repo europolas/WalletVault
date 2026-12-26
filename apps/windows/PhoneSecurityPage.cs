@@ -59,6 +59,7 @@ public partial class MainWindow
             case "replace": ShowReplacePhoneEditor(); break;
             default:
                 Header("Security", "Manage this PC and your offline phone.");
+                ProtectionHeader("Address protection",()=>ShowAddressProtection());
                 BackButton.Visibility = Visibility.Collapsed;
                 var scroll = new ScrollViewer
                 {

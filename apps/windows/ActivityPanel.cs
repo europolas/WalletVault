@@ -541,7 +541,7 @@ internal sealed class ActivityPanel : UserControl, IDisposable
         }
         foreach (var key in statusControls.Keys.Where(k => !segments.Any(s => s.Key == k)).ToArray()) { statusCards.Children.Remove(statusControls[key]); statusControls.Remove(key); statusStamps.Remove(key); }
     }
-    private static string SettingsPage(string key) => key switch { "protection" => "protection", "profile" => "storage", "phone" or "tpm" => "phone", "auto-lock" or "autolock" or "lock" => "lock", "backups" or "backup" => "backups", "verified" => "wallets", "app" => "about", "monero-node" or "monero-wallet" => key, _ => "providers" };
+    private static string SettingsPage(string key) => key switch { "address-protection" => "address-protection", "protection" => "protection", "profile" => "storage", "phone" or "tpm" => "phone", "auto-lock" or "autolock" or "lock" => "lock", "backups" or "backup" => "backups", "verified" => "wallets", "app" => "about", "monero-node" or "monero-wallet" => key, _ => "providers" };
 
     private void RefreshLogs()
     {

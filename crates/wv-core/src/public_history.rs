@@ -9,6 +9,7 @@ use base64::Engine;
 use serde_json::{json, Value};
 #[path = "public_history/evm_logs.rs"]
 mod evm_logs;
+mod exposure;
 #[path = "public_history/solana_rpc.rs"]
 mod solana_rpc;
 fn list(v: &Value) -> Result<&Vec<Value>> {
@@ -170,7 +171,15 @@ pub fn fetch(record: &PublicRecord, provider: &Provider, cursor: Option<&str>) -
    let outgoing=tx["vin"].as_array().ok_or(Error::Network)?.iter().filter(|v|v["prevout"]["scriptpubkey_address"]==address.as_str()).try_fold(0u128,|sum,v|sum.checked_add(v["prevout"]["value"].as_u64().ok_or(Error::Network)? as u128).ok_or(Error::Network))?;
    let (amount,direction)=signed_amount(outgoing,incoming,8)?;
    let confirmed=tx["status"]["confirmed"].as_bool()==Some(true);
-   entries.push(row(text(tx,"txid")?,direction,amount,"BTC",if confirmed{"Confirmed"}else{"Pending"},tx["status"]["block_time"].as_u64().unwrap_or(0),if confirmed{1}else{0}));
+   let (spends, visible, complete)=exposure::bitcoin_inputs(tx,address);
+   let mut entry=row(text(tx,"txid")?,direction,amount,"BTC",if confirmed{"Confirmed"}else{"Pending"},tx["status"]["block_time"].as_u64().unwrap_or(0),if confirmed{1}else{0});
+   entry["key_visible"]=json!(visible);
+   entry["inputs_checked"]=json!(complete&&!spends);
+   // One source only. Multi-input mixes are not attributed to an external payer.
+   if complete&&!spends&&tx["vin"].as_array().is_some_and(|vin|vin.len()==1) {
+    entry["sender"]=tx["vin"][0]["prevout"]["scriptpubkey_address"].clone();
+   }
+   entries.push(entry);
   }
   let confirmed:Vec<_>=list(&txs)?.iter().filter(|v|v["status"]["confirmed"]==true).collect();
   Ok(json!({"entries":entries,"next":if confirmed.len()>=25{confirmed.last().and_then(|v|v["txid"].as_str())}else{None},"scope":"Esplora address history; sent amount is the address net change including fees."}))
@@ -189,7 +198,14 @@ pub fn fetch(record: &PublicRecord, provider: &Provider, cursor: Option<&str>) -
      let from=tx["from"].as_str().unwrap_or("");let to=tx["to"].as_str().unwrap_or("");if !from.eq_ignore_ascii_case(address)&&!to.eq_ignore_ascii_case(address){continue;}
      let receipt=rpc(&http,&url,"eth_getTransactionReceipt",json!([tx["hash"]]))?;
      let status=match receipt["status"].as_str(){Some("0x1")=>"Confirmed",Some("0x0")=>"Failed",_=>"Pending"};
-     entries.push(row(text(tx,"hash")?,if from.eq_ignore_ascii_case(address)&&to.eq_ignore_ascii_case(address){"Self / activity"}else if from.eq_ignore_ascii_case(address){"Sent"}else{"Received"},format_units(&crate::balances::hex_to_decimal(text(tx,"value")?)?,18)?,&record.asset.symbol,status,time,tip-height+1));
+     let mut entry=row(text(tx,"hash")?,if from.eq_ignore_ascii_case(address)&&to.eq_ignore_ascii_case(address){"Self / activity"}else if from.eq_ignore_ascii_case(address){"Sent"}else{"Received"},format_units(&crate::balances::hex_to_decimal(text(tx,"value")?)?,18)?,&record.asset.symbol,status,time,tip-height+1);
+     if !from.eq_ignore_ascii_case(address) && from.len()==42 && from.starts_with("0x") && hex::decode(&from[2..]).is_ok(){
+      entry["sender"]=json!(from);
+     }
+     let chain=record.asset.network.chain_id().ok_or(Error::Network)?;
+     entry["block"]=json!(height);
+     entry["key_visible"]=json!(exposure::evm(tx,address,chain)==Some(true));
+     entries.push(entry);
     }
    }
   Ok(json!({"entries":entries,"next":if start>0{Some((start-1).to_string())}else{None},"scope":format!("Blocks {start}–{end}. Load older for earlier blocks. Standard RPC covers direct transactions / token logs; internal calls require an indexer.")}))
@@ -202,6 +218,7 @@ pub fn fetch(record: &PublicRecord, provider: &Provider, cursor: Option<&str>) -
   u.query_pairs_mut().append_pair("limit","20").append_pair("order_by","block_timestamp,desc").append_pair("only_confirmed","true");if let Some(c)=cursor{u.query_pairs_mut().append_pair("fingerprint",c);}
   if let Some(c)=&record.asset.contract{u.query_pairs_mut().append_pair("contract_address",c);}
   let data=response_json(http.get(u).send().map_err(|_|Error::Network)?)?;
+  let mut signers=Vec::new();
   for tx in list(&data["data"])?{
    if let Some(contract_address)=&record.asset.contract{
     // TronGrid returns authorizations and TRC-721 records through this same
@@ -214,6 +231,7 @@ pub fn fetch(record: &PublicRecord, provider: &Provider, cursor: Option<&str>) -
     entries.push(entry);
    }else{
     let state=if tx["ret"].as_array().is_some_and(|r|r.iter().any(|x|x["contractRet"]!="SUCCESS")){"Failed"}else if tx["blockNumber"].as_u64().is_some(){"Confirmed"}else{"Pending"};
+    if exposure::tron(tx,address)==Some(true){signers.push(json!({"txid":text(tx,"txID")?,"time":tx["block_timestamp"].as_u64().unwrap_or(0)/1000}));}
     for contract in list(&tx["raw_data"]["contract"])?{
      let v=&contract["parameter"]["value"];if contract["type"]!="TransferContract"{continue;}
      let from=tron_address_matches(v["owner_address"].as_str().unwrap_or(""),address);let to=tron_address_matches(v["to_address"].as_str().unwrap_or(""),address);if !from&&!to{continue;}
@@ -223,7 +241,7 @@ pub fn fetch(record: &PublicRecord, provider: &Provider, cursor: Option<&str>) -
     }
    }
   }
-  Ok(json!({"entries":entries,"next":data["meta"]["fingerprint"],"scope":"Configured TronGrid v1 indexed history. Generic FullNode endpoints may not support this API."}))
+  Ok(json!({"signers":signers,"entries":entries,"next":data["meta"]["fingerprint"],"scope":"Configured TronGrid v1 indexed history. Generic FullNode endpoints may not support this API."}))
  },
  Network::Monero=>Err(Error::Invalid("Monero history is read from the protected official wallet2 scan, never by public address lookup")),
  }

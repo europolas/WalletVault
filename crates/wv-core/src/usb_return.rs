@@ -68,8 +68,17 @@ impl Request {
     }
     pub fn verify_channel(&self, store: &crate::phone::PhoneStore) -> Result<()> {
         let inner: serde_json::Value = serde_json::from_str(&self.request)?;
-        if is_paired_protocol(inner["protocol"].as_str().unwrap_or("")) {
-            let pc = desktop_identity(&self.request, &inner)?;
+        let audit = inner["protocol"] == "WalletVault/RecoverFull/1"
+            && inner.get("reserve_audit").is_some();
+        if audit || is_paired_protocol(inner["protocol"].as_str().unwrap_or("")) {
+            let pc = if audit {
+                inner["header"]["issuer"]
+                    .as_str()
+                    .ok_or(Error::Authentication)?
+                    .to_string()
+            } else {
+                desktop_identity(&self.request, &inner)?
+            };
             let channel = Zeroizing::new(decode(
                 &store
                     .manual_channels
@@ -157,7 +166,9 @@ impl Session {
         let (issued_ms, expires_ms) = request_times(inner, &value)?;
         #[cfg(feature = "tpm-short")]
         if (value["protocol"] == crate::tpm_short::compact::PROTOCOL
-            || value["protocol"] == crate::verify_batch::PROTOCOL)
+            || value["protocol"] == crate::verify_batch::PROTOCOL
+            || value["protocol"] == "WalletVault/RecoverFull/1"
+                && value.get("reserve_audit").is_some())
             && channel.is_none()
         {
             return Err(Error::Authentication);

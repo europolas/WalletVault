@@ -42,7 +42,7 @@ public partial class MainWindow
 
     private void ShowReceiveCrypto()
     {
-        if (Selected is not { } file) return;
+        if (Selected is not { } file || ReserveShortcut(file)) return;
         page = "receive";
         Header("Receive crypto", "Share this public address or generate a payment request.");
         returnPage = "wallets"; BackButton.Visibility = Visibility.Visible;

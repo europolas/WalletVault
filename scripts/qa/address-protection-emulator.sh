@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Synthetic data in a new disposable GitHub runner. Do not select any other device.
+set -euo pipefail
+: "${ANDROID_HOME:?}" "${RUNNER_TEMP:?}"
+[[ "${GITHUB_ACTIONS:-}" == true && "${WV_EMULATOR_RUNNER:-}" == github-hosted ]]
+export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+test -c /dev/kvm
+sudo chgrp "$(id -gn)" /dev/kvm
+sudo chmod g+rw /dev/kvm
+# Build the test companion first. The runner needs space for the compressed
+# image, the expanded system partition and a fresh userdata image together.
+apps/android/gradlew -p apps/android --no-daemon --max-workers=1 --no-build-cache \
+  -Pkotlin.incremental=false :app:assembleDebugAndroidTest
+apk=apps/android/app/build/outputs/apk
+test -s "$apk/debug/app-debug.apk"
+test -s "$apk/androidTest/debug/app-debug-androidTest.apk"
+[[ "$PWD" == "$GITHUB_WORKSPACE" && "$RUNNER_OS" == Linux && "$RUNNER_NAME" != "" ]]
+df -h "$RUNNER_TEMP"
+cargo clean --target-dir "$GITHUB_WORKSPACE/target"
+# No further native build on this disposable machine. Remove the job's NDK
+# and preinstalled hosted-runner toolchains that this Android test never uses.
+if [[ "$ANDROID_HOME" == /usr/local/lib/android/sdk ]]; then
+  sudo rm -rf -- /usr/local/lib/android/sdk/ndk /usr/share/dotnet /usr/local/.ghcup
+fi
+df -h "$RUNNER_TEMP"
+image='system-images;android-34;google_apis;x86_64'
+"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "emulator" "platform-tools" "$image"
+export ANDROID_AVD_HOME="$RUNNER_TEMP/wv-avd"
+mkdir -m 700 "$ANDROID_AVD_HOME"
+echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name test_protection -k "$image"
+emulator -avd test_protection -port 5576 -accel on -cores 2 -memory 3072 \
+  -no-window -no-snapshot -no-boot-anim -no-audio -no-metrics -gpu swiftshader \
+  -camera-back none -camera-front none >"$RUNNER_TEMP/wv-avd.log" 2>&1 &
+pid=$!
+device() { timeout 90 adb -s emulator-5576 "$@"; }
+cleanup() {
+  if kill -0 "$pid" 2>/dev/null; then device emu kill || kill "$pid" || true; fi
+}
+trap cleanup EXIT
+trap 'tail -20 "$RUNNER_TEMP/wv-avd.log"' ERR
+device wait-for-device
+for attempt in {1..100}; do
+  if device shell getprop sys.boot_completed | tr -d '\r' | grep -qx 1; then break; fi
+  sleep 3
+done
+[[ "$(device shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
+device shell input keyevent 82
+device shell getprop ro.product.cpu.abilist
+device install -t "$apk/debug/app-debug.apk"
+device install -t "$apk/androidTest/debug/app-debug-androidTest.apk"
+device shell am instrument -w -r lt.walletvault.phone.test/lt.walletvault.phone.AddressProtectionInstrumentation | tee "$RUNNER_TEMP/address-result"
+grep -qF 'PASS Address Protection' "$RUNNER_TEMP/address-result"
+grep -qF 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/address-result"

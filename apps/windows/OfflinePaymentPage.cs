@@ -44,14 +44,27 @@ public partial class MainWindow
             if(preparedEpoch!=storageEpoch||sftpLocked)return;
             if(result==null){if(imported)ShowOfflineTransferFiles();else await RestoreSendDraft();await ShowErrorPrompt("Payment was not signed",lastOperationFailure??"Authorization was cancelled.");return;}
             var signed=result["signed"]!.DeepClone();string txid=Text(signed["txid"]);
+            MonitorSigned(id,txid,"Signed locally");
+            ShowOfflineSigned(file,id,provider,summary,signed,txid,preparedEpoch,savedRecipient);
+        }finally{offlineSigning=false;}
+    }
+
+    private void ShowOfflineSigned(JsonObject file,string id,ProviderConnection provider,JsonNode summary,JsonNode signed,string txid,long preparedEpoch,bool savedRecipient)
+    {
             var saved=FormBody("Signed — not sent","Reconnect this PC when ready. The original signed transaction is kept for this page only.");returnPage="wallets";
             saved.Children.Add(Card(T($"Transaction ID: {txid}\nRecipient: {Text(summary["recipient"])}\nAmount: {Text(summary["amount"])} {Text(summary["symbol"])}\nFee limit: {Text(summary["fee"])} {Text(summary["fee_symbol"])}"+OfflineFinancialExtras(summary))));
             saved.Children.Add(T("Saving exports public signed transaction data, never a private key. Keep this page open to broadcast here. If inputs, nonce or fees are stale, prepare and approve a new payment. Do not retry a submission whose outcome is uncertain."));
+            if(Monitoring && AddressMonitor.Supported(Network(file)))
+            {
+                var observation=Card(T("Address protection · Signed locally. Saving a file does not confirm publication."));
+                observation.Margin=new(0,12,0,12);
+                saved.Children.Add(observation);
+            }
             var signedReview=PageHost.Content;
             bool submitting=false;
             var export=ActionButton("Save signed transaction",()=>{
                 var dialog=new SaveFileDialog{Filter="Signed transaction (*.wvsigned)|*.wvsigned",FileName="WalletVault-"+txid+".wvsigned",OverwritePrompt=false};if(dialog.ShowDialog(this)!=true)return;
-                using var output=new FileStream(dialog.FileName,FileMode.CreateNew,FileAccess.Write,FileShare.None);JsonSerializer.Serialize(output,OfflinePackage(new JsonObject{["state"]="signed",["signed"]=signed.DeepClone()}));output.Flush(true);GuideFact("offline-signed-exported");Status.Text="Signed transaction saved; not broadcast.";
+                using var output=new FileStream(dialog.FileName,FileMode.CreateNew,FileAccess.Write,FileShare.None);JsonSerializer.Serialize(output,OfflinePackage(new JsonObject{["state"]="signed",["signed"]=signed.DeepClone()}));output.Flush(true);if(storageEpoch==preparedEpoch)MonitorSigned(id,txid,"Exported");GuideFact("offline-signed-exported");Status.Text="Signed transaction saved; not broadcast.";
             });var broadcast=AsyncButton("Broadcast after reconnecting",async()=>{
                 if(submitting)return;submitting=true;var signedHost=PageHost.Content as UIElement;if(signedHost!=null)signedHost.IsEnabled=false;
                 try{
@@ -67,6 +80,5 @@ public partial class MainWindow
             },true);var done=ActionButton("Done",()=>Navigate("wallets"));
             broadcast.IsEnabled=provider.ProviderId!="disabled";if(!broadcast.IsEnabled)broadcast.ToolTip="Export this signed file and import it on the online PC with a configured provider.";
             ActionRow(saved,Network(file)=="monero"?[broadcast,done]:[export,broadcast,done]);
-        }finally{offlineSigning=false;}
     }
 }

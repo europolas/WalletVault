@@ -4,6 +4,7 @@ internal static class SnapshotConcurrencyChecks
 {
     internal static async Task Run()
     {
+        ProfileFormatChecks.Run();
         using var buffer=new ProfileSnapshotBuffer();
         JsonObject Value(int revision)=>new(){["files"]=new JsonObject{["desktop/public-fixture"]=new string((char)('a'+revision%26),256*1024)},["revision"]=revision};
         buffer.Replace(Value(0));using var start=new Barrier(5);int reads=0,writes=0;

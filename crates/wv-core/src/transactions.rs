@@ -1,4 +1,6 @@
 //! Narrow, typed transfer requests. No blind signing, arbitrary calldata, approvals or swap.
+#[path = "move_supplement.rs"]
+mod supplement;
 use crate::{
     balances::{client, rpc, Provider},
     crypto::{decode, encode},
@@ -9,6 +11,7 @@ use ed25519_dalek::Signer;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha3::{Digest, Keccak256};
+pub(crate) use supplement::move_supplement;
 use zeroize::Zeroizing;
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
@@ -324,6 +327,18 @@ pub fn prepare(
     recipient: String,
     amount: &str,
 ) -> Result<TransferPlan> {
+    prepare_checked(record, provider, recipient, amount, false)
+}
+pub(crate) fn prepare_checked(
+    record: &PublicRecord,
+    provider: &Provider,
+    recipient: String,
+    amount: &str,
+    maximum_bitcoin: bool,
+) -> Result<TransferPlan> {
+    if maximum_bitcoin && record.asset.network != Network::Bitcoin {
+        return Err(Error::Invalid("BTC maximum requires a Bitcoin wallet"));
+    }
     if !provider.enabled || record.asset.network != provider.network {
         return Err(Error::Invalid("provider/network mismatch"));
     }
@@ -336,7 +351,13 @@ pub fn prepare(
     }
     if record.asset.network == Network::Bitcoin {
         return Ok(TransferPlan::Bitcoin {
-            transfer: crate::bitcoin_transfer::prepare(record, provider, recipient, amount)?,
+            transfer: crate::bitcoin_transfer::prepare_checked(
+                record,
+                provider,
+                recipient,
+                amount,
+                maximum_bitcoin,
+            )?,
         });
     }
     if record.asset.network == Network::Solana && record.asset.contract.is_some() {

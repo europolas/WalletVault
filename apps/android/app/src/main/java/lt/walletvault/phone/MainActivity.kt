@@ -793,6 +793,10 @@ class MainActivity : FragmentActivity() {
         val recipient = transfer.getString("recipient")
         val shortened = if (recipient.length > 24) recipient.take(10) + "…" + recipient.takeLast(10) else recipient
         summaryRow("Recipient", shortened)
+        bitcoinChange(transfer)?.let { (amount, address) ->
+            summaryRow("Change", amount)
+            if (address != null) summaryRow("Change address", address)
+        }
         val fullDetails = describeTransfer(transfer) + if (allowRecentBlockhashRefresh) "\n\nYou also approve refreshing only the recent Solana blockhash immediately before signing. The recipient, amount, instructions and approved fee must stay unchanged." else ""
         body.addView(outlinedButton("Verify full address and details").apply {
             setOnClickListener {
@@ -886,9 +890,15 @@ class MainActivity : FragmentActivity() {
                 "WalletVault/RecoverFull/1" -> {
                     recoveryFlow = true
                     if (!requireSecureDevice(packet)) return
+                    val audit = parsed.optJSONObject("reserve_audit")
+                    if (audit != null) {
+                        require(usbFlow && audit.getInt("version") == 1 && audit.getString("mode") == "Maximum")
+                        if (!requirePhoneStore()) return
+                    }
                     val rebinding = parsed.optBoolean("rebind_records")
                     val switchToStandard = parsed.optBoolean("switch_to_standard")
                     val purpose = when {
+                        audit != null -> "Test recovery"
                         parsed.optBoolean("maximum_delay") -> "Confirm Maximum protection delay"
                         parsed.optBoolean("switch_to_standard") -> "Switch to Standard protection"
                         rebinding -> "Re-bind TPM records"
@@ -911,7 +921,16 @@ class MainActivity : FragmentActivity() {
                                     showPin(purpose, "PC identity — must match Windows:\n${formatIdentity(parsed.getString("desktop_public"))}$archive\n\nEnter the ORIGINAL WalletVault PIN associated with this phrase. Your PC password stays on Windows.") { pin ->
                                         backgroundWork("Verifying recovery phrase, original PIN and PC challenge…") {
                                             val result = JSONObject(recoverFull(packet, phrase, pin, existing))
-                                            ui { encryptStore(result.getString("store")) {
+                                            if (audit != null && parsed.has("registry_challenge")) {
+                                                require(result.getBoolean("reserve_recorded"))
+                                                ui { encryptStore(result.getString("store")) {
+                                                    result.remove("store")
+                                                    showResponse(result, false)
+                                                } }
+                                            } else if (audit != null) {
+                                                require(result.getBoolean("audit_only") && !result.has("store"))
+                                                ui { showResponse(result, false) }
+                                            } else ui { encryptStore(result.getString("store")) {
                                                 result.remove("store")
                                                 if (switchToStandard) result.put("protection_switch", true)
                                                 showResponse(result, false)
@@ -921,6 +940,16 @@ class MainActivity : FragmentActivity() {
                                 }
                             }
                         }
+                    }
+                    if (audit != null) {
+                        unlockStore { existing ->
+                            backgroundWork("Checking the paired PC…") {
+                                val review = JSONObject(describeVerifyBatch(packet, existing))
+                                require(review.getJSONObject("reserve_audit").getString("id") == audit.getString("id"))
+                                ui { showReserveAudit(review) { recover(existing) } }
+                            }
+                        }
+                        return
                     }
                     val explanation = if (switchToStandard)
                         "\n\nEnter your 24 WalletVault recovery words and their original PIN here. They let WalletVault verify the protected factor for each key before moving approval to Standard."
@@ -1156,7 +1185,21 @@ class MainActivity : FragmentActivity() {
         return describeMetadata(description.optJSONObject("metadata")) +
             "\n\nDisclose spend-status key images for $count outputs to the online PC. This does not approve a payment. View and spend keys remain on the disconnected PC.\n\nExchange session:\n$session\n\nEncrypted request SHA-256:\n$hash\n\nCompare the session and digest with the disconnected PC before approving."
     }
-    private fun describeTransfer(t: JSONObject): String = "Network: ${t.getString("network")}\n\nRecipient:\n${t.getString("recipient")}\n\nAmount: ${t.getString("amount")} ${t.getString("symbol")}\nEstimated fee / limit: ${t.getString("fee")} ${t.getString("fee_symbol")}\n" + (if (!t.isNull("contract")) "Contract: ${t.optString("contract")}\n" else "") + (if (t.has("rent") && t.optString("rent") != "0") "Recipient account deposit: ${t.optString("rent")} SOL\n" else "") + (if (t.optBoolean("tron_fees_estimated")) "TRON bandwidth and activation estimates may change. Energy limit: ${t.optString("energy_limit")} TRX.\n" else "") + (if (t.optBoolean("rollup_l1_fee_additional")) "Additional L1 / operator fees are not included.\n" else "") + (if (t.optBoolean("valid_until_nonce_changes")) "\nDurable nonce account:\n${t.getString("durable_nonce_account")}\nNonce value:\n${t.getString("durable_nonce_value")}\nNonce authority:\n${t.getString("nonce_authority")}\nValid until this nonce is consumed. The nonce advances and the network fee is charged even if payment execution fails.\n" else "") + "\nThe phone is offline. The PC will sign the financial transaction."
+    private fun bitcoinChange(t: JSONObject): Pair<String, String?>? {
+        if (t.optString("network") != "bitcoin" || t.isNull("change")) return null
+        val amount = t.getString("change")
+        require(amount.matches(Regex("[0-9]{1,12}([.][0-9]{1,8})?")))
+        if (amount.toBigDecimal().signum() == 0) return "None" to null
+        val address = t.getString("change_address")
+        require(!t.isNull("change_address") && address.isNotBlank())
+        return "$amount BTC" to address
+    }
+    private fun changeDetails(t: JSONObject): String =
+        bitcoinChange(t)?.let { (amount, address) ->
+            "Change: $amount\n" + (address?.let { "Change address: $it\n" } ?: "")
+        } ?: ""
+
+    private fun describeTransfer(t: JSONObject): String = "Network: ${t.getString("network")}\n\nRecipient:\n${t.getString("recipient")}\n\nAmount: ${t.getString("amount")} ${t.getString("symbol")}\nEstimated fee / limit: ${t.getString("fee")} ${t.getString("fee_symbol")}\n" + changeDetails(t) + (if (!t.isNull("contract")) "Contract: ${t.optString("contract")}\n" else "") + (if (t.has("rent") && t.optString("rent") != "0") "Recipient account deposit: ${t.optString("rent")} SOL\n" else "") + (if (t.optBoolean("tron_fees_estimated")) "TRON bandwidth and activation estimates may change. Energy limit: ${t.optString("energy_limit")} TRX.\n" else "") + (if (t.optBoolean("rollup_l1_fee_additional")) "Additional L1 / operator fees are not included.\n" else "") + (if (t.optBoolean("valid_until_nonce_changes")) "\nDurable nonce account:\n${t.getString("durable_nonce_account")}\nNonce value:\n${t.getString("durable_nonce_value")}\nNonce authority:\n${t.getString("nonce_authority")}\nValid until this nonce is consumed. The nonce advances and the network fee is charged even if payment execution fails.\n" else "") + "\nThe phone is offline. The PC will sign the financial transaction."
     private fun describeMetadata(metadata: JSONObject?): String {
         if (metadata == null) return "Review the record selected on the PC."
         val rows = metadata.optJSONArray("records")
@@ -1308,6 +1351,60 @@ class MainActivity : FragmentActivity() {
         if (recovery.isNotEmpty() && recovery != "null") showRecoveryPhrase(recovery, false)
         reply.remove("recovery_phrase"); reply.remove("words"); reply.remove("code")
     }
+    private fun showReserveAudit(request: JSONObject, start: () -> Unit) {
+        val batch = request.getJSONObject("reserve_audit")
+        val members = batch.getJSONArray("members")
+        val purpose = when (batch.getString("purpose")) {
+            "Audit" -> "Existing address"
+            "Receive" -> "Receive"
+            "Change" -> "Change"
+            "Transfer" -> "Transfer destination"
+            else -> error("Unsupported purpose")
+        }
+        val summary = "${batch.getString("network").uppercase()} · $purpose · ${members.length()}"
+        val pc = formatIdentity(request.getString("desktop_public"))
+        val archive = request.getJSONObject("header").getString("id").replace("-", "-\u200B")
+        val registry = request.optJSONObject("registry_challenge")
+        val detail = if (registry == null) "" else "\n\nKeep this batch on this phone only after checking its purpose and all addresses.\nBatch fingerprint\n${formatIdentity(registry.getString("batch"))}"
+        require(members.length() in 1..512)
+        val unique = HashSet<String>()
+        for (i in 0 until members.length()) {
+            val address = members.getJSONObject(i).get("address") as? String ?: error("Missing address")
+            require(address.length in 1..256 && address.all { it.code in 33..126 } && unique.add(address))
+        }
+        val message = "$summary\n\nPC identity — must match Windows\n$pc\n\nBackup\n$archive\n\nOnly approve on a trusted PC. This releases recovery keys for the listed addresses. Pairing stays unchanged.$detail"
+        // This review belongs to this verified request only. Back, Cancel and
+        // a new packet must never confer the previous packet's confirmation.
+        fun overview(reviewed: Boolean) {
+            fun addresses(first: Int) {
+                val end = minOf(first + 8, members.length())
+                showMessage("Address details", "$summary\nAddresses ${first + 1}–$end of ${members.length()}")
+                for (i in first until end) {
+                    body.addView(label("${i+1}. ${members.getJSONObject(i).getString("address")}", 14f), formItemParams())
+                }
+                val last = end == members.length()
+                body.addView(outlinedButton(if (last) "Addresses match" else "Next addresses").apply {
+                    filterTouchesWhenObscured = true
+                    setOnClickListener {
+                        if (last) overview(true) else addresses(end)
+                    }
+                }, formItemParams())
+                showBack { if (first == 0) overview(false) else addresses(first - 8) }
+            }
+            showMessage(if (registry == null) "Test recovery" else "Confirm address batch", message)
+            if (reviewed) {
+                body.addView(outlinedButton("Review addresses").apply {
+                    setOnClickListener { addresses(0) }
+                }, formItemParams())
+                wizardAction("Identity matches", start)
+            } else {
+                wizardAction("Review addresses") { addresses(0) }
+            }
+            recoveryCancelButton()
+        }
+        overview(false)
+    }
+
     private fun recoveryCancelButton() {
         body.addView(outlinedButton("Cancel").apply {
             filterTouchesWhenObscured = true
@@ -1342,10 +1439,12 @@ class MainActivity : FragmentActivity() {
             if (compare) {
                 showMessage(when {
                     protectionSwitch -> "Protection switch approval sent"
+                    reply.optBoolean("audit_only") -> "Recovery test response sent"
                     finalRecovery -> "Recovery response sent"
                     else -> "Step 3 of 3 · Compare code"
                 }, when {
                     protectionSwitch -> "Compare every group and confirm the match in Windows. Check the result in Windows to see which protection mode is active."
+                    reply.optBoolean("audit_only") -> "Compare every group and confirm the test result in Windows. Pairing is unchanged."
                     finalRecovery -> "Compare every group and confirm the match in Windows. Wait for Windows to confirm recovery before erasing the old phone."
                     unified -> "Compare every group with Windows. Confirm the match on the PC to finish setup."
                     else -> "Compare every group with Windows. Confirm the match on the PC, then continue here. Keep USB connected."

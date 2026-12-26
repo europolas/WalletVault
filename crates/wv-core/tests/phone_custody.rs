@@ -330,6 +330,7 @@ fn bitcoin_signer_checks_previous_transactions_change_and_every_output() {
         to,
         satoshis: 40_000,
         fee_satoshis: 1000,
+        registered_change: None,
         change_satoshis: 59_000,
         inputs: vec![Input {
             txid: previous.compute_txid().to_string(),

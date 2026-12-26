@@ -25,7 +25,7 @@ public partial class MainWindow
         activityReferenceLimitReported=false;
         if(activityHub==null)return;
         foreach(var item in activityHub.Items){item.Reference=null;item.Payment=null;item.Notify();}
-        lastArchiveAt=lastArchiveCheckAt=null;lastArchiveFailed=lastArchiveCheckFailed=false;publicReadStatus.Clear();providerReadsInProgress.Clear();providerOutages.Clear();historyWarnings.Clear();awaitingPaymentFinality.Clear();
+        lastArchiveAt=lastArchiveCheckAt=null;lastArchiveFailed=lastArchiveCheckFailed=false;publicReadStatus.Clear();providerReadsInProgress.Clear();providerOutages.Clear();historyWarnings.Clear();awaitingPaymentFinality.Clear();ClearMoveOffers();
     }
     private Func<bool> CurrentActivityReferenceProfile(ActivityHub hub, SftpProfileSession? session, string root)
     {

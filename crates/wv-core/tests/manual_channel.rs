@@ -550,6 +550,7 @@ fn btc_and_evm_offline_signing_keeps_phone_approval_and_never_needs_an_endpoint(
                     to,
                     satoshis: 40_000,
                     fee_satoshis: 1000,
+                    registered_change: None,
                     change_satoshis: 59_000,
                     inputs: vec![wv_core::bitcoin_transfer::Input {
                         txid: previous.compute_txid().to_string(),
@@ -621,5 +622,140 @@ fn btc_and_evm_offline_signing_keeps_phone_approval_and_never_needs_an_endpoint(
         transactions::verify(&signed, &file.header.metadata.records[0]).unwrap();
         assert!(!result.to_string().contains(&private));
         assert!(!dir.path().join("transfers").exists());
+    }
+}
+
+#[test]
+fn desktop_snapshot_keeps_move_estimates_and_btc_change_intent() {
+    use bitcoin::{absolute, consensus::serialize, Address, Amount, Transaction, TxIn, TxOut};
+    use std::{
+        io::{BufRead, BufReader, Write},
+        net::TcpListener,
+        str::FromStr,
+        time::Duration,
+    };
+    use wv_core::{
+        manual_service,
+        service::{self, Request},
+        storage::Store,
+    };
+    let (dir, phone) = enrolled();
+    let (mut header, _, _) = pending();
+    let secret = wv_core::phone::generate_private_key(&Network::Bitcoin).unwrap();
+    let from = wv_core::addresses::derive_address(&Network::Bitcoin, &secret).unwrap();
+    let recipient =
+        wv_core::addresses::derive_address(&Network::Bitcoin, &format!("{:064x}", 7)).unwrap();
+    let record = SecretRecord {
+        id: Uuid::new_v4().to_string(),
+        label: "Synthetic BTC".into(),
+        address: from.clone(),
+        private_key: secret.to_string(),
+        asset: Asset {
+            network: Network::Bitcoin,
+            symbol: "BTC".into(),
+            decimals: 8,
+            contract: None,
+        },
+    };
+    header.metadata.records = vec![PublicRecord::from(&record)];
+    let vault_id = header.vault_id;
+    let inner = make_inner_for_header(&header, &[record], PASSWORD).unwrap();
+    let (_, file) = seal(&dir, phone, header, &inner);
+    Store::new(dir.path()).unwrap().insert(&file).unwrap();
+    let previous = Transaction {
+        version: bitcoin::transaction::Version::TWO,
+        lock_time: absolute::LockTime::ZERO,
+        input: vec![TxIn::default()],
+        output: vec![TxOut {
+            value: Amount::from_sat(100_000),
+            script_pubkey: Address::from_str(&from)
+                .unwrap()
+                .require_network(bitcoin::Network::Bitcoin)
+                .unwrap()
+                .script_pubkey(),
+        }],
+    };
+    let txid = previous.compute_txid().to_string();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let endpoint = format!("http://{}", listener.local_addr().unwrap());
+    let server = std::thread::spawn(move || {
+        for expected in [
+            "/block-height/0",
+            "/fee-estimates",
+            &format!("/address/{from}/utxo"),
+            &format!("/tx/{txid}/hex"),
+        ]
+        .repeat(2)
+        {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(Duration::from_secs(5)))
+                .unwrap();
+            let mut reader = BufReader::new(&stream);
+            let mut line = String::new();
+            reader.read_line(&mut line).unwrap();
+            assert_eq!(line.split_whitespace().nth(1), Some(expected));
+            loop {
+                line.clear();
+                assert_ne!(reader.read_line(&mut line).unwrap(), 0);
+                if line == "\r\n" {
+                    break;
+                }
+            }
+            let body = match expected {
+                "/block-height/0" => {
+                    "000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f".to_owned()
+                }
+                "/fee-estimates" => json!({"6":1}).to_string(),
+                path if path.ends_with("/utxo") => {
+                    json!([{"status":{"confirmed":true},"txid":txid,"vout":0,"value":100000}])
+                        .to_string()
+                }
+                _ => hex::encode(serialize(&previous)),
+            };
+            write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            )
+            .unwrap();
+        }
+    });
+    let request = |protected_move| Request::PrepareTransfer {
+        root: dir.path().to_owned(),
+        vault_id,
+        endpoint: endpoint.clone(),
+        tron_api_key: None,
+        recipient: recipient.clone(),
+        amount: "0.0004".into(),
+        maximum_bitcoin: false,
+        protected_move,
+    };
+    assert!(service::execute(request(true), &mut |_| panic!()).is_err());
+    let ordinary =
+        manual_service::execute(request(false), &mut |_| panic!(), &mut |_| panic!()).unwrap();
+    let movement =
+        manual_service::execute_usb(request(true), &mut |_| panic!(), &mut |_| panic!()).unwrap();
+    server.join().unwrap();
+    assert!(ordinary.get("supplement").is_none());
+    assert_eq!(movement["supplement"]["extra_fee"], "0");
+    assert_eq!(ordinary["plan"], movement["plan"]);
+    assert!(
+        ordinary["plan"]["transfer"]["change_satoshis"]
+            .as_u64()
+            .unwrap()
+            > 0
+    );
+    #[cfg(feature = "tpm-short")]
+    {
+        let plan = serde_json::from_value(ordinary["plan"]["transfer"].clone()).unwrap();
+        let intent = wv_core::bitcoin_transfer::ChangeReview::intent(
+            &plan,
+            &file.header.metadata.records[0],
+        )
+        .unwrap();
+        assert_eq!(ordinary["change_intent"], intent);
+        assert_eq!(movement["change_intent"], intent);
     }
 }

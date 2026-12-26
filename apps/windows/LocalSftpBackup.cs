@@ -74,7 +74,7 @@ internal static class LocalSftpBackup
             byte[] plain=RemoteProfileCrypto.Open(profileKey,bundle.Profile,"profile");
             try {
                 var stored=JsonSerializer.Deserialize<SftpProfileSession.StoredProfile>(plain)??throw new InvalidDataException("Invalid backup profile.");
-                if(stored.Version!=1||stored.Revision!=settings.Revision||stored.Machine!=settings.Machine||stored.Profile["files"] is not JsonObject)throw new InvalidDataException("Local backup revision or PC identity is invalid.");
+                if(!stored.Supported()||stored.Revision!=settings.Revision||stored.Machine!=settings.Machine||stored.Profile["files"] is not JsonObject)throw new InvalidDataException("Local backup revision or PC identity is invalid.");
                 return(settings,JsonSerializer.SerializeToUtf8Bytes(stored.Profile));
             }finally{CryptographicOperations.ZeroMemory(plain);}
         }catch {if(settings!=null)settings.Password=settings.PrivateKey="";throw;}

@@ -147,6 +147,10 @@ pub enum Request {
         #[serde(default)]
         tron_api_key: Option<String>,
         recipient: String,
+        #[serde(default)]
+        protected_move: bool,
+        #[serde(default)]
+        maximum_bitcoin: bool,
         amount: String,
     },
     PrepareOfflineTransfer {
@@ -193,6 +197,8 @@ pub enum Request {
         fiat: Option<crate::transfer_journal::FiatSnapshot>,
     },
     AddressHistory {
+        #[serde(default)]
+        check_signer: bool,
         root: PathBuf,
         vault_id: Uuid,
         endpoint: String,
@@ -227,6 +233,15 @@ pub enum Request {
     BackupFull {
         root: PathBuf,
         output: PathBuf,
+        password: String,
+    },
+    #[cfg(feature = "tpm-short")]
+    AuditBackup {
+        root: PathBuf,
+        #[serde(default)]
+        reserve: Option<crate::address_protection::AuditSelection>,
+        input: PathBuf,
+        vault_id: Uuid,
         password: String,
     },
     RestoreFull {
@@ -277,6 +292,8 @@ pub enum Request {
         root: PathBuf,
     },
     CreateOffline {
+        #[serde(default)]
+        transfer_tokens: bool,
         #[serde(default)]
         restore_height: u64,
         root: PathBuf,
@@ -333,6 +350,8 @@ impl Request {
     pub(crate) fn clear_secrets(&mut self) {
         use zeroize::Zeroize;
         match self {
+            #[cfg(feature = "tpm-short")]
+            Self::AuditBackup { password, .. } => password.zeroize(),
             Self::Create {
                 private_key,
                 password,
@@ -409,6 +428,8 @@ impl Request {
             Self::BackupReadiness { root, .. } => root,
             Self::PrepareRecovery { root, .. } => root,
             Self::BackupFull { root, .. } => root,
+            #[cfg(feature = "tpm-short")]
+            Self::AuditBackup { root, .. } => root,
             Self::RestoreFull { root, .. } => root,
             Self::CheckBackup { root, .. } => root,
             Self::Status { root, .. } => root,
@@ -466,6 +487,57 @@ fn exchange(
     Ok(result)
 }
 
+pub(crate) fn prepare_snapshot(request: Request, desktop: bool) -> Result<Value> {
+    let Request::PrepareTransfer {
+        root,
+        vault_id,
+        endpoint,
+        tron_api_key,
+        recipient,
+        protected_move,
+        maximum_bitcoin,
+        amount,
+    } = request
+    else {
+        return Err(Error::Invalid("expected a transfer request"));
+    };
+    if protected_move && !desktop {
+        return Err(Error::Invalid(
+            "protected transfer requires the desktop channel",
+        ));
+    }
+    let file = Store::read_only(&root).get(vault_id)?;
+    let record = &file.header.metadata.records[0];
+    let provider = crate::balances::Provider {
+        network: record.asset.network.clone(),
+        endpoint,
+        enabled: true,
+        tron_api_key,
+    };
+    let plan = crate::transactions::prepare_checked(
+        record,
+        &provider,
+        recipient,
+        &amount,
+        maximum_bitcoin,
+    )?;
+    let mut answer = json!({"summary":plan.summary(record)?,"plan":plan});
+    if protected_move {
+        answer["supplement"] = crate::transactions::move_supplement(&plan, record, &provider)?;
+    }
+    #[cfg(feature = "tpm-short")]
+    if desktop {
+        if let crate::transactions::TransferPlan::Bitcoin { transfer } = &plan {
+            if transfer.change_satoshis != 0 {
+                answer["change_intent"] = json!(crate::bitcoin_transfer::ChangeReview::intent(
+                    transfer, record
+                )?);
+            }
+        }
+    }
+    Ok(answer)
+}
+
 pub fn execute(request: Request, event: &mut impl FnMut(Value)) -> Result<Value> {
     match request {
         Request::SetPcPassword { root, password } => {
@@ -520,6 +592,7 @@ pub fn execute(request: Request, event: &mut impl FnMut(Value)) -> Result<Value>
             "rotation requires offline optical transport",
         )),
         Request::AddressHistory {
+            check_signer,
             root,
             vault_id,
             endpoint,
@@ -527,7 +600,18 @@ pub fn execute(request: Request, event: &mut impl FnMut(Value)) -> Result<Value>
             cursor,
         } => {
             let file = Store::read_only(&root).get(vault_id)?;
-            let record = &file.header.metadata.records[0];
+            let mut subject = file.header.metadata.records[0].clone();
+            if check_signer && subject.asset.contract.is_some() {
+                let (symbol, decimals) = match subject.asset.network {
+                    Network::Ethereum | Network::Base | Network::Arbitrum => ("ETH", 18),
+                    Network::Tron => ("TRX", 6),
+                    _ => return Err(Error::Invalid("Unsupported signer check")),
+                };
+                subject.asset.contract = None;
+                subject.asset.symbol = symbol.into();
+                subject.asset.decimals = decimals;
+            }
+            let record = &subject;
             let provider = crate::balances::Provider {
                 network: record.asset.network.clone(),
                 endpoint,
@@ -580,6 +664,10 @@ pub fn execute(request: Request, event: &mut impl FnMut(Value)) -> Result<Value>
         | Request::DeleteRecipient { .. } => Err(Error::Invalid(
             "Address book requires the standalone manual transport",
         )),
+        #[cfg(feature = "tpm-short")]
+        Request::AuditBackup { .. } => {
+            Err(Error::Invalid("Backup audit requires interactive approval"))
+        }
         Request::BackupReadiness { root } => crate::full_backup::readiness(&root),
         Request::ChangeVaultPassword { .. }
         | Request::BackupFull { .. }
@@ -681,25 +769,7 @@ pub fn execute(request: Request, event: &mut impl FnMut(Value)) -> Result<Value>
         Request::PhoneMaintenance { .. } => Err(Error::Invalid(
             "PIN change confirmation requires the paired manual or USB channel",
         )),
-        Request::PrepareTransfer {
-            root,
-            vault_id,
-            endpoint,
-            tron_api_key,
-            recipient,
-            amount,
-        } => {
-            let file = Store::read_only(&root).get(vault_id)?;
-            let record = &file.header.metadata.records[0];
-            let provider = crate::balances::Provider {
-                network: record.asset.network.clone(),
-                endpoint,
-                enabled: true,
-                tron_api_key,
-            };
-            let plan = crate::transactions::prepare(record, &provider, recipient, &amount)?;
-            Ok(json!({"summary":plan.summary(record)?,"plan":plan}))
-        }
+        req @ Request::PrepareTransfer { .. } => prepare_snapshot(req, false),
         Request::PrepareOfflineTransfer {
             root,
             vault_id,

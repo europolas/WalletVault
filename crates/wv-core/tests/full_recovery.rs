@@ -49,6 +49,7 @@ fn enroll(root: &TempDir) -> PhoneStore {
 fn create_key(root: &TempDir) -> VaultFile {
     let result = manual_service::execute(
         Request::CreateOffline {
+            transfer_tokens: false,
             restore_height: 0,
             root: root.path().into(),
             wallet_id: None,

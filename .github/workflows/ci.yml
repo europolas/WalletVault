@@ -109,3 +109,8 @@ jobs:
           if-no-files-found: error
           name: WalletVault-android-arm64-test
           path: apps/android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Address Protection on Android 14 emulator
+        timeout-minutes: 16
+        env:
+          WV_EMULATOR_RUNNER: ${{ runner.environment }}
+        run: bash scripts/qa/address-protection-emulator.sh

@@ -25,6 +25,15 @@ struct Ram {
 }
 type Checkpoint = Box<dyn FnMut(Snapshot, bool) -> io::Result<()>>;
 thread_local! { static RAM: RefCell<Option<Ram>> = const { RefCell::new(None) }; static CHECKPOINT: RefCell<Option<Checkpoint>> = RefCell::new(None); }
+#[cfg(feature = "tpm-short")]
+pub(crate) fn ram_bytes(root: &Path) -> Option<usize> {
+    RAM.with(|cell| {
+        let state = cell.borrow();
+        let ram = state.as_ref().filter(|ram| root.starts_with(&ram.root))?;
+        Some(ram.files.values().map(|bytes| bytes.len()).sum())
+    })
+}
+
 // Public lifecycle only: paths, wallet identifiers and content are never emitted.
 type WriteObserver = Box<dyn FnMut(&'static str, u64, bool)>;
 thread_local! { static WRITE_OBSERVER: RefCell<Option<(PathBuf,WriteObserver)>> = const { RefCell::new(None) }; }

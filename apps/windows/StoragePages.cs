@@ -38,7 +38,7 @@ public partial class MainWindow
     {
         core.RemoteRequired=!testing&&StorageModeStore.SftpEnabled; sftpLocked=core.RemoteRequired || !testing&&ApplicationLockStore.Enabled;
         PreviewMouseDown+=(_,_)=>storageInteraction=Environment.TickCount64;
-        PreviewKeyDown+=(_,e)=> { storageInteraction=Environment.TickCount64; if(e.Key==Key.L&&Keyboard.Modifiers==(ModifierKeys.Control|ModifierKeys.Shift)&&(core.Remote!=null||ApplicationLockStore.HasCredential)) {e.Handled=true;_ = LockSftp();} };
+        PreviewKeyDown+=(_,e)=> { storageInteraction=Environment.TickCount64; if(!previewRunning && e.Key==Key.L&&Keyboard.Modifiers==(ModifierKeys.Control|ModifierKeys.Shift)&&(core.Remote!=null||ApplicationLockStore.HasCredential)) {e.Handled=true;_ = LockSftp();} };
         storageTimer.Tick+=async (_,_)=> { if(storageHeartbeat||storageBusy||sftpLocked||restoringFullProfile)return;storageHeartbeat=true;try {if(!phoneApprovalOpen&&AppLockEnabled&&Environment.TickCount64-storageInteraction>TimeSpan.FromMinutes(AppLockMinutes).TotalMilliseconds)await LockSftp();else if(core.Remote is {} remote){try{await remote.CheckAsync();UpdateStorageIndicator();await WarnLocalBackupFailure(remote);}catch{await LockSftp();}}}finally{storageHeartbeat=false;} };
         storageTimer.Start();
         Closing+=async (_,e)=>
@@ -131,6 +131,10 @@ public partial class MainWindow
         if(guideSawLock){GuideComplete(4,"The application was locked and successfully unlocked with the PC password.");guideSawLock=false;}if(guideSawSftpLock&&core.Remote!=null){GuideComplete(26,"The SFTP profile was saved, disconnected and authenticated again.");guideSawSftpLock=false;}
         if(sftpLocked)return;
         ExitLoginSettings();PrivacyOverlay.Visibility=Visibility.Collapsed;PrivacyContent.Content=null;ClearSecrets();AppContent.Visibility=Visibility.Visible;AppContent.IsEnabled=true;NavigationPane.Visibility=Visibility.Visible;UpdateActivityPrivacy();NavigationPane.IsEnabled=true;ToolTipService.SetIsEnabled(AppContent,true);
+        // RefreshRecords ran behind the privacy overlay. Only now is the
+        // authenticated profile visible and eligible for address observations.
+        LoadMonitor();
+        RefreshMonitorIndicators();
         if(reopenProfileStorage)Dispatcher.InvokeAsync(()=>{if(!sftpLocked&&reopenProfileStorage){Navigate("phone");_ = ShowProfileStorageDialog();}},DispatcherPriority.ContextIdle);
         _=ReloadActivityReferences();
         _=StartupBalances();
@@ -200,7 +204,7 @@ public partial class MainWindow
         reopenProfileStorage=profileStorageFormOpen;
         sftpLocked=true;storageEpoch++;navigationGeneration++;CancelOperation();dismissFormDialog?.Invoke();dismissErrorPrompt?.Invoke();ResetHistory();ErrorOverlay.Visibility=Visibility.Collapsed;ErrorPromptTitle.Text=ErrorPromptMessage.Text="";foreach(var element in Descendants(this).OfType<FrameworkElement>())if(element.ContextMenu is {} menu)menu.IsOpen=false;ToolTipService.SetIsEnabled(AppContent,false);ClearSecrets();records.Clear();balances.Clear();balanceTimes.Clear();verified.Clear();providers.Clear();recipients=new(1,0,[]);addressBookView=null;selectedContact=null;contactSearch="";contactNetwork="all";selectedId=walletId=null;dashboard=null;recordList=null;inspector=null;organization=new();FooterStates.Children.Clear();
         backupWarningSession=null;backupWarning=null;
-        ClearActivityReferences();var session=core.Remote;core.Remote=null;
+        ResetMonitor();ClearActivityReferences();var session=core.Remote;core.Remote=null;
         var disconnect=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         if(session!=null){storageLocking=true;storageDisconnect=disconnect.Task;}
         ShowSftpUnlock();

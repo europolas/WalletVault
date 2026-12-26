@@ -85,7 +85,7 @@ public partial class MainWindow
         if(remote!=null){if(deleteServer)await remote.RemoveResetProfileAsync();core.Remote=null;await Task.Run(remote.Dispose);}
         ClearSecrets();fullGuideWindow?.Close();CancelReadOperations();ResetHistory();historyFilter=null;historyDirection="All";initialRecipient=null;sendFromAddressBook=false;sendView=null;records.Clear();organization=new();balances.Clear();balanceTimes.Clear();balanceJobs.Clear();verified.Clear();providers.Clear();recipients=new(1,0,[]);addressBookView=null;selectedContact=null;contactSearch="";contactNetwork="all";dashboard=null;recordList=null;inspector=null;backupWarningSession=null;backupWarning=null;starterSelection=1;starterExpanded.Clear();starterExpanded.Add("Protect your app");selectedId=walletId=null;paired=masterPasswordConfigured=offlineCreationAvailable=tpmShortEnabled=standardProtection=false;guideEvidence=new();guideScope=null;startupBalancesStarted=false;storageEpoch++;
         var cleanupRemaining=new List<string>();
-        ClearActivityReferences();
+        ResetMonitor();ClearActivityReferences();
         providerOutages.Clear();
         if(activityHub!=null)
         {

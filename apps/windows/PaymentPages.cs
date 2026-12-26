@@ -172,10 +172,24 @@ public partial class MainWindow
     private Task SendCrypto() => OpenSendCrypto();
     private string? paymentApprovalSummary;
     private WizardFlowPage? paymentWizard;
-    private async Task CompletePayment(JsonObject file, string id, ProviderConnection provider, string recipient, string paymentAmount,bool signOffline=false,CancellationToken preparationCancellation=default,bool savedRecipient=false,string? nonceAccount=null)
+    private async Task CompletePayment(JsonObject file, string id, ProviderConnection provider, string recipient, string paymentAmount,bool signOffline=false,CancellationToken preparationCancellation=default,bool savedRecipient=false,string? nonceAccount=null,RegisteredMove? move=null,bool freshChange=false,MoveOffer? vaultOffer=null)
     {
         string n = Network(file);
             var preparationHost=ContentHost.Content as UIElement;JsonObject? prepared;
+            var proposal=move?.Offer??vaultOffer;
+            bool SameOffer()=>proposal==null || CurrentOffer(proposal) && proposal.Confirmed && !signOffline &&
+                (move!=null || id==proposal.Source && Text(Record(records[proposal.Target])["address"])==recipient);
+            if(!SameOffer()){await ShowErrorPrompt("Transfer stopped","Verify both addresses and reopen the review.");return;}
+            if(move!=null)
+            {
+                if(signOffline || !await ValidateMove(move,id,recipient))
+                {
+                    if(ReferenceEquals(ContentHost.Content,preparationHost))
+                        await ShowErrorPrompt("Transfer stopped","Verify the destination and registry before signing.");
+                    return;
+                }
+                if(!ReferenceEquals(ContentHost.Content,preparationHost))return;
+            }
             var prepareRequest=new Dictionary<string,object?>
             {
                 ["action"] = signOffline&&n=="solana"?"prepare_offline_transfer":"prepare_transfer",
@@ -185,6 +199,7 @@ public partial class MainWindow
                 ["recipient"] = recipient,
                 ["amount"] = paymentAmount
             };
+            if(proposal!=null)prepareRequest["protected_move"]=true;
             if(signOffline&&n=="solana")prepareRequest["nonce_account"]=nonceAccount;
             Guid? buildActivity=activityHub?.Start(signOffline?"prepare_offline_transfer":"prepare_transfer");if(buildActivity is {} build)SetActivityWallet(build,id);
             try{if(preparationHost!=null)preparationHost.IsEnabled=false;prepared=await ReadCore(prepareRequest,preparationCancellation);if(buildActivity is {} built)activityHub?.Finish(built,ActivityOutcome.Completed);}
@@ -199,10 +214,63 @@ public partial class MainWindow
                 await ShowErrorPrompt("Online review required","Standard payment safeguards apply when WalletVault prepares and reviews an online payment.",kind:PromptKind.Information);
                 return;
             }
+            ChangeSlot? change=null;
+            if(freshChange)
+            {
+                try
+                {
+                    if(!Monitoring || move!=null || signOffline || n!="bitcoin" ||
+                        ExactUnits(Text(prepared["summary"]?["change"]),8) is not {} remainder ||
+                        Text(prepared["summary"]?["recipient"])!=recipient ||
+                        ExactUnits(Text(prepared["summary"]?["amount"]),8)!=ExactUnits(paymentAmount,8))
+                        throw new System.IO.InvalidDataException();
+                    if(!remainder.IsZero)
+                    {
+                        if(preparationHost!=null)preparationHost.IsEnabled=false;
+                        change=await BindChange(id,prepared,preparationCancellation);
+                    }
+                }
+                catch(Exception e) when(e is not OutOfMemoryException)
+                {
+                    if(ReferenceEquals(ContentHost.Content,preparationHost))
+                        await ShowErrorPrompt("Change unavailable","No payment was signed. Verify your Change reserve and registry. To use the original address, clear the change option and review again.");
+                    return;
+                }
+                finally{if(preparationHost!=null)preparationHost.IsEnabled=true;}
+                if(!ReferenceEquals(ContentHost.Content,preparationHost))return;
+            }
             if(signOffline){await CompleteOfflinePayment(file,id,provider,prepared,savedRecipient);return;}
             bool approveAndSend = n == "solana" && Header(file)["version"]?.GetValue<int>() == 4;
             var s = prepared["summary"]!;
             string message = Ui.F("Ui_PaymentPages_041", (NetworkLabel(n)), (Text(s["recipient"])), (Text(s["amount"])), (Text(s["symbol"])), (Text(s["fee"])), (Text(s["fee_symbol"])));
+            if(proposal!=null)
+            {
+                if(!SameOffer() || !WithinOfferLimits(proposal,move?.Step=="Activate",AssetOf(file),prepared))
+                {
+                    await ShowErrorPrompt("Transfer on hold","Refresh USD prices and check your minimum transfer value and fee limits in Vault and spending.");
+                    return;
+                }
+                var asset=AssetOf(file);
+                if(Text(s["recipient"])!=recipient || Text(s["network"])!=n ||
+                    !asset.Matches(new(n,Text(s["symbol"]),(string?)s["contract"],asset.Decimals)) ||
+                    ExactUnits(Text(s["amount"]),asset.Decimals) is not {} amount || amount<=0 ||
+                    amount!=ExactUnits(paymentAmount,asset.Decimals) || move!=null && n=="bitcoin" && ExactUnits(Text(s["change"]),8)!=0 ||
+                    move?.Step=="Activate" && (amount!=1 || (bool?)prepared["supplement"]?["active"]!=false))
+                {
+                    await ShowErrorPrompt("Transfer stopped",n=="bitcoin"?"Use Max to move Bitcoin without change.":
+                        "Check the selected asset, amount and network. Activate only an inactive TRON address.");
+                    return;
+                }
+                message=move==null ? "Transfer to your verified Vault\n"+message : move.Progress+"\nTransfer to a registered address · "+move.Request.ToString("D")+"\n\n"+message;
+                if(n=="base")message+="\nAdditional L1 budget: "+Text(prepared["supplement"]?["l1"])+" ETH"+
+                    "\nOperator fee estimate: "+Text(prepared["supplement"]?["operator"])+" ETH";
+                if(n=="arbitrum")message+="\nThe estimate includes the L1 posting cost.";
+                if(n=="tron")message+="\nActivation: "+Text(s["activation_estimate"])+" TRX · Energy limit: "+Text(s["energy_limit"])+" TRX · Bandwidth: "+Text(s["bandwidth_estimate"])+" TRX";
+                message+="\nOnly this step will be sent. Other balances and permissions stay at the source.";
+            }
+            message+=BitcoinChangeDetails(s);
+            if(change!=null)message+="\nSender: "+Text(Record(file)["address"])+"\nChange request ID: "+change.Request.ToString("D")+
+                "\nSave this ID to check the assignment later. Cancel keeps the address reserved.";
             if (approveAndSend)
                 message += "\n\nAfter phone approval, only the recent network blockhash may be refreshed immediately before signing. Recipient, amount, instructions and approved fee remain unchanged.";
             if (n == "tron")
@@ -220,7 +288,8 @@ public partial class MainWindow
             }
             var wizard = paymentWizard!;
             long signedEpoch = storageEpoch;
-            paymentApprovalSummary = "Network: " + NetworkLabel(n) + "\nAmount: " + Text(s["amount"]) + " " + Text(s["symbol"]) + "\nSender: " + Text(Record(file)["address"]) + "\nRecipient: " + Text(s["recipient"]) + "\nFee: " + Text(s["fee"]) + " " + Text(s["fee_symbol"]);
+            paymentApprovalSummary = "Network: " + NetworkLabel(n) + "\nAmount: " + Text(s["amount"]) + " " + Text(s["symbol"]) + "\nSender: " + Text(Record(file)["address"]) + "\nRecipient: " + Text(s["recipient"]) + "\nFee: " + Text(s["fee"]) + " " + Text(s["fee_symbol"]) + BitcoinChangeDetails(s);
+            if(proposal!=null)paymentApprovalSummary=message;
             JsonObject? signed;
             try { signed = await Run(new()
             {
@@ -253,6 +322,12 @@ public partial class MainWindow
                 return;
             }
             string txid = Text(signed["signed"]!["txid"]);
+            // A monitor write may advance an SFTP profile revision. Record the
+            // signature after the claim or on cancellation, including lost replies.
+            bool deferred=change!=null || proposal!=null;
+            if(!deferred)MonitorSigned(id,txid,"Signed locally");
+            try
+            {
             wizard.SetTransport(null, false, false);
             wizard.ContainsApproval = false;
             PageHost.Content = wizard;
@@ -270,6 +345,36 @@ public partial class MainWindow
             wizard.MoveTo(wizard.FinalStep, "Broadcasting…", true);
             var fiatSnapshot = await CaptureSubmissionFiat(AssetOf(file), Text(s["amount"]));
             if (sftpLocked || storageEpoch != signedEpoch || !ReferenceEquals(PageHost.Content, wizard)) return;
+            if(deferred)
+            {
+                async Task<bool> CurrentQuote()
+                {
+                    if(!SameOffer() || proposal!=null && !WithinOfferLimits(proposal,move?.Step=="Activate",AssetOf(file),prepared))return false;
+                    if(proposal==null || n=="bitcoin")return true;
+                    try
+                    {
+                        var latest=await ReadCore(prepareRequest,default,observeGuide:false);
+                        if(sftpLocked || storageEpoch!=signedEpoch || !ReferenceEquals(PageHost.Content,wizard))return false;
+                        return SameOffer() && SameMoveQuote(prepared,latest,n);
+                    }
+                    catch(Exception error) when(error is not OutOfMemoryException){return false;}
+                }
+                if(!JsonNode.DeepEquals(signed["signed"]?["plan"],prepared["plan"]) || !await CurrentQuote() ||
+                    !(change!=null ? await ClaimChange(change,txid) : move==null || await ValidateMove(move,id,recipient,txid)))
+                {
+                    if(!sftpLocked && storageEpoch==signedEpoch && ReferenceEquals(PageHost.Content,wizard))
+                    {
+                        pendingSendDraft=null;
+                        ShowWallets();
+                        await ShowErrorPrompt("Transfer not broadcast","The plan or registry acknowledgement could not be verified. Check the registry and Transactions. Do not send again until the outcome is known."+
+                            (change==null?"":"\nChange request ID: "+change.Request.ToString("D")));
+                    }
+                    return;
+                }
+                if(sftpLocked || storageEpoch!=signedEpoch || !ReferenceEquals(PageHost.Content,wizard))return;
+                pendingSendDraft=null;
+            }
+            if(deferred){MonitorSigned(id,txid,"Signed locally");deferred=false;}
             var sent = await Run(new()
             {
                 ["action"] = "broadcast_transfer",
@@ -279,10 +384,17 @@ public partial class MainWindow
                 ["tron_api_key"] = provider.TronHeader ? provider.ApiKey : null,
                 ["signed"] = signed["signed"]!.DeepClone()
             });
+            if(change!=null && sent!=null && storageEpoch==signedEpoch && !sftpLocked)
+                _=RefreshKey(change.Member.ToString("D"));
             if(sent!=null&&savedRecipient)GuideFact("recipient-payment:"+RecipientPaymentProof(n,id,txid));
             pendingSendDraft=null;
-            if(sent!=null && !sftpLocked) ShowSubmittedPayment(n,txid,wizard);
+            if(sent!=null && !sftpLocked) ShowSubmittedPayment(n,txid,wizard,move);
             else if (!sftpLocked) { ShowWallets(); await ShowErrorPrompt("Submission not confirmed", "Open Transactions to check the payment status before trying again."); }
+            }
+            finally
+            {
+                if(deferred && storageEpoch==signedEpoch && !sftpLocked)MonitorSigned(id,txid,"Signed locally");
+            }
     }
 
     private async Task<bool> ConfirmPaymentBroadcast(WizardFlowPage wizard, string review, string txid)
@@ -308,7 +420,7 @@ public partial class MainWindow
         }
     }
 
-    private void ShowSubmittedPayment(string network, string txid, WizardFlowPage? existing = null)
+    private void ShowSubmittedPayment(string network, string txid, WizardFlowPage? existing = null,RegisteredMove? move=null)
     {
         Header("Payment sent", "The network accepted the payment. Follow its confirmation in Transactions.");
         var result = existing ?? OpenFlow("Payment sent", "The network accepted the payment.", () => Navigate("wallets"), PaymentSteps());
@@ -328,6 +440,12 @@ public partial class MainWindow
             "monero" => "https://xmrchain.net/tx/",
             _ => null
         };
+        if(move!=null)
+        {
+            detail.Children.Add(T(move.Progress+" · Sent. Wait for registry confirmation before continuing."));
+            detail.Children.Add(T("Original payment: "+move.Offer.Tx,"Caption"));
+            detail.Children.Add(ActionButton("Transfer status",()=>ShowTransferStatus(move.Offer.Source,move.Offer.Tx,()=>Navigate("history"))));
+        }
         var history = ActionButton("Open Transactions", () => Navigate("history"), true);
         if (explorer != null && txid.Length > 0)
             FinalActionRow(detail, history, ActionButton("Open block explorer", () => System.Diagnostics.Process.Start(

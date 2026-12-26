@@ -620,8 +620,8 @@ public partial class MainWindow
         }
         var panel=new StackPanel();
         var input=new PasswordBox { MaxLength=96 };
-        var message=purpose=="sign"&&request["summary"] is JsonObject summary
-            ? $"{Text(summary["amount"])} {Text(summary["symbol"])}\nRecipient\n{Text(summary["recipient"])}\nFee  {Text(summary["fee"])} {Text(summary["fee_symbol"])}"
+        var message=purpose=="audit_backup" ? "Enter a recovery code from this backup. The test leaves the code and your profile unchanged." : purpose=="sign"&&request["summary"] is JsonObject summary
+            ? $"{Text(summary["amount"])} {Text(summary["symbol"])}\nRecipient\n{Text(summary["recipient"])}\nFee  {Text(summary["fee"])} {Text(summary["fee_symbol"])}"+BitcoinChangeDetails(summary)
             : "Confirm approval before unlocking the requested WalletVault operation.";
         bool retry=request["retry"]?.GetValue<bool>()==true;
         var factors=new List<string>();

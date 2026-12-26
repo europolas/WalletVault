@@ -30,6 +30,12 @@ pub struct PhoneStore {
     pub offline_recovery_roots: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub manual_desktops: BTreeMap<String, bool>,
+    /// Local device-only, immutable purpose commitments. Never restored from PC.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub reserve_confirmations: BTreeMap<Uuid, String>,
+    /// Digests of addresses from device-reviewed Bitcoin Change batches only.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub change_members: BTreeMap<String, Uuid>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub manual_channels: BTreeMap<String, ChannelSecret>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]

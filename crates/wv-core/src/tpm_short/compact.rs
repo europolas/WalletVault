@@ -44,6 +44,8 @@ const FIELDS: &[&str] = &[
     "exchange_session",
     "encrypted_request_hash",
     "output_count",
+    // Append only. Older phones must refuse a new destination.
+    "change_address",
 ];
 fn validate_exchange_summary(
     record: &PublicRecord,
@@ -340,7 +342,20 @@ impl Request {
             }
             if let Some(change) = object.get("change_address") {
                 if change != &json!(self.record.address) {
-                    return Err(Error::Authentication);
+                    let text = change.as_str().ok_or(Error::Authentication)?;
+                    if self.record.asset.network != Network::Bitcoin
+                        || self.purpose != 4
+                        || !text.starts_with("bc1q")
+                        || text.len() != 42
+                        || object.get("recipient") == Some(change)
+                        || !object
+                            .get("change")
+                            .and_then(Value::as_str)
+                            .is_some_and(|v| v.bytes().any(|b| matches!(b, b'1'..=b'9')))
+                    {
+                        return Err(Error::Authentication);
+                    }
+                    crate::addresses::validate_address(&Network::Bitcoin, text)?;
                 }
             }
             let mut fields = Vec::new();
@@ -350,10 +365,10 @@ impl Request {
                     "symbol",
                     "contract",
                     "fee_symbol",
-                    "change_address",
                     "nonce_authority",
                 ]
                 .contains(&k.as_str())
+                    || (k == "change_address" && v == &json!(self.record.address))
                 {
                     continue;
                 }
@@ -537,7 +552,7 @@ impl Request {
             values.insert("symbol".into(), json!(record.asset.symbol));
             values.insert("contract".into(), json!(record.asset.contract));
             values.insert("fee_symbol".into(), json!(native(&record.asset.network).0));
-            if values.contains_key("change") {
+            if values.contains_key("change") && !values.contains_key("change_address") {
                 values.insert("change_address".into(), json!(record.address));
             }
             if values.contains_key("durable_nonce_account") {
@@ -620,7 +635,27 @@ impl Request {
         }
         Ok(out)
     }
+    fn verify_change(&self, store: &PhoneStore) -> Result<()> {
+        if let Some(address) = self
+            .summary
+            .as_ref()
+            .and_then(|v| v["change_address"].as_str())
+            .filter(|a| *a != self.record.address)
+        {
+            let id = store
+                .change_members
+                .get(&digest(address.as_bytes()))
+                .ok_or(Error::Authentication)?;
+            if self.record.asset.network != Network::Bitcoin
+                || !store.reserve_confirmations.contains_key(id)
+            {
+                return Err(Error::Authentication);
+            }
+        }
+        Ok(())
+    }
     fn verify(&self, store: &PhoneStore) -> Result<Zeroizing<Vec<u8>>> {
+        self.verify_change(store)?;
         if store.manual_desktops.get(&self.desktop_public) != Some(&true)
             || self.counter
                 <= store
@@ -1285,6 +1320,26 @@ mod tests {
             },
             tag: encode(&[11; 32]),
         })
+    }
+    #[test]
+    fn change_requires_exact_reviewed_phone_member_and_one_frame() -> Result<()> {
+        let mut r = request(Network::Bitcoin, false)?;
+        let other = request(Network::Bitcoin, false)?.record.address;
+        let mut store = PhoneStore::default();
+        r.verify_change(&store)?;
+        r.summary.as_mut().unwrap()["change_address"] = json!(other);
+        let wire = r.bytes()?;
+        let decoded = Request::from_bytes(&wire)?;
+        assert_eq!(decoded.preview()?, r.preview()?);
+        assert!(decoded.verify_change(&store).is_err());
+        let id = Uuid::new_v4();
+        store.change_members.insert(digest(other.as_bytes()), id);
+        assert!(decoded.verify_change(&store).is_err());
+        store.reserve_confirmations.insert(id, "b".repeat(64));
+        decoded.verify_change(&store)?;
+        r.summary.as_mut().unwrap()["change"] = json!("0");
+        assert!(r.bytes().is_err());
+        Ok(())
     }
     #[test]
     fn durable_nonce_summary_is_authenticated_bounded_and_has_no_refresh_permission() -> Result<()>

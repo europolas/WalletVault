@@ -38,6 +38,11 @@ impl Package {
             Payment::Unsigned { plan } => (plan, None),
             Payment::Signed { signed } => (&signed.plan, Some(signed)),
         };
+        if matches!(plan,TransferPlan::Bitcoin{transfer} if transfer.registered_change.is_some()) {
+            return Err(Error::Invalid(
+                "Registered change requires an online registry connection",
+            ));
+        }
         // XMR requires authenticated outputs/key-images exchange. Do not accept
         // a serialized prepared plan as a substitute for that protocol.
         if !matches!(

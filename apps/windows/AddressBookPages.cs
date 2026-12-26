@@ -202,7 +202,7 @@ public partial class MainWindow
     private async Task SendToContact(SavedRecipient entry)
     {
         var matches = records.Where(kv => AssetOf(kv.Value).Matches(entry.Asset)).ToArray();
-        if (matches.Length == 1) { selectedId = matches[0].Key; await OpenSendCrypto(entry); return; }
+        if (matches.Length == 1 && AssignedRole(matches[0].Value)=="") { selectedId = matches[0].Key; await OpenSendCrypto(entry); return; }
         var body = FormBody("Choose sending wallet", "Select the wallet that will fund this payment."); returnPage = "address_book";
         if (matches.Length == 0) { body.Children.Add(Card(T("No wallet matches this recipient's asset and network. Create or add a compatible key first."))); body.Children.Add(ActionButton("Create key", () => Navigate("create"), true)); return; }
         await ShowSendingWalletChooser(entry,matches);

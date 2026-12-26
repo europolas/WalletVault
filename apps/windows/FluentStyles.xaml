@@ -451,6 +451,20 @@
   <Style TargetType="ScrollBar" BasedOn="{StaticResource DefaultScrollBarStyle}"/>
   <Style TargetType="ScrollViewer" BasedOn="{StaticResource DefaultScrollViewerStyle}"><Setter Property="local:AutoHideScrollbars.Managed" Value="True"/></Style>
   <Style TargetType="ListBox" BasedOn="{StaticResource DefaultListBoxStyle}"><Setter Property="Background" Value="Transparent"/><Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/></Style>
+  <Style x:Key="ProtectionRow" TargetType="ListBoxItem">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Template">
+      <Setter.Value><ControlTemplate TargetType="ListBoxItem">
+        <Border Background="{TemplateBinding Background}" BorderBrush="{DynamicResource StrokeBrush}" BorderThickness="0,0,0,1">
+          <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center"/>
+        </Border>
+      </ControlTemplate></Setter.Value>
+    </Setter>
+    <Style.Triggers>
+      <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="{DynamicResource HoverBrush}"/></Trigger>
+      <Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="{DynamicResource RowSelectedBrush}"/><Setter Property="Foreground" Value="{DynamicResource DataGridRowSelectedForegroundThemeBrush}"/></Trigger>
+    </Style.Triggers>
+  </Style>
   <Style TargetType="ListBoxItem" BasedOn="{StaticResource DefaultListBoxItemStyle}"><Setter Property="Padding" Value="8,6"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/></Style>
   <Style TargetType="TreeView" BasedOn="{StaticResource DefaultTreeViewStyle}"><Setter Property="Background" Value="Transparent"/></Style>
   <Style TargetType="TreeViewItem" BasedOn="{StaticResource DefaultTreeViewItemStyle}"><Setter Property="FontSize" Value="{DynamicResource BodyFontSize}"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Padding" Value="4,5"/></Style>

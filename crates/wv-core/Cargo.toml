@@ -57,3 +57,13 @@ required-features = ["tpm-short-lab"]
 [[example]]
 name = "unified_setup_fixture"
 required-features = ["tpm-short"]
+
+[[bin]]
+name = "walletvault-registry"
+path = "src/registry_main.rs"
+required-features = ["tpm-short"]
+
+[[bin]]
+name = "walletvault-verify-reserve"
+path = "src/verify_reserve_main.rs"
+required-features = ["tpm-short"]
