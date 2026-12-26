@@ -28,7 +28,11 @@ public partial class MainWindow
         try
         {
             var root = (FrameworkElement)Content;
-            Height = MinHeight;
+            // An interactive walkthrough belongs to the current monitor. Only
+            // the screenshot matrix may force a test DPI and minimum size.
+            var args = Environment.GetCommandLineArgs();
+            bool preview = args.Contains("--ui-qa-protection") && args.Contains("--ui-protection-preview");
+            if (!preview) Height = MinHeight;
             var files = records.Values.ToDictionary(x => Network(x), x => x.DeepClone().AsObject());
             records.Clear();
             verified.Clear();
@@ -102,24 +106,29 @@ public partial class MainWindow
             offlineCreationAvailable = true;
             var handle = new WindowInteropHelper(this).Handle;
             SizingWindowRect(handle, out var bounds);
-            int dpi = int.Parse(Environment.GetEnvironmentVariable("QA_DPI")!);
+            int dpi = preview ? (int)Math.Round(VisualTreeHelper.GetDpi(root).PixelsPerInchX)
+                : int.Parse(Environment.GetEnvironmentVariable("QA_DPI")!);
             double scale = dpi / 96d;
             string theme = Environment.GetEnvironmentVariable("QA_THEME")!;
-            if (theme is not ("light" or "dark") || dpi is not (96 or 120 or 144 or 168 or 192))
+            if (theme is not ("light" or "dark") || (!preview && dpi is not (96 or 120 or 144 or 168 or 192)))
                 throw new InvalidOperationException("Unsupported QA theme or DPI.");
             string folder = Path.Combine(dir, "minimum", theme + "-" + dpi);
             Directory.CreateDirectory(folder);
             void Log(string text) => File.AppendAllText(Path.Combine(folder, "log.txt"), text + "\n");
             void Click(Button b) => b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
-            bounds.Right = bounds.Left + (int)(960 * scale);
-            bounds.Bottom = bounds.Top + (int)(604 * scale);
-            SendDpiChange(handle, 0x02E0, (IntPtr)(dpi | dpi << 16), ref bounds);
+            if (!preview)
+            {
+                bounds.Right = bounds.Left + (int)(960 * scale);
+                bounds.Bottom = bounds.Top + (int)(604 * scale);
+                SendDpiChange(handle, 0x02E0, (IntPtr)(dpi | dpi << 16), ref bounds);
+            }
             FluentTheme.SetMode(this, theme, false);
             await Layout();
             async Task Fit()
             {
                 await Dispatcher.InvokeAsync(UpdateLayout, DispatcherPriority.ApplicationIdle);
                 UpdateWindowMinimum();
+                if (preview) return;
                 if (!SetQaWindowBounds(handle, IntPtr.Zero, bounds.Left, bounds.Top, (int)Math.Round(MinWidth * scale), (int)Math.Round(MinHeight * scale), 0x0014))
                     throw new Exception("size");
                 await Layout();
@@ -280,7 +289,7 @@ public partial class MainWindow
                 bitcoin.Checks["bitcoin"]=new(now,"Esplora address history · latest page",true);
                 await Page("wallets");
                 RefreshWalletList();
-                if (Environment.GetCommandLineArgs().Contains("--ui-protection-preview"))
+                if (preview)
                 {
                     if (!IsMonitorFixture) throw new InvalidOperationException("Isolated profile required.");
                     await PreviewAddressProtection(btc.Key, eth.Key, Layout, Log);
