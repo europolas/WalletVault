@@ -1,0 +1,22 @@
+{
+  "file": "WalletVault-Phone-arm64-0.3.54-dev.apk",
+  "sha256": "cfc00221e7e03003d18b4bc6a63ace9c7095764bc38c5fce8472ec1fb6f80985",
+  "bytes": 8763484,
+  "source_commit": "3b0d94e257fa0755631098bcc14ece43f20415ac",
+  "version": "0.3.54-dev",
+  "version_code": 56,
+  "same_development_signer_as_0_3_53": true,
+  "application_id": "lt.walletvault.phone",
+  "internet_permission": false,
+  "debuggable": false,
+  "tests": {
+    "tests": 92,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "lint_issues_without_errors": 10,
+  "physical_device_tested": false,
+  "optical_tests_included_in_total": 2,
+  "optical_scope": "Separate run with synthetic WPF frames. No physical camera."
+}

@@ -7,7 +7,7 @@ WalletVault is a self-custody wallet for **Windows 11 x64**. You can create or i
 > [!WARNING]
 > **Development build for testing.** WalletVault has not undergone an independent security audit. It can broadcast real transactions. Use a disposable profile and empty wallets while evaluating it. Keep existing keys and backups independent of WalletVault. Never put real secrets in a bug report, an AI prompt or a test fixture.
 
-![WalletVault on Windows showing the wallet list with example balances](https://walletvault.dev/wave-0440/assets/screens/light-wallets.png)
+![WalletVault on Windows showing the wallet list with example balances](https://walletvault.dev/wave-0445/assets/screens/light-wallets.png)
 
 ## Current downloads
 
@@ -15,24 +15,26 @@ Windows fits daily limits to the available space and keeps password confirmation
 
 | Package | Requirements | Download | Bytes |
 | --- | --- | --- | ---: |
-| Windows **0.4.44-dev** | Windows 11 x64, TPM 2.0 | [Portable ZIP](https://walletvault.dev/chatgpt/downloads/WalletVault-Windows-x64-0.4.44-dev.zip) · [SHA-256](https://walletvault.dev/chatgpt/downloads/WalletVault-Windows-x64-0.4.44-dev.zip.sha256) | 97,887,214 |
-| Phone **0.3.53-dev** | Android 11 or later, ARM64 | [Separate APK](https://walletvault.dev/chatgpt/downloads/WalletVault-Phone-arm64-0.3.53-dev.apk) · [SHA-256](https://walletvault.dev/chatgpt/downloads/WalletVault-Phone-arm64-0.3.53-dev.apk.sha256) | 8,679,580 |
+| Windows **0.4.45-dev** | Windows 11 x64, TPM 2.0 | [Portable ZIP](https://walletvault.dev/chatgpt/downloads/WalletVault-Windows-x64-0.4.45-dev.zip) · [SHA-256](https://walletvault.dev/chatgpt/downloads/WalletVault-Windows-x64-0.4.45-dev.zip.sha256) | 98,108,034 |
+| Phone **0.3.54-dev** | Android 11 or later, ARM64 | [Separate APK](https://walletvault.dev/chatgpt/downloads/WalletVault-Phone-arm64-0.3.54-dev.apk) · [SHA-256](https://walletvault.dev/chatgpt/downloads/WalletVault-Phone-arm64-0.3.54-dev.apk.sha256) | 8,763,484 |
 
-The ZIP includes the Windows runtime. The phone app is a separate download for Maximum protection. The [release manifest](releases/0.4.44-dev/qa-release.json) records the source commit, URL, size and digest of each file. The two packages have independent release histories. See the [Windows changes and test scope](releases/0.4.44-dev/README.md).
+The ZIP includes the Windows runtime. The phone app is a separate download for Maximum protection. The [release manifest](releases/0.4.45-dev/qa-release.json) records the source commit, URL, size and digest of each file. The two packages have independent release histories. See the [Windows changes and test scope](releases/0.4.45-dev/README.md).
+
+**Address Protection is optional.** Choose **Security → Address protection → Settings** to enable it. Ordinary sending works with monitoring off. Reserve allocation and verified change need an [independent registry and recovery verifier](docs/76-address-registry.md). A visibility check cannot certify an address as safe.
 
 ### Check the downloads
 
 Run the applicable command in PowerShell from the download directory.
 
 ```powershell
-Get-FileHash .\WalletVault-Windows-x64-0.4.44-dev.zip -Algorithm SHA256
-Get-FileHash .\WalletVault-Phone-arm64-0.3.53-dev.apk -Algorithm SHA256
+Get-FileHash .\WalletVault-Windows-x64-0.4.45-dev.zip -Algorithm SHA256
+Get-FileHash .\WalletVault-Phone-arm64-0.3.54-dev.apk -Algorithm SHA256
 ```
 
 | File | Expected SHA-256 |
 | --- | --- |
-| ZIP | `c27c8d49d5875ec45b9a7886cad5d04476d0eb721879d8a918458ed94c89b523` |
-| APK | `37c5a9955f2b1c6d2cf05b831ae6d4299788f7757a7c6bf4771008bebccbc1bd` |
+| ZIP | `9f9b0099f21626b08113122b23de55dbad4b4c730b53591393045eed9c2bb1f4` |
+| APK | `cfc00221e7e03003d18b4bc6a63ace9c7095764bc38c5fce8472ec1fb6f80985` |
 
 Compare all 64 characters, ignoring case. Stop if anything differs. A matching hash checks file integrity against that reference. A compromised download site could replace both the file and its checksum. These QA packages have no production signing assurance.
 
@@ -109,7 +111,7 @@ cd WalletVault
 git status --short
 ```
 
-The commands below build your checkout. The release manifest identifies the original Windows and Android source commits. In a clone with the original release history, use `git switch --detach win-v0.4.44-dev` or `git switch --detach android-v0.3.53-dev` in the respective checkout to inspect those versions. Local builds have their own signing identity and may differ byte for byte from the downloads.
+The commands below build your checkout. The release manifest identifies the original Windows and Android source commits. In a clone with the original release history, use `git switch --detach win-v0.4.45-dev` or `git switch --detach android-v0.3.54-dev` in the respective checkout to inspect those versions. Local builds have their own signing identity and may differ byte for byte from the downloads.
 
 ### Windows desktop
 
