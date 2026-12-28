@@ -300,8 +300,11 @@ public partial class MainWindow
                 Click(approval.RestartQr);
                 for (int j = 1; j < 5; j++) Click(approval.Next);
                 await CheckSlide("pair-phone", false, 5);
+                double pauseWidth = approval.PauseQr.ActualWidth;
                 Click(approval.PauseQr);
                 await CheckSlide("pair-phone-paused", false, 5);
+                if (Math.Abs(pauseWidth - approval.PauseQr.ActualWidth) > 0.1)
+                    throw new InvalidOperationException("Playback button moved while paused.");
                 double side = approval.Qr.ActualWidth;
                 Click(approval.QrButton);
                 await CheckSlide("pair-phone-enlarged", true, 5);

@@ -59,10 +59,10 @@ public partial class PhoneAuthorization
         PauseQr.ToolTip = "Pause or resume the QR sequence. The session timer keeps running.";
         ShowPlayback(false);
         // Keep the action width stable when the shorter Play label is shown.
-        PauseQr.SizeChanged += (_, _) =>
+        PauseQr.Loaded += (_, _) =>
         {
-            if (AutomationProperties.GetName(PauseQr) == "Pause" && PauseQr.ActualWidth > 0 && PauseQr.MinWidth == 0)
-                PauseQr.MinWidth = Math.Ceiling(PauseQr.ActualWidth);
+            if (double.IsNaN(PauseQr.Width) && PauseQr.ActualWidth > 0)
+                PauseQr.Width = Math.Ceiling(PauseQr.ActualWidth);
         };
 
         ManualImport.Content = null;
