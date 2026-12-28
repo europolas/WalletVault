@@ -43,7 +43,7 @@
     <Button x:Name="QrButton" Background="White" BorderThickness="0" Padding="0" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" ToolTip="Click to enlarge QR" AutomationProperties.Name="Enlarge phone QR"><local:PixelQrImage x:Name="Qr" FillAvailableArea="True" Stretch="Uniform" RenderOptions.BitmapScalingMode="NearestNeighbor" AutomationProperties.Name="One-time phone QR request"/></Button>
     <TextBlock x:Name="QrHint" Text="Click QR to enlarge" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,8,0,0" HorizontalAlignment="Center"/>
     <TextBlock x:Name="FrameCaption" Style="{StaticResource Caption}" TextWrapping="Wrap" Margin="0,8,0,0"/>
-    <WrapPanel x:Name="Paging" Orientation="Horizontal" Margin="0,8,0,0"><Button x:Name="Previous" Content="Previous" Margin="0,0,8,8"/><Button x:Name="Next" Content="Next" Margin="0,0,8,8"/><Button x:Name="RestartQr" Content="Restart QR sequence" Margin="0,0,0,8" ToolTip="Show part 1 again; keep this session and the phone's scanned parts"/></WrapPanel>
+    <WrapPanel x:Name="Paging" Orientation="Horizontal" Margin="0,8,0,0"><Button x:Name="Previous" Content="Previous" Margin="0,0,8,8"/><Button x:Name="PauseQr" Visibility="Collapsed" MinWidth="0"/><Button x:Name="Next" Content="Next" Margin="0,0,8,8"/><Button x:Name="RestartQr" Content="Restart QR sequence" Margin="0,0,0,8" ToolTip="Show part 1 again; keep this session and the phone's scanned parts"/></WrapPanel>
    </StackPanel>
   </Border>
   <Grid x:Name="ApprovalPanel" Grid.Column="1">

@@ -2,7 +2,7 @@
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <AssemblyName>walletvault-registry-setup</AssemblyName>
-    <Version>0.4.45-dev</Version>
+    <Version>0.4.46-dev</Version>
     <TargetFramework>net10.0-windows</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

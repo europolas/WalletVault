@@ -46,6 +46,13 @@ public partial class MainWindow
         var steps = new List<WizardStep>();
         if (pairingQr)
             steps.Add(new("Scan QR code with your phone", "Confirm your WalletVault PIN to get three groups of four characters."));
+        else if (qrEnrollment)
+        {
+            steps.Add(new("Prepare request", purpose == "pair"
+                ? "This PC created a one-time pairing request."
+                : "This PC created a one-time recovery check."));
+            steps.Add(new("Approve on your phone", "On your phone, tap Scan QR code in WalletVault. Keep the camera pointed at the screen."));
+        }
         else
         {
             steps.Add(new("Send request", purpose == "check_pairing_type" ? "Choose your phone and select Start." : fileMode && !qrEnrollment

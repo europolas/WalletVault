@@ -1,6 +1,6 @@
 {
-  "updated_at_utc": "2026-12-21T16:36:02Z",
-  "reviewed_version": "0.4.45-dev",
-  "topics_sha256": "090c0ad8c858daef2defa6dbad582633a0685eae1bf70acc150c9242eecd76ef",
-  "review_scope": "Review Windows 0.4.45-dev Address Protection monitoring and Phone 0.3.53-dev."
+  "updated_at_utc": "2026-12-28T18:27:25Z",
+  "reviewed_version": "0.4.46-dev",
+  "topics_sha256": "ea24e97258d0077ecadc3e47a310b2499cdefed5a6298952b3b7060813be14d5",
+  "review_scope": "QR pairing, scan progress and file comparison in Windows 0.4.46-dev and Phone 0.3.55-dev."
 }

@@ -142,9 +142,10 @@ public partial class MainWindow
                 await Fit();
             }
             Rect Area(FrameworkElement e) => e.TransformToAncestor(root).TransformBounds(new Rect(e.RenderSize));
-            async Task Shot(string name, bool tall = false)
+            async Task Shot(string name, bool tall = false, bool keepSize = false)
             {
-                if (!tall) await Fit();
+                if (keepSize) await Layout();
+                else if (!tall) await Fit();
                 else
                 {
                     // The QA desktop may be shorter than the simulated high-DPI monitor.
@@ -158,7 +159,7 @@ public partial class MainWindow
                 string steps = "";
                 if (ContentHost.Content is WizardFlowPage w)
                 {
-                    CheckWizardStepLabels(w);
+                    if (w.StepCard.IsVisible) CheckWizardStepLabels(w);
                     if (w.PhoneCard.IsVisible && (!Equals(w.Refresh.Content, "Refresh") ||
                         Descendants(w.PhoneCard).OfType<TextBlock>().Any(x => x.IsVisible && x.Text == "Connected phone")))
                         throw new InvalidOperationException("Unexpected USB toolbar label or icon.");
@@ -249,6 +250,119 @@ public partial class MainWindow
                 await Shot(name);
                 await Scroll(name + "-end", root, true);
                 Log(name + " nav " + (NavWallets.IsEnabled != locked));
+            }
+            if (args.Contains("--ui-qa-sequence"))
+            {
+                await Page("phone");
+                paired = false;
+                setupWizardActive = true;
+                SetNavigationEnabled(false);
+                var fixturePath = Path.Combine(dir, "setup-unified-fixture.public.json");
+                var setup = JsonNode.Parse(File.ReadAllText(fixturePath))!;
+                var request = setup["event"]!.AsObject();
+                request["qr_enrollment"] = true;
+                request["file_comparison_required"] = true;
+                request["remaining_ms"] = 530000;
+                using var lifetime = new CancellationTokenSource();
+                operation = lifetime;
+                var pending = ShowQr(request);
+                await Layout();
+                if (pending.IsCompleted) throw new InvalidOperationException("No QR sequence", pending.Exception);
+                var flow = (WizardFlowPage)PageHost.Content;
+                var approval = (PhoneAuthorization)flow.GetStepContent(1)!;
+                int count = request["frames"]!.AsArray().Count;
+                if (count < 5) throw new InvalidOperationException("Use a multipart synthetic pairing request.");
+                async Task Resize(int height)
+                {
+                    if (!SetQaWindowBounds(handle, IntPtr.Zero, bounds.Left, bounds.Top, (int)Math.Round(960 * scale),
+                        (int)Math.Round(height * scale), 0x0014)) throw new InvalidOperationException("Resize failed");
+                    await Layout();
+                    await Layout();
+                }
+                async Task CheckSlide(string name, bool big, int n)
+                {
+                    await Layout();
+                    var image = Area(approval.Qr);
+                    var zone = Area(flow.PageScroll);
+                    var buttons = new[] { approval.Previous, approval.PauseQr, approval.Next, approval.RestartQr };
+                    if (!approval.Qr.IsVisible || image.Width < 135 || Math.Abs(image.Width - image.Height) > 1 ||
+                        n > 0 && approval.FrameCaption.Text != $"QR {n} of {count}" ||
+                        Rect.Intersect(Area(approval.FrameCaption), image).Width > 1 ||
+                        Area(approval.PauseQr).Bottom > zone.Bottom + 1 || image.Top < zone.Top - 1 ||
+                        !big && (!approval.ImportResponse.IsVisible || Area(approval.ImportResponse).Bottom > zone.Bottom + 1))
+                        throw new InvalidOperationException("QR layout failed: " + name + " " + image + " " + zone + " " + Area(approval.PauseQr));
+                    for (int j = 1; j < buttons.Length; j++)
+                        if (Math.Abs(Area(buttons[j]).Left - Area(buttons[j-1]).Right - 12) > 1)
+                            throw new InvalidOperationException("QR control spacing.");
+                    await Shot(name, keepSize: true);
+                }
+                await Resize(856);
+                Click(approval.RestartQr);
+                for (int j = 1; j < 5; j++) Click(approval.Next);
+                await CheckSlide("pair-phone", false, 5);
+                Click(approval.PauseQr);
+                await CheckSlide("pair-phone-paused", false, 5);
+                double side = approval.Qr.ActualWidth;
+                Click(approval.QrButton);
+                await CheckSlide("pair-phone-enlarged", true, 5);
+                if (approval.Qr.ActualWidth <= side || !approval.CloseEnlargedQr()) throw new InvalidOperationException("Enlarge");
+                Click(approval.Previous);
+                Click(approval.Next);
+                if (approval.FrameCaption.Text != $"QR 5 of {count}") throw new InvalidOperationException("Manual step");
+                if (dpi == 96 && theme == "light")
+                {
+                    var before = flow.WizardHeader.Countdown.Text;
+                    await Task.Delay(3200);
+                    if (approval.FrameCaption.Text != $"QR 5 of {count}" || before == flow.WizardHeader.Countdown.Text)
+                        throw new InvalidOperationException("Pause must only stop playback.");
+                    Click(approval.PauseQr);
+                    var until = System.Diagnostics.Stopwatch.StartNew();
+                    while (approval.FrameCaption.Text == $"QR 5 of {count}" && until.ElapsedMilliseconds < 8000) await Layout();
+                    if (approval.FrameCaption.Text == $"QR 5 of {count}") throw new InvalidOperationException("Play");
+                    Click(approval.RestartQr);
+                    Click(approval.PauseQr);
+                    Click(approval.Previous);
+                    if (approval.FrameCaption.Text != $"QR {count} of {count}") throw new InvalidOperationException("Wrap");
+                    for (int j = 0; j < count; j++)
+                    {
+                        Click(approval.Next);
+                        await Layout();
+                        var r = Area(approval.Qr);
+                        var frame = new RenderTargetBitmap((int)r.Width, (int)r.Height, 96, 96, PixelFormats.Pbgra32);
+                        var visual = new DrawingVisual();
+                        using (var dc = visual.RenderOpen())
+                            dc.DrawRectangle(new VisualBrush(approval.Qr), null, new Rect(0, 0, r.Width, r.Height));
+                        frame.Render(visual);
+                        var encoder = new PngBitmapEncoder();
+                        encoder.Frames.Add(BitmapFrame.Create(frame));
+                        using var output = File.Create(Path.Combine(folder, $"frame-{j}.png"));
+                        encoder.Save(output);
+                    }
+                }
+                Click(approval.RestartQr);
+                Click(approval.PauseQr);
+                for (int j = 1; j < 5; j++) Click(approval.Next);
+                await Resize(604);
+                await CheckSlide("pair-phone-compact", false, 5);
+                Click(approval.QrButton);
+                await CheckSlide("pair-phone-compact-enlarged", true, 5);
+                if (!approval.CloseEnlargedQr()) throw new InvalidOperationException("Restore");
+                await Layout();
+                var hash = Text(request["request_hash"]);
+                var file = System.Text.Encoding.UTF8.GetBytes(Text(setup["response_file"]));
+                if (approval.LoadResponseFile(file, new string('0',64)) || approval.Submit.IsEnabled ||
+                    !approval.LoadResponseFile(file, hash)) throw new InvalidOperationException("Response matching");
+                approval.ShowSetupComparison();
+                await Layout();
+                if (pending.IsCompleted || !approval.Submit.IsEnabled || !approval.FileCode.IsVisible ||
+                    approval.FileCompared.IsChecked == true) throw new InvalidOperationException("Premature approval");
+                await Shot("pair-compare", keepSize: true);
+                Click(approval.Submit);
+                if (JsonNode.Parse(await pending.WaitAsync(TimeSpan.FromSeconds(5)))!["file_compared"]?.GetValue<bool>() != true)
+                    throw new InvalidOperationException("File comparison missing");
+                Log("DONE");
+                Application.Current.Shutdown(0);
+                return;
             }
             if(Environment.GetCommandLineArgs().Contains("--ui-qa-protection"))
             {

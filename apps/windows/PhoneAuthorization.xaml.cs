@@ -133,7 +133,7 @@ public partial class PhoneAuthorization : UserControl
         ApprovalScroll.ScrollChanged+=(_,e)=>{if(e.ViewportWidthChange!=0)FitActions();};
         Cancel.SizeChanged+=(_,_)=>FitActions();
         ShowQrCode.Click += (_, _) => ShowEnlargedQr();
-        QrButton.Click += (_, _) => ShowEnlargedQr();
+        QrButton.Click += (_, _) => { if (sequenceWizard != null) ToggleSequenceZoom(); else ShowEnlargedQr(); };
         CloseZoom.Click += (_, _) => CloseEnlargedQr();
     }
     internal string? SelectedResponseFile
@@ -164,6 +164,8 @@ public partial class PhoneAuthorization : UserControl
             ApprovalPanel.Visibility = Visibility.Collapsed;
             Visibility = RequestCard.Visibility;
         }
+        if (sequenceWizard != null)
+            FileCode.Visibility = FileCompared.Visibility = ApprovalActions.Visibility = Visibility.Collapsed;
         SelectedResponseFile = null;
         FileCompared.IsChecked = false;
         FileCompared.IsEnabled = false;
@@ -182,6 +184,7 @@ public partial class PhoneAuthorization : UserControl
     internal bool LoadResponseFile(byte[] bytes, string expectedHash, bool compare = true)
     {
         ClearResponseFile();
+        if (sequenceWizard != null) FileStatus.Visibility = Visibility.Visible;
         try
         {
             var text = UsbExchange.ReadMatchingResponse(bytes, expectedHash)
@@ -191,6 +194,11 @@ public partial class PhoneAuthorization : UserControl
             FileCode.Text = string.Join("\n", MainWindow.UsbFileCode(text).Split(' ').Chunk(4).Select(groups => string.Join(" ", groups)));
             FileStatus.Text = "File loaded. Compare every group with the phone. Import completes cryptographic verification.";
             FileCompared.IsEnabled = true;
+            if (sequenceWizard != null)
+            {
+                ApprovalActions.Visibility = FileCode.Visibility = FileCompared.Visibility = Visibility.Visible;
+                Dispatcher.InvokeAsync(() => { if (ApprovalActions.IsVisible) ApprovalActions.BringIntoView(); }, System.Windows.Threading.DispatcherPriority.Loaded);
+            }
             if (waitForComparison)
                 Visibility = ApprovalPanel.Visibility = Visibility.Visible;
             return true;
@@ -232,6 +240,7 @@ public partial class PhoneAuthorization : UserControl
     }
     public bool CloseEnlargedQr()
     {
+        if (sequenceEnlarged) { ToggleSequenceZoom(); return true; }
         if (ZoomPanel.Visibility != System.Windows.Visibility.Visible)
             return false;
         if (approvalTitle != null)

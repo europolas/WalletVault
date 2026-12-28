@@ -44,6 +44,14 @@ class AddressProtectionInstrumentation : Instrumentation() {
                 val b = labels(root).filterIsInstance<Button>().single { it.isShown && it.text.toString() == text }
                 check(b.isEnabled && b.performClick())
             }
+            val scanner = MainActivity::class.java.getDeclaredMethod("scannerView").apply { isAccessible = true }
+            val progress = MainActivity::class.java.getDeclaredMethod("showScanProgress",
+                Int::class.javaPrimitiveType, Int::class.javaPrimitiveType).apply { isAccessible = true }
+            checkScreen { scanner.invoke(a) }
+            checkScreen { check(has("Back") && !has("Scanned 7 of 11")); progress.invoke(a, 7, 11) }
+            checkScreen { check(has("Scanned 7 of 11") && has("Back")) }
+            click("Back")
+            checkScreen { check(!has("Scanned 7 of 11") && has("Scan QR code")) }
             val change = "SYNTHETIC-CHANGE-00000000000000000000000000"
             val batch = JSONObject().put("purpose", "Change").put("network","bitcoin")
                 .put("members", JSONArray((1..17).map { JSONObject().put("address","bc1qsyntheticaddress$it") }))
@@ -99,7 +107,7 @@ class AddressProtectionInstrumentation : Instrumentation() {
             }
             checkScreen { showPayment.invoke(a,payment.put("change","0.00000000"),false,pin) }
             checkScreen { check(!has(change) && has("None")); a.finish() }
-            result.putString("result","PASS Address Protection / reserve pages, back, cancel, identity, BTC change, details, no change, malformed addresses refused")
+            result.putString("result","PASS Address Protection / reserve pages, back, cancel, identity, BTC change, details, no change, malformed addresses refused, QR progress and Back")
             finish(Activity.RESULT_OK,result)
         } catch (error: Throwable) {
             result.putString("result","FAIL "+error.stackTraceToString().take(3500))

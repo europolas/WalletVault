@@ -64,6 +64,7 @@ class MainActivity : FragmentActivity() {
     private val frames = mutableListOf<String>()
     private val seenFrames = mutableSetOf<String>()
     private var camera: DecoratedBarcodeView? = null
+    private var scanProgress: TextView? = null
     private var activeManual: ManualSession? = null
     private var activeTpm: TpmSession? = null
     private var recoveryFlow = false
@@ -459,6 +460,7 @@ class MainActivity : FragmentActivity() {
         protectedPhraseWords=null
         homeVisible = false
         readOnlyRecovery=false
+        scanProgress = null
         backButton?.let { surfaceCard.removeView(it) }
         backButton = null
         surfaceCard.background = panel()
@@ -706,8 +708,26 @@ class MainActivity : FragmentActivity() {
         view.barcodeView.previewScalingStrategy = QrScanner.previewStrategy()
         view.barcodeView.marginFraction = .05
         view.barcodeView.decoderFactory = QrScanner.decoder()
-        content.addView(view, FrameLayout.LayoutParams(-1, -1))
+        // Keep the count outside the decoder crop and the bottom action area.
+        val progress = label("", 15f, accent, true).apply {
+            gravity = android.view.Gravity.CENTER
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+            visibility = View.GONE
+        }
+        scanProgress = progress
+        val scanner = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(view, LinearLayout.LayoutParams(-1, 0, 1f))
+            addView(progress, formItemParams())
+        }
+        content.addView(scanner, FrameLayout.LayoutParams(-1, -1))
         return view
+    }
+    private fun showScanProgress(received: Int, total: Int) {
+        scanProgress?.apply {
+            text = getString(R.string.scan_progress, received, total)
+            visibility = View.VISIBLE
+        }
     }
     private fun startCamera() {
         val view = scannerView()
@@ -731,7 +751,7 @@ class MainActivity : FragmentActivity() {
             val result = JSONObject(collectOptical(frames.toList()))
             if (!result.getBoolean("complete")) {
                 val received = result.getInt("received"); val total = result.getInt("total")
-                camera?.announceForAccessibility("Scanned $received of $total QR parts")
+                showScanProgress(received, total)
                 return
             }
             camera?.pause(); camera = null; frames.clear(); seenFrames.clear()

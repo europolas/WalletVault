@@ -31,10 +31,10 @@ android {
     namespace = "lt.walletvault.phone"
     compileSdk = 35
     defaultConfig { testInstrumentationRunner = "lt.walletvault.phone.AddressProtectionInstrumentation" }
-    defaultConfig { applicationId = "lt.walletvault.phone"; minSdk = 30; targetSdk = 35; versionCode = 56; versionName = "0.3.54-dev"; resValue("string", "app_version", "0.3.54-dev"); ndk { abiFilters += "arm64-v8a" } }
+    defaultConfig { applicationId = "lt.walletvault.phone"; minSdk = 30; targetSdk = 35; versionCode = 57; versionName = "0.3.55-dev"; resValue("string", "app_version", "0.3.55-dev"); ndk { abiFilters += "arm64-v8a" } }
     buildFeatures { buildConfig = true }
     // Fixed release metadata, not the date on which the user opens the app.
-    defaultConfig { buildConfigField("String", "RELEASE_DATE", "\"2026-12-26\"") }
+    defaultConfig { buildConfigField("String", "RELEASE_DATE", "\"2026-12-28\"") }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
     testOptions { unitTests.isIncludeAndroidResources = true }

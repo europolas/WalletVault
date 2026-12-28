@@ -32,7 +32,7 @@ public partial class MainWindow
         };
         websiteText.Inlines.Add(donate);
         websiteText.Margin=VerticalBlockPanel.After;body.Children.Add(websiteText);
-        body.Children.Add(T("WalletVault 0.4.45-dev · Compatible Phone 0.3.54-dev","Caption"));
+        body.Children.Add(T("WalletVault 0.4.46-dev · Compatible Phone 0.3.55-dev","Caption"));
 
     }
     private DonationDialog CreateDonationDialog() =>

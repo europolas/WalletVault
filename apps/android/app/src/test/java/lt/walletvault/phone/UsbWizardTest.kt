@@ -29,6 +29,40 @@ import javax.crypto.spec.SecretKeySpec
 @Config(sdk = [34], qualifiers = "w411dp-h891dp-420dpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class UsbWizardTest {
+    @Test fun scannerCountsOnlyUniquePartsAcrossCyclesAndResetsOnBack() {
+        val controller = start()
+        val a = controller.get()
+        val scanner = MainActivity::class.java.getDeclaredMethod("scannerView").apply { isAccessible = true }
+        val collect = MainActivity::class.java.getDeclaredMethod("collectFrame", String::class.java).apply { isAccessible = true }
+        val request = fixture().getString("initial_request").toByteArray()
+        val hash = java.security.MessageDigest.getInstance("SHA-256").digest(request).joinToString("") { "%02x".format(it) }
+        val id = java.util.UUID.randomUUID()
+        val parts = request.toList().chunked((request.size + 10) / 11)
+        assertEquals(11, parts.size)
+        fun deliver(i: Int) {
+            val payload = java.util.Base64.getEncoder().encodeToString(parts[i].toByteArray())
+            collect.invoke(a, "WVQR1|$id|$i|11|$hash|$payload")
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        scanner.invoke(a)
+        deliver(4)
+        assertTrue(texts(a).contains("Scanned 1 of 11"))
+        click(a, "Back")
+        scanner.invoke(a)
+        assertFalse(texts(a).any { it.startsWith("Scanned ") })
+        val seen = mutableSetOf<Int>()
+        for (i in listOf(4,4,5,6,8,9,10,0,1,2,3,4,5,6)) {
+            seen.add(i)
+            deliver(i)
+            assertTrue(texts(a).contains("Scanned ${seen.size} of 11"))
+            assertTrue(all(a.window.decorView).filterIsInstance<EditText>().isEmpty())
+        }
+        deliver(7)
+        assertFalse(texts(a).any { it.startsWith("Scanned ") })
+        assertTrue(texts(a).contains("Step 1 of 3 · WalletVault PIN"))
+        controller.pause().stop().destroy()
+    }
+
     @Test fun usbPairingSurvivesRequestedScreenLockSetup() {
         val controller = start()
         val a = controller.get()

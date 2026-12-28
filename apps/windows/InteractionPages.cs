@@ -163,7 +163,7 @@ public partial class MainWindow
             {
                 wizard.SetStepContent(phoneStep - 1, usbInstructions);
             }
-            if (!fileMode || requireFileComparison || paymentApprovalSummary != null) wizard.SetStepContent(phoneStep, view);
+            if (!fileMode || qrEnrollment || requireFileComparison || paymentApprovalSummary != null) wizard.SetStepContent(phoneStep, view);
         }
         if (wizard == null)
         {
@@ -246,7 +246,9 @@ public partial class MainWindow
         {
             if (!showQr) return;
             view.Qr.Source = QrImage(frames[index]);
-            view.FrameCaption.Text = compactQr ? "" : $"QR {index + 1} of {frames.Length}. Scan all parts on the phone.";
+            view.FrameCaption.Text = compactQr ? "" : $"QR {index + 1} of {frames.Length}" +
+                (qrEnrollment ? "" : ". Scan all parts on the phone.");
+            if (qrEnrollment) view.FitSequence();
         }
         UsbExchange? usb = null;
         CancellationTokenSource? transfer = null;
@@ -279,18 +281,10 @@ public partial class MainWindow
             }
             if (qrEnrollment)
             {
-                view.QrButton.Visibility = view.FrameCaption.Visibility = view.QrHint.Visibility = Visibility.Visible;
+                if (wizard == null) throw new InvalidDataException("Missing QR enrollment wizard.");
                 view.Paging.Visibility = frames.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
-                view.ApprovalScroll.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
-                view.StepTitle.Visibility = view.Instructions.Visibility = view.FileStatus.Visibility = Visibility.Visible;
-                view.StepTitle.Text = purpose=="audit_backup" ? "Scan the recovery test" : "Pair using QR and a response file";
-                view.Instructions.Text = purpose=="audit_backup"
-                    ? "Scan every part. Compare the PC identity and each address. Enter recovery words only on the paired phone. Open its .wvresponse file here and compare both codes."
-                    : "Scan all parts in WalletVault on the phone. Follow the setup steps, then bring the .wvresponse file to this PC. Open it below and compare the file code on both devices.";
-                view.ManualImport.Visibility = Visibility.Visible;
-                view.ManualImport.IsExpanded = true;
-                view.Response.Visibility = Visibility.Collapsed;
-                wizard?.MoveTo(phoneStep, "Ready to scan");
+                wizard.MoveTo(phoneStep, "Ready to scan");
+                view.UseQrSequence(wizard, recovery);
                 Draw();
             }
             saveRequestHandler = (_, _) =>
@@ -324,19 +318,30 @@ public partial class MainWindow
         }
         view.ArrangeRequest(deferComparison: fileMode && !qrEnrollment && requireFileComparison);
         if (fileMode && !qrEnrollment && wizard == null) view.UseUsbLayout();
-        view.Previous.Click += (_, _) => { index = (index + frames.Length - 1) % frames.Length; Draw(); };
-        view.Next.Click += (_, _) => { index = (index + 1) % frames.Length; Draw(); };
         var carousel = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
-        carousel.Tick += (_, _) => { index = (index + 1) % frames.Length; Draw(); };
-        view.RestartQr.Click += (_, _) =>
-        {
-            index = 0;
-            Draw();
-            carousel.Stop();
-            if (frames.Length > 1 && showQr) carousel.Start();
-        };
         if (frames.Length > 1 && showQr)
+        {
+            void Advance(int delta, bool restart = false)
+            {
+                bool play = restart || carousel.IsEnabled;
+                carousel.Stop();
+                index = restart ? 0 : (index + delta + frames.Length) % frames.Length;
+                Draw();
+                if (play) carousel.Start();
+                if (restart && qrEnrollment) view.ShowPlayback(false);
+            }
+            view.Previous.Click += (_, _) => Advance(-1);
+            view.Next.Click += (_, _) => Advance(1);
+            view.RestartQr.Click += (_, _) => Advance(0, restart: true);
+            view.PauseQr.Click += (_, _) =>
+            {
+                if (carousel.IsEnabled) carousel.Stop();
+                else carousel.Start();
+                view.ShowPlayback(!carousel.IsEnabled);
+            };
+            carousel.Tick += (_, _) => Advance(1);
             carousel.Start();
+        }
         var watch = Stopwatch.StartNew();
         long ttl = Math.Clamp(message["remaining_ms"]?.Deserialize<long>() ?? 600000, 1, 600000);
         var completion = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -360,6 +365,11 @@ public partial class MainWindow
             }
             else
             {
+                if (qrEnrollment && carousel.IsEnabled)
+                {
+                    carousel.Stop();
+                    view.ShowPlayback(true);
+                }
                 view.FileCode.Visibility = view.Submit.Visibility = Visibility.Visible;
                 view.FileCompared.Visibility = setupWizardActive && pairing ? Visibility.Collapsed : Visibility.Visible;
                 if (setupWizardActive && pairing) view.ShowSetupComparison();
@@ -453,6 +463,11 @@ public partial class MainWindow
                 }
                 catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
                 {
+                    if (qrEnrollment)
+                    {
+                        view.ClearResponseFile();
+                        view.FileStatus.Visibility = Visibility.Visible;
+                    }
                     view.FileStatus.Text = "Could not read the response file. Select a complete local copy.";
                     if (wizard != null) wizard.FailActive(view.FileStatus.Text);
                 }
@@ -674,6 +689,7 @@ public partial class MainWindow
                 existingPin.Manual.IsExpanded = false;
                 existingPin.ManualCard.Visibility = Visibility.Collapsed;
             }
+            if (qrEnrollment) view.EndSequence();
             if (fileMode) view.ClearResponseFile();
             timer.Stop(); carousel.Stop(); view.Response.Clear(); responseInputs.Remove(view.Response); view.Qr.Source = null;
             // The same wizard can continue to PC password entry after this request ends.
