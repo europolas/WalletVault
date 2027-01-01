@@ -168,11 +168,8 @@ test_android_api() (
   fi
   install_apk "$apk/debug/app-debug.apk"
   install_apk "$apk/androidTest/debug/app-debug-androidTest.apk"
-  if (( api >= 34 && api <= 36 )); then
-    # A late System UI ANR during first boot can cover even a focused
-    # activity. Finish provisioning once, then start with a clean System UI.
-    # This happens before opening WalletVault. Never rerun a failed test.
-    local boot_count next_boot ui previous_ui="" ready=0
+  reboot_guest() {
+    local attempt boot_count next_boot ui previous_ui="" ready=0
     boot_count=$(device shell settings get global boot_count | tr -d '\r')
     [[ "$boot_count" =~ ^[0-9]+$ ]]
     device reboot
@@ -192,55 +189,71 @@ test_android_api() (
       sleep 3
     done
     (( ready == 6 )) || { echo "::error::API $api System UI did not settle after boot"; exit 1; }
-  fi
-  device shell input keyevent KEYCODE_WAKEUP
-  device shell wm dismiss-keyguard
-  device shell settings put secure show_ime_with_hard_keyboard 1
-  # The user can unlock before the default input method is registered on first boot.
-  local ime
-  for attempt in {1..30}; do
-    ime=$(device shell settings get secure default_input_method | tr -d '\r')
-    if [[ "$ime" == */* ]] && device shell ime list -s | tr -d '\r' | grep -Fxq "$ime"; then
-      break
-    fi
-    if (( attempt == 30 )); then
-      echo "::error::No enabled default keyboard on API $api"
-      exit 1
-    fi
-    sleep 2
-  done
-  # Even after unlock, first-boot dialogs can own focus and absorb the IME request.
-  # Verify the real launcher window is in the foreground before starting the test.
-  # Never retry a failed assertion or send input to the PIN form.
-  wait_for_wallet() {
-    local focus stable=0
-    # Do not race a HOME transition or block on Activity Manager's -W
-    # launch metrics. The window that owns focus is the readiness signal.
-    device shell am start -n lt.walletvault.phone/.MainActivity
+  }
+  prepare_input() {
+    device shell input keyevent KEYCODE_WAKEUP
+    device shell wm dismiss-keyguard
+    device shell settings put secure show_ime_with_hard_keyboard 1
+    # The user can unlock before the default input method is registered on first boot.
+    local attempt ime
     for attempt in {1..30}; do
-      focus=$(device shell dumpsys window | grep 'mCurrentFocus=' || true)
-      if [[ "$focus" == *"lt.walletvault.phone/"* ]]; then
-        stable=$((stable + 1))
-        if (( stable >= 3 )); then return 0; fi
-      else
-        stable=0
-        if (( attempt % 5 == 0 )); then
-          echo "Waiting for WalletVault foreground on API $api ($focus)"
-          device shell input keyevent KEYCODE_WAKEUP
-          device shell wm dismiss-keyguard
-          if [[ "$focus" == *"Application Not Responding:"* || "$focus" == *"Application Error:"* ]]; then
-            echo "::error::System dialog blocked foreground on API $api"
-            return 1
-          fi
-          device shell am start -n lt.walletvault.phone/.MainActivity
-        fi
+      ime=$(device shell settings get secure default_input_method | tr -d '\r')
+      if [[ "$ime" == */* ]] && device shell ime list -s | tr -d '\r' | grep -Fxq "$ime"; then
+        break
+      fi
+      if (( attempt == 30 )); then
+        echo "::error::No enabled default keyboard on API $api"
+        exit 1
       fi
       sleep 2
     done
-    echo "::error::WalletVault did not get foreground focus on API $api"
-    return 1
   }
-  wait_for_wallet
+  # On a cold, CPU-constrained emulator the System UI process can stay
+  # alive while its ANR dialog blocks input. Only recover that specific
+  # OS failure, on this disposable AVD, before any instrumentation runs.
+  local focus startup stage attempt stable required foreground=0
+  for startup in 1 2 3; do
+    if (( startup > 1 || (api >= 34 && api <= 36) )); then reboot_guest; fi
+    prepare_input
+    # Confirm the launcher settles before opening the app. A slow start
+    # or an app failure must not trigger the System UI recovery path.
+    device shell input keyevent KEYCODE_HOME
+    for stage in home wallet; do
+      if [[ "$stage" == wallet ]]; then
+        device shell am start -n lt.walletvault.phone/.MainActivity
+      fi
+      stable=0
+      required=5
+      if [[ "$stage" == home && "$api" == 34 ]]; then required=12; fi
+      for attempt in {1..45}; do
+        focus=$(device shell dumpsys window | grep 'mCurrentFocus=' || true)
+        if [[ "$focus" == *"Application Not Responding: com.android.systemui}"* ]]; then
+          echo "::warning::System UI blocked $stage on API $api (boot $startup). No tests have run."
+          continue 3
+        fi
+        if [[ "$focus" == *"Application Not Responding:"* || "$focus" == *"Application Error:"* ]]; then
+          echo "::error::Unexpected dialog on API $api ($focus)"
+          exit 1
+        fi
+        if [[ ( "$stage" == home && "$focus" == *"launcher"* ) ||
+              ( "$stage" == wallet && "$focus" == *"lt.walletvault.phone/"* ) ]]; then
+          stable=$((stable + 1))
+          if (( stable == required )); then break; fi
+        else
+          stable=0
+        fi
+        sleep 2
+      done
+      (( stable == required )) || { echo "::error::No stable $stage on API $api ($focus)"; exit 1; }
+    done
+    foreground=1
+    break
+  done
+  (( foreground == 1 )) || {
+    echo "::error::System UI repeatedly blocked API $api"
+    exit 1
+  }
+  # The actual WalletVault test is always invoked exactly once.
   device shell am instrument -w -r lt.walletvault.phone.test/lt.walletvault.phone.AddressProtectionInstrumentation | tee "$RUNNER_TEMP/address-result-$api"
   grep -qF 'PASS Address Protection' "$RUNNER_TEMP/address-result-$api"
   grep -qF 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/address-result-$api"
