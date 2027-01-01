@@ -61,7 +61,7 @@ test_android_api() (
   # Exercise the soft keyboard on a touch-only phone even when the host has a keyboard.
   sed -i '/^hw[.]keyboard[[:space:]]*=/d' "$config"
   echo 'hw.keyboard=no' >>"$config"
-  if (( api == 34 )); then
+  if (( api >= 34 && api <= 36 )); then
     # Limit SwiftShader work on two-core runners while keeping the Pixel 4
     # layout close to 393 x 829 dp on the smaller framebuffer.
     sed -i -E '/^hw[.]lcd[.](height|width|density)[[:space:]]*=/d' "$config"
@@ -168,8 +168,8 @@ test_android_api() (
   fi
   install_apk "$apk/debug/app-debug.apk"
   install_apk "$apk/androidTest/debug/app-debug-androidTest.apk"
-  if (( api == 34 )); then
-    # A late System UI ANR on Android 14 first boot can cover even a focused
+  if (( api >= 34 && api <= 36 )); then
+    # A late System UI ANR during first boot can cover even a focused
     # activity. Finish provisioning once, then start with a clean System UI.
     # This happens before opening WalletVault. Never rerun a failed test.
     local boot_count next_boot ui previous_ui="" ready=0
@@ -191,7 +191,7 @@ test_android_api() (
       previous_ui=$ui
       sleep 3
     done
-    (( ready == 6 )) || { echo "::error::Android 14 System UI did not settle after boot"; exit 1; }
+    (( ready == 6 )) || { echo "::error::API $api System UI did not settle after boot"; exit 1; }
   fi
   device shell input keyevent KEYCODE_WAKEUP
   device shell wm dismiss-keyguard
@@ -214,8 +214,9 @@ test_android_api() (
   # Never retry a failed assertion or send input to the PIN form.
   wait_for_wallet() {
     local focus stable=0
-    device shell input keyevent KEYCODE_HOME
-    device shell am start -W -n lt.walletvault.phone/.MainActivity
+    # Do not race a HOME transition or block on Activity Manager's -W
+    # launch metrics. The window that owns focus is the readiness signal.
+    device shell am start -n lt.walletvault.phone/.MainActivity
     for attempt in {1..30}; do
       focus=$(device shell dumpsys window | grep 'mCurrentFocus=' || true)
       if [[ "$focus" == *"lt.walletvault.phone/"* ]]; then
@@ -227,8 +228,11 @@ test_android_api() (
           echo "Waiting for WalletVault foreground on API $api ($focus)"
           device shell input keyevent KEYCODE_WAKEUP
           device shell wm dismiss-keyguard
-          device shell input keyevent KEYCODE_HOME
-          device shell am start -W -n lt.walletvault.phone/.MainActivity
+          if [[ "$focus" == *"Application Not Responding:"* || "$focus" == *"Application Error:"* ]]; then
+            echo "::error::System dialog blocked foreground on API $api"
+            return 1
+          fi
+          device shell am start -n lt.walletvault.phone/.MainActivity
         fi
       fi
       sleep 2
