@@ -23,23 +23,34 @@ if [[ "$ANDROID_HOME" == /usr/local/lib/android/sdk ]]; then
   sudo rm -rf -- /usr/local/lib/android/sdk/ndk /usr/share/dotnet /usr/local/.ghcup
 fi
 df -h "$RUNNER_TEMP"
+# Older hosted avdmanager releases can write target=android-0 for 37.x,
+# disabling direct memory and crashing SurfaceFlinger before installation.
+tools="$ANDROID_HOME/cmdline-tools/latest"
+if ! grep -Fxq 'Pkg.Revision=23.0' "$tools/source.properties"; then
+  "$tools/bin/sdkmanager" "cmdline-tools;23.0"
+  tools="$ANDROID_HOME/cmdline-tools/23.0"
+fi
+avdmanager="$tools/bin/avdmanager"
+test -x "$avdmanager"
 # Run the same signed APK and test companion on Android 14, 16 and 17.
 # Each subshell owns its device and shuts it down before the next test.
 test_android_api() (
   local api="$1" port="$2"
-  local image="system-images;android-${3:-$api};google_apis;x86_64"
+  local target="android-${3:-$api}"
+  local image="system-images;$target;google_apis;x86_64"
   echo "Testing WalletVault on Android API $api"
-  "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "emulator" "platform-tools" "$image"
+  "$tools/bin/sdkmanager" "emulator" "platform-tools" "$image"
   export ANDROID_AVD_HOME="$RUNNER_TEMP/wv-avd-$api"
   mkdir -m 700 "$ANDROID_AVD_HOME"
-  local profile=() memory=3072 renderer=swiftshader
+  local profile=() features=() memory=3072
   if (( api == 37 )); then
     # Use a phone profile instead of the SDK's default 320x640 device.
     profile=(-d pixel_4)
     memory=4096
-    renderer=swangle
+    features=(-feature GLDirectMem)
   fi
-  echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name test_protection -k "$image" "${profile[@]}"
+  echo no | "$avdmanager" create avd --name test_protection -k "$image" "${profile[@]}"
+  grep -Fx "target=$target" "$ANDROID_AVD_HOME/test_protection.ini"
   # SDK tools on hosted images can default to a tiny /data partition.
   # Size this disposable AVD before the first boot, when userdata is created.
   local config="$ANDROID_AVD_HOME/test_protection.avd/config.ini"
@@ -47,7 +58,7 @@ test_android_api() (
   sed -i '/^disk[.]dataPartition[.]size[[:space:]]*=/d' "$config"
   echo 'disk.dataPartition.size=16384M' >>"$config"
   emulator -avd test_protection -port "$port" -accel on -cores 2 -memory "$memory" \
-    -no-window -no-snapshot -no-boot-anim -no-audio -no-metrics -gpu "$renderer" \
+    -no-window -no-snapshot -no-boot-anim -no-audio -no-metrics -gpu swiftshader "${features[@]}" \
     -camera-back none -camera-front none >"$RUNNER_TEMP/wv-avd-$api.log" 2>&1 &
   pid=$!
   device() { timeout 90 adb -s "emulator-$port" "$@"; }
@@ -114,18 +125,6 @@ test_android_api() (
     done
   }
   if (( api == 37 )); then
-    # On API 37 the gesture bar can crash SurfaceFlinger in RegionSampling
-    # (GoldfishMapper::readFromHost). Use standard three-button navigation
-    # on this disposable AVD only. System UI and app checks remain enabled.
-    local buttons=com.android.internal.systemui.navbar.threebutton
-    for attempt in {1..12}; do
-      if device shell cmd overlay enable-exclusive --user 0 --category "$buttons" &&
-         device shell cmd overlay list --user 0 | tr -d '\r' | grep -Fx "[x] $buttons"; then
-        break
-      fi
-      sleep 3
-    done
-    device shell cmd overlay list --user 0 | tr -d '\r' | grep navbar
     # First-boot services may restart even after the initial boot property.
     # Require a stable system_server before installing or starting tests.
     local previous="" current stable=0
@@ -142,7 +141,6 @@ test_android_api() (
       sleep 5
     done
     (( stable >= 6 )) || { echo "::error::Android 17 did not finish booting"; exit 1; }
-    device shell cmd overlay list --user 0 | tr -d '\r' | grep -Fx "[x] $buttons"
   fi
   install_apk "$apk/debug/app-debug.apk"
   install_apk "$apk/androidTest/debug/app-debug-androidTest.apk"
@@ -152,4 +150,4 @@ test_android_api() (
 )
 test_android_api 34 5576
 test_android_api 36 5578
-test_android_api 37 5580 37.2
+test_android_api 37 5580 37.0
