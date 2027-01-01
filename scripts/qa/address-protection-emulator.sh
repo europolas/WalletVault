@@ -32,11 +32,12 @@ test_android_api() (
   "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "emulator" "platform-tools" "$image"
   export ANDROID_AVD_HOME="$RUNNER_TEMP/wv-avd-$api"
   mkdir -m 700 "$ANDROID_AVD_HOME"
-  local profile=() memory=3072
+  local profile=() memory=3072 renderer=swiftshader
   if (( api == 37 )); then
     # Use a phone profile instead of the SDK's default 320x640 device.
     profile=(-d pixel_4)
     memory=4096
+    renderer=swangle
   fi
   echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name test_protection -k "$image" "${profile[@]}"
   # SDK tools on hosted images can default to a tiny /data partition.
@@ -46,7 +47,7 @@ test_android_api() (
   sed -i '/^disk[.]dataPartition[.]size[[:space:]]*=/d' "$config"
   echo 'disk.dataPartition.size=16384M' >>"$config"
   emulator -avd test_protection -port "$port" -accel on -cores 2 -memory "$memory" \
-    -no-window -no-snapshot -no-boot-anim -no-audio -no-metrics -gpu swiftshader \
+    -no-window -no-snapshot -no-boot-anim -no-audio -no-metrics -gpu "$renderer" \
     -camera-back none -camera-front none >"$RUNNER_TEMP/wv-avd-$api.log" 2>&1 &
   pid=$!
   device() { timeout 90 adb -s "emulator-$port" "$@"; }
@@ -113,6 +114,18 @@ test_android_api() (
     done
   }
   if (( api == 37 )); then
+    # On API 37 the gesture bar can crash SurfaceFlinger in RegionSampling
+    # (GoldfishMapper::readFromHost). Use standard three-button navigation
+    # on this disposable AVD only. System UI and app checks remain enabled.
+    local buttons=com.android.internal.systemui.navbar.threebutton
+    for attempt in {1..12}; do
+      if device shell cmd overlay enable-exclusive --user 0 --category "$buttons" &&
+         device shell cmd overlay list --user 0 | tr -d '\r' | grep -Fx "[x] $buttons"; then
+        break
+      fi
+      sleep 3
+    done
+    device shell cmd overlay list --user 0 | tr -d '\r' | grep navbar
     # First-boot services may restart even after the initial boot property.
     # Require a stable system_server before installing or starting tests.
     local previous="" current stable=0
@@ -129,6 +142,7 @@ test_android_api() (
       sleep 5
     done
     (( stable >= 6 )) || { echo "::error::Android 17 did not finish booting"; exit 1; }
+    device shell cmd overlay list --user 0 | tr -d '\r' | grep -Fx "[x] $buttons"
   fi
   install_apk "$apk/debug/app-debug.apk"
   install_apk "$apk/androidTest/debug/app-debug-androidTest.apk"
