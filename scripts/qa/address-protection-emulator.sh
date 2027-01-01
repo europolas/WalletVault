@@ -61,6 +61,12 @@ test_android_api() (
   # Exercise the soft keyboard on a touch-only phone even when the host has a keyboard.
   sed -i '/^hw[.]keyboard[[:space:]]*=/d' "$config"
   echo 'hw.keyboard=no' >>"$config"
+  if (( api == 34 )); then
+    # Limit SwiftShader work on two-core runners while keeping the Pixel 4
+    # layout close to 393 x 829 dp on the smaller framebuffer.
+    sed -i -E '/^hw[.]lcd[.](height|width|density)[[:space:]]*=/d' "$config"
+    printf '%s\n' hw.lcd.width=720 hw.lcd.height=1520 hw.lcd.density=294 >>"$config"
+  fi
   emulator -avd test_protection -port "$port" -accel on -cores 2 -memory "$memory" \
     -no-window -no-snapshot -no-boot-anim -no-audio -no-metrics -gpu swiftshader "${features[@]}" \
     -camera-back none -camera-front none >"$RUNNER_TEMP/wv-avd-$api.log" 2>&1 &
@@ -162,6 +168,31 @@ test_android_api() (
   fi
   install_apk "$apk/debug/app-debug.apk"
   install_apk "$apk/androidTest/debug/app-debug-androidTest.apk"
+  if (( api == 34 )); then
+    # A late System UI ANR on Android 14 first boot can cover even a focused
+    # activity. Finish provisioning once, then start with a clean System UI.
+    # This happens before opening WalletVault. Never rerun a failed test.
+    local boot_count next_boot ui previous_ui="" ready=0
+    boot_count=$(device shell settings get global boot_count | tr -d '\r')
+    [[ "$boot_count" =~ ^[0-9]+$ ]]
+    device reboot
+    for attempt in {1..100}; do
+      if ! timeout 5 adb -s "emulator-$port" wait-for-device; then continue; fi
+      next_boot=$(device shell settings get global boot_count | tr -d '\r' || true)
+      ui=$(device shell pidof com.android.systemui | tr -d '\r' || true)
+      if [[ "$next_boot" =~ ^[0-9]+$ && "$next_boot" -gt "$boot_count" && "$ui" =~ ^[0-9]+$ && "$ui" == "$previous_ui" ]] &&
+         device shell getprop sys.boot_completed | tr -d '\r' | grep -qx 1 &&
+         device shell cmd activity get-started-user-state 0 | tr -d '\r' | grep -qx RUNNING_UNLOCKED; then
+        ready=$((ready + 1))
+        if (( ready == 6 )); then break; fi
+      else
+        ready=0
+      fi
+      previous_ui=$ui
+      sleep 3
+    done
+    (( ready == 6 )) || { echo "::error::Android 14 System UI did not settle after boot"; exit 1; }
+  fi
   device shell input keyevent KEYCODE_WAKEUP
   device shell wm dismiss-keyguard
   device shell settings put secure show_ime_with_hard_keyboard 1
