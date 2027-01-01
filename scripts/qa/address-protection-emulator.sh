@@ -72,6 +72,7 @@ test_android_api() (
       tail -40 "$RUNNER_TEMP/wv-avd-$api.log" || true
       df -h "$RUNNER_TEMP" || true
       if timeout 10 adb -s "emulator-$port" get-state 2>/dev/null | grep -qx device; then
+        device shell dumpsys window | grep -E 'mCurrentFocus=|mFocusedApp=' || true
         device logcat -b crash -d -t 60 || true
         device shell cat /proc/meminfo | head -8 || true
       fi
@@ -177,6 +178,34 @@ test_android_api() (
     fi
     sleep 2
   done
+  # Even after unlock, first-boot dialogs can own focus and absorb the IME request.
+  # Verify the real launcher window is in the foreground before starting the test.
+  # Never retry a failed assertion or send input to the PIN form.
+  wait_for_wallet() {
+    local focus stable=0
+    device shell input keyevent KEYCODE_HOME
+    device shell am start -W -n lt.walletvault.phone/.MainActivity
+    for attempt in {1..30}; do
+      focus=$(device shell dumpsys window | grep 'mCurrentFocus=' || true)
+      if [[ "$focus" == *"lt.walletvault.phone/"* ]]; then
+        stable=$((stable + 1))
+        if (( stable >= 3 )); then return 0; fi
+      else
+        stable=0
+        if (( attempt % 5 == 0 )); then
+          echo "Waiting for WalletVault foreground on API $api ($focus)"
+          device shell input keyevent KEYCODE_WAKEUP
+          device shell wm dismiss-keyguard
+          device shell input keyevent KEYCODE_HOME
+          device shell am start -W -n lt.walletvault.phone/.MainActivity
+        fi
+      fi
+      sleep 2
+    done
+    echo "::error::WalletVault did not get foreground focus on API $api"
+    return 1
+  }
+  wait_for_wallet
   device shell am instrument -w -r lt.walletvault.phone.test/lt.walletvault.phone.AddressProtectionInstrumentation | tee "$RUNNER_TEMP/address-result-$api"
   grep -qF 'PASS Address Protection' "$RUNNER_TEMP/address-result-$api"
   grep -qF 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/address-result-$api"
