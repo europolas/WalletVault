@@ -83,7 +83,10 @@ jobs:
             if (( attempt < 3 )) && grep -Eq 'Could not (resolve all (artifacts|files|dependencies) for configuration|GET |HEAD |download )' "$log" &&
                ! grep -Eq '(^error|^e: | > .* FAILED$|tests completed, .* failed|Lint found .* errors)' "$log"; then
               echo "::warning::Gradle dependency resolution failed on attempt $attempt. Retrying."
-              if grep -Eq 'repo.maven.apache.org/.*(429|Too Many Requests)' "$log"; then
+              # Gradle usually prints the HTTP status one line below the URL.
+              if grep -EA1 'Could not (GET|HEAD) .*https://repo[.]maven[.]apache[.]org/' "$log" |
+                 grep -E 'Received status code 429|429 Too Many Requests' >/dev/null; then
+                echo "Switching Maven Central to its Google mirror for the next attempt."
                 mkdir -p "$GRADLE_USER_HOME/init.d"
                 cat > "$GRADLE_USER_HOME/init.d/central-retry.gradle" <<'GRADLE'
           settingsEvaluated { settings ->
