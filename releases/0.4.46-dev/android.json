@@ -1,16 +1,16 @@
 {
-  "file": "WalletVault-Phone-arm64-0.3.59-dev.apk",
-  "sha256": "ec5e311b485887109c6872d36da609989b3ed5692192294779e0ef2f35b08272",
-  "bytes": 10357289,
-  "source_commit": "4874648a4e1ad6c89e61b870c35062aed189c042",
-  "version": "0.3.59-dev",
-  "version_code": 61,
+  "file": "WalletVault-Phone-arm64-0.3.60-dev.apk",
+  "sha256": "0f339b7f9d0097afcce80311948d572c03301449b88844c2b3d2dc873caa8341",
+  "bytes": 10359117,
+  "source_commit": "7574135d84c75e354e86d34cad8092c6bcf88a03",
+  "version": "0.3.60-dev",
+  "version_code": 62,
   "same_development_signer_as_0_3_58": true,
   "application_id": "lt.walletvault.phone",
   "internet_permission": false,
   "debuggable": false,
   "tests": {
-    "tests": 96,
+    "tests": 97,
     "failures": 0,
     "errors": 0,
     "skipped": 0

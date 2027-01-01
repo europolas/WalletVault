@@ -1,10 +1,12 @@
-# WalletVault 0.4.46-dev and Phone 0.3.59-dev
+# WalletVault 0.4.46-dev and Phone 0.3.60-dev
 
-[Windows source](https://github.com/europolas/WalletVault/tree/win-v0.4.46-dev) · [Android source](https://github.com/europolas/WalletVault/tree/android-v0.3.59-dev) · [Downloads and hashes](qa-release.json)
+[Windows source](https://github.com/europolas/WalletVault/tree/win-v0.4.46-dev) · [Android source](https://github.com/europolas/WalletVault/tree/android-v0.3.60-dev) · [Downloads and hashes](qa-release.json)
 
-## P401 · Phone update and Kotlin checks
+## P401–P402 · Phone update and Kotlin checks
 
-Install the ARM64 APK over Phone 0.3.58-dev. The package ID and development certificate match the previous build. Windows 0.4.46-dev stays unchanged. Open Settings on the phone and check for **v0.3.59-dev · Released 2027-01-01**.
+Install the ARM64 APK over Phone 0.3.58-dev. The package ID and development certificate match the previous build. Windows 0.4.46-dev stays unchanged. Open Settings on the phone and check for **v0.3.60-dev · Released 2027-01-01**.
+
+This update replaces the 0.3.59-dev test candidate, which was withheld after inconsistent keyboard tests. The app waits for layout and window focus before requesting the keyboard. Leaving the form or dismissing an open keyboard cancels the pending request.
 
 The phone draws the dark background behind the system bars and accounts for display cutouts. On the payment screen, check that the keyboard opens with the PIN field focused and that both the field and **Proceed** stay visible. The accessibility status on the WalletVault heading announces operation updates without copying input values. The status clears when the operation finishes or the screen changes.
 
@@ -26,6 +28,6 @@ GitHub Actions requires debug, validation and release Lint reports. Warnings fai
 
 ## Test coverage
 
-The package check covered 948 Windows files and 96 Android tests. Windows UI checks use synthetic requests. The scanner tests check repeated and missing parts, navigating back, the PIN transition and multiple font sizes.
+The package check covered 948 Windows files and 97 Android tests. Windows UI checks use synthetic requests. The scanner tests check repeated and missing parts, navigating back, the PIN transition and multiple font sizes.
 
 Extract the full Windows ZIP to a new folder. Install the separate ARM64 APK on a compatible test phone. The APK keeps the previous development signer. Both packages are development builds. Use a disposable profile without funds. Physical camera capture, real phone security hardware and a production TPM pairing were outside these automated checks.
