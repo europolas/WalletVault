@@ -1,14 +1,14 @@
-# WalletVault 0.4.46-dev and Phone 0.3.56-dev
+# WalletVault 0.4.46-dev and Phone 0.3.57-dev
 
-[Windows source](https://github.com/europolas/WalletVault/tree/win-v0.4.46-dev) · [Android source](https://github.com/europolas/WalletVault/tree/android-v0.3.56-dev) · [Downloads and hashes](qa-release.json)
+[Windows source](https://github.com/europolas/WalletVault/tree/win-v0.4.46-dev) · [Android source](https://github.com/europolas/WalletVault/tree/android-v0.3.57-dev) · [Downloads and hashes](qa-release.json)
 
-## P398 · Android checks and phone update
+## P398–P399 · Android checks and phone update
 
-Install the ARM64 APK over Phone 0.3.55-dev. The package ID and development certificate match the previous build. Windows 0.4.46-dev stays unchanged. Open Settings on the phone and check for **v0.3.56-dev · Released 2027-01-01**.
+Install the ARM64 APK over Phone 0.3.55-dev. The package ID and development certificate match the previous build. Windows 0.4.46-dev stays unchanged. Open Settings on the phone and check for **v0.3.57-dev · Released 2027-01-01**.
 
-The Android build uses SDK 36 and still supports Android 11 and later. The QR progress counter, response timer, and both recovery confirmations now use Android string resources. The settings icon retains its original geometry. A failed settings write must prevent a successful reset receipt.
+The Android build targets Android 17 (API 37) and still supports Android 11 and later. The QR progress counter, response timer, and both recovery confirmations now use Android string resources. The settings icon retains its original geometry. A failed settings write must prevent a successful reset receipt.
 
-GitHub Actions requires debug, validation and release Lint reports. Warnings fail the build. The only rule excluded is `ChromeOsAbiSupport` because WalletVault Phone ships an ARM64 native library for phones. The emulator test covers Settings, Back, the response timer, recovery checkboxes, QR progress and Address Protection.
+GitHub Actions requires debug, validation and release Lint reports. Warnings fail the build. The only rule excluded is `ChromeOsAbiSupport` because WalletVault Phone ships an ARM64 native library for phones. GitHub runs the same APK on Android 14, 16 and 17. The emulator test covers Settings, Back, the response timer, recovery checkboxes, QR progress and Address Protection.
 
 ## P397 · Pair a phone using QR
 

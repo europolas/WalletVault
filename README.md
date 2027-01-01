@@ -16,7 +16,7 @@ Windows now lets you pause, resume, step through and enlarge the pairing QR sequ
 | Package | Requirements | Download | Bytes |
 | --- | --- | --- | ---: |
 | Windows **0.4.46-dev** | Windows 11 x64, TPM 2.0 | [Portable ZIP](https://walletvault.dev/chatgpt/downloads/WalletVault-Windows-x64-0.4.46-dev.zip) · [SHA-256](https://walletvault.dev/chatgpt/downloads/WalletVault-Windows-x64-0.4.46-dev.zip.sha256) | 98,113,275 |
-| Phone **0.3.56-dev** | Android 11 or later, ARM64 | [Separate APK](https://walletvault.dev/chatgpt/downloads/WalletVault-Phone-arm64-0.3.56-dev.apk) · [SHA-256](https://walletvault.dev/chatgpt/downloads/WalletVault-Phone-arm64-0.3.56-dev.apk.sha256) | 10,480,447 |
+| Phone **0.3.57-dev** | Android 11 or later, ARM64 | [Separate APK](https://walletvault.dev/chatgpt/downloads/WalletVault-Phone-arm64-0.3.57-dev.apk) · [SHA-256](https://walletvault.dev/chatgpt/downloads/WalletVault-Phone-arm64-0.3.57-dev.apk.sha256) | 10,357,317 |
 
 The ZIP includes the Windows runtime. The phone app is a separate download for Maximum protection. The [release manifest](releases/0.4.46-dev/qa-release.json) records the source commit, URL, size and digest of each file. The two packages have independent release histories. See the [Windows changes and test scope](releases/0.4.46-dev/README.md).
 
@@ -28,13 +28,13 @@ Run the applicable command in PowerShell from the download directory.
 
 ```powershell
 Get-FileHash .\WalletVault-Windows-x64-0.4.46-dev.zip -Algorithm SHA256
-Get-FileHash .\WalletVault-Phone-arm64-0.3.56-dev.apk -Algorithm SHA256
+Get-FileHash .\WalletVault-Phone-arm64-0.3.57-dev.apk -Algorithm SHA256
 ```
 
 | File | Expected SHA-256 |
 | --- | --- |
 | ZIP | `680bca44abf8844628f1965154abb73301a87796e9fd96b452023bb6dca3ba46` |
-| APK | `448dbf9b1283f74e5a5cfa12211eaf768a54c9120d042fa5a24534cc242a3e29` |
+| APK | `3b5ac5b095375691d2ee8b1e3f7040fa97e6c8daf2712bdb7d6445dd9da183fa` |
 
 Compare all 64 characters, ignoring case. Stop if anything differs. A matching hash checks file integrity against that reference. A compromised download site could replace both the file and its checksum. These QA packages have no production signing assurance.
 
@@ -111,7 +111,7 @@ cd WalletVault
 git status --short
 ```
 
-The commands below build your checkout. The release manifest identifies the original Windows and Android source commits. In a clone with the original release history, use `git switch --detach win-v0.4.46-dev` or `git switch --detach android-v0.3.56-dev` in the respective checkout to inspect those versions. Local builds have their own signing identity and may differ byte for byte from the downloads.
+The commands below build your checkout. The release manifest identifies the original Windows and Android source commits. In a clone with the original release history, use `git switch --detach win-v0.4.46-dev` or `git switch --detach android-v0.3.57-dev` in the respective checkout to inspect those versions. Local builds have their own signing identity and may differ byte for byte from the downloads.
 
 ### Windows desktop
 
@@ -145,7 +145,7 @@ Use Linux x86-64 with Git, Python 3, a native C/C++ toolchain, rustup, JDK 17 an
 rustup toolchain install 1.99.1 --profile minimal
 rustup target add aarch64-linux-android
 "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-  "platforms;android-36" "build-tools;35.0.0" "ndk;27.2.12479018" "platform-tools"
+  "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.2.12479018" "platform-tools"
 export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
 python3 scripts/build-android.py
 apps/android/gradlew -p apps/android --no-daemon --max-workers=1 :app:lintValidation :app:lintRelease
