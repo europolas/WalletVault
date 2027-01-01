@@ -8,7 +8,7 @@ Install the ARM64 APK over Phone 0.3.55-dev. The package ID and development cert
 
 The Android build targets Android 17 (API 37) and still supports Android 11 and later. The QR progress counter, response timer, and both recovery confirmations now use Android string resources. The settings icon retains its original geometry. A failed settings write must prevent a successful reset receipt.
 
-GitHub Actions requires debug, validation and release Lint reports. Warnings fail the build. The only rule excluded is `ChromeOsAbiSupport` because WalletVault Phone ships an ARM64 native library for phones. The workflow provisions 16 GiB of internal storage per emulator and checks free space before installation. It waits for the user profile and package service to be ready and copies each APK before installation. GitHub runs the same APK on Android 14, 16 and 17. The emulator test covers Settings, Back, the response timer, recovery checkboxes, QR progress and Address Protection.
+GitHub Actions requires debug, validation and release Lint reports. Warnings fail the build. The only rule excluded is `ChromeOsAbiSupport` because WalletVault Phone ships an ARM64 native library for phones. The workflow checks free space before installation. It runs one emulator at a time and removes its data and system image before downloading the next one. It waits for the user profile and package service to be ready and copies each APK before installation. GitHub runs the same APK on Android 14, 16 and 17. The emulator test covers Settings, Back, the response timer, recovery checkboxes, QR progress and Address Protection.
 
 ## P397 · Pair a phone using QR
 

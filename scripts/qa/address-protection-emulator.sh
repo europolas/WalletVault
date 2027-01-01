@@ -51,12 +51,15 @@ test_android_api() (
   fi
   echo no | "$avdmanager" create avd --name test_protection -k "$image" "${profile[@]}"
   grep -Fx "target=$target" "$ANDROID_AVD_HOME/test_protection.ini"
+  # Keep a single AVD and SDK image at a time. Smaller hosted runners
+  # cannot reserve three large userdata partitions alongside their OS images.
+  df -h "$RUNNER_TEMP"
   # SDK tools on hosted images can default to a tiny /data partition.
   # Size this disposable AVD before the first boot, when userdata is created.
   local config="$ANDROID_AVD_HOME/test_protection.avd/config.ini"
   test -s "$config"
   sed -i '/^disk[.]dataPartition[.]size[[:space:]]*=/d' "$config"
-  echo 'disk.dataPartition.size=16384M' >>"$config"
+  echo 'disk.dataPartition.size=8192M' >>"$config"
   emulator -avd test_protection -port "$port" -accel on -cores 2 -memory "$memory" \
     -no-window -no-snapshot -no-boot-anim -no-audio -no-metrics -gpu swiftshader "${features[@]}" \
     -camera-back none -camera-front none >"$RUNNER_TEMP/wv-avd-$api.log" 2>&1 &
@@ -65,14 +68,27 @@ test_android_api() (
   cleanup() {
     local result=$?
     if (( result != 0 )); then
-      device logcat -b crash -d -t 60 || true
-      device shell cat /proc/meminfo | head -8 || true
+      tail -40 "$RUNNER_TEMP/wv-avd-$api.log" || true
+      df -h "$RUNNER_TEMP" || true
+      if timeout 10 adb -s "emulator-$port" get-state 2>/dev/null | grep -qx device; then
+        device logcat -b crash -d -t 60 || true
+        device shell cat /proc/meminfo | head -8 || true
+      fi
     fi
-    if kill -0 "$pid" 2>/dev/null; then device emu kill || kill "$pid" || true; fi
+    if kill -0 "$pid" 2>/dev/null; then
+      timeout 15 adb -s "emulator-$port" emu kill || kill "$pid" || true
+    fi
   }
   trap cleanup EXIT
-  trap 'tail -20 "$RUNNER_TEMP/wv-avd-$api.log"' ERR
-  device wait-for-device
+  # Allow slow cold starts but fail promptly if the emulator exits.
+  for attempt in {1..36}; do
+    kill -0 "$pid" || { echo "::error::API $api emulator exited during startup"; exit 1; }
+    if timeout 5 adb -s "emulator-$port" wait-for-device; then break; fi
+    if (( attempt == 36 )); then
+      echo "::error::Timed out waiting for Android API $api to connect to adb"
+      exit 1
+    fi
+  done
   for attempt in {1..100}; do
     if device shell getprop sys.boot_completed | tr -d '\r' | grep -qx 1; then break; fi
     sleep 3
@@ -147,6 +163,15 @@ test_android_api() (
   device shell am instrument -w -r lt.walletvault.phone.test/lt.walletvault.phone.AddressProtectionInstrumentation | tee "$RUNNER_TEMP/address-result-$api"
   grep -qF 'PASS Address Protection' "$RUNNER_TEMP/address-result-$api"
   grep -qF 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/address-result-$api"
+  # Release the previous system image and userdata before the next download.
+  # Wait for the process to release its locks before using the SDK tools.
+  device emu kill
+  timeout 45 tail --pid="$pid" -f /dev/null
+  wait "$pid" || true
+  trap - EXIT
+  "$avdmanager" delete avd -n test_protection
+  "$tools/bin/sdkmanager" --uninstall "$image"
+  df -h "$RUNNER_TEMP"
 )
 test_android_api 34 5576
 test_android_api 36 5578
