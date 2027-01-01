@@ -70,8 +70,37 @@ test_android_api() (
     echo "::error::Android API $api has less than 1 GiB available on /data"
     exit 1
   }
-  device install -t "$apk/debug/app-debug.apk"
-  device install -t "$apk/androidTest/debug/app-debug-androidTest.apk"
+  # sys.boot_completed can precede user unlock and Package Manager readiness.
+  for attempt in {1..60}; do
+    if device shell cmd activity get-started-user-state 0 | tr -d '\r' | grep -qx RUNNING_UNLOCKED &&
+       device shell pm path android | grep -q '^package:'; then
+      break
+    fi
+    if (( attempt == 60 )); then
+      echo "::error::User 0 or the package service is not ready on API $api"
+      exit 1
+    fi
+    sleep 2
+  done
+  # Stage each APK before calling Package Manager. Avoid a broken stdin pipe
+  # on new system images, and only retry transient device/storage errors.
+  install_apk() {
+    local attempt log="$RUNNER_TEMP/install-$api.log"
+    for attempt in 1 2 3; do
+      if device install --no-streaming -r -t "$1" 2>&1 | tee "$log" &&
+         grep -q '^Success' "$log"; then
+        return 0
+      fi
+      if (( attempt == 3 )) || ! grep -Eq 'Broken pipe|Requested internal only, but not enough space|Can.t find service: package|device offline' "$log"; then
+        device shell df -k /data || true
+        device logcat -d -t 100 -s PackageManager PackageInstaller StorageManagerService AndroidRuntime || true
+        return 1
+      fi
+      sleep 10
+    done
+  }
+  install_apk "$apk/debug/app-debug.apk"
+  install_apk "$apk/androidTest/debug/app-debug-androidTest.apk"
   device shell am instrument -w -r lt.walletvault.phone.test/lt.walletvault.phone.AddressProtectionInstrumentation | tee "$RUNNER_TEMP/address-result-$api"
   grep -qF 'PASS Address Protection' "$RUNNER_TEMP/address-result-$api"
   grep -qF 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/address-result-$api"
