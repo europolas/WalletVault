@@ -8,10 +8,10 @@
     "bytes": 98113275
   },
   "android_apk": {
-    "version": "0.3.55-dev",
-    "source_commit": "b63115472cb3cd3496e6a48d42902b69f1e335ba",
-    "bytes": 8764236,
-    "sha256": "603e438c5dccb72a014341e0dba609ffce70d184788f0e163c422b25cf45dec1",
-    "url": "https://walletvault.dev/chatgpt/downloads/WalletVault-Phone-arm64-0.3.55-dev.apk"
+    "version": "0.3.56-dev",
+    "source_commit": "bbe1bb0e254b7703e07ee512b95d0a207485921a",
+    "bytes": 10480447,
+    "sha256": "448dbf9b1283f74e5a5cfa12211eaf768a54c9120d042fa5a24534cc242a3e29",
+    "url": "https://walletvault.dev/chatgpt/downloads/WalletVault-Phone-arm64-0.3.56-dev.apk"
   }
 }

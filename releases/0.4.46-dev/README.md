@@ -1,6 +1,14 @@
-# WalletVault 0.4.46-dev and Phone 0.3.55-dev
+# WalletVault 0.4.46-dev and Phone 0.3.56-dev
 
-[Windows source](https://github.com/europolas/WalletVault/tree/win-v0.4.46-dev) · [Android source](https://github.com/europolas/WalletVault/tree/android-v0.3.55-dev) · [Downloads and hashes](qa-release.json)
+[Windows source](https://github.com/europolas/WalletVault/tree/win-v0.4.46-dev) · [Android source](https://github.com/europolas/WalletVault/tree/android-v0.3.56-dev) · [Downloads and hashes](qa-release.json)
+
+## P398 · Android checks and phone update
+
+Install the ARM64 APK over Phone 0.3.55-dev. The package ID and development certificate match the previous build. Windows 0.4.46-dev stays unchanged. Open Settings on the phone and check for **v0.3.56-dev · Released 2027-01-01**.
+
+The Android build uses SDK 36 and still supports Android 11 and later. The QR progress counter, response timer, and both recovery confirmations now use Android string resources. The settings icon retains its original geometry. A failed settings write must prevent a successful reset receipt.
+
+GitHub Actions requires debug, validation and release Lint reports. Warnings fail the build. The only rule excluded is `ChromeOsAbiSupport` because WalletVault Phone ships an ARM64 native library for phones. The emulator test covers Settings, Back, the response timer, recovery checkboxes, QR progress and Address Protection.
 
 ## P397 · Pair a phone using QR
 
@@ -12,6 +20,6 @@
 
 ## Test coverage
 
-The package check covered 948 Windows files and 93 Android tests. Windows UI checks use synthetic requests. The scanner tests check repeated and missing parts, navigating back, the PIN transition and multiple font sizes.
+The package check covered 948 Windows files and 94 Android tests. Windows UI checks use synthetic requests. The scanner tests check repeated and missing parts, navigating back, the PIN transition and multiple font sizes.
 
 Extract the full Windows ZIP to a new folder. Install the separate ARM64 APK on a compatible test phone. The APK keeps the previous development signer. Both packages are development builds. Use a disposable profile without funds. Physical camera capture, real phone security hardware and a production TPM pairing were outside these automated checks.

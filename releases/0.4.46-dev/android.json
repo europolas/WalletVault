@@ -1,20 +1,28 @@
 {
-  "file": "WalletVault-Phone-arm64-0.3.55-dev.apk",
-  "sha256": "603e438c5dccb72a014341e0dba609ffce70d184788f0e163c422b25cf45dec1",
-  "bytes": 8764236,
-  "source_commit": "b63115472cb3cd3496e6a48d42902b69f1e335ba",
-  "version": "0.3.55-dev",
-  "version_code": 57,
-  "same_development_signer_as_0_3_54": true,
+  "file": "WalletVault-Phone-arm64-0.3.56-dev.apk",
+  "sha256": "448dbf9b1283f74e5a5cfa12211eaf768a54c9120d042fa5a24534cc242a3e29",
+  "bytes": 10480447,
+  "source_commit": "bbe1bb0e254b7703e07ee512b95d0a207485921a",
+  "version": "0.3.56-dev",
+  "version_code": 58,
+  "same_development_signer_as_0_3_55": true,
   "application_id": "lt.walletvault.phone",
   "internet_permission": false,
   "debuggable": false,
   "tests": {
-    "tests": 93,
+    "tests": 94,
     "failures": 0,
     "errors": 0,
     "skipped": 0
   },
-  "lint_issues_without_errors": 10,
+  "lint_issues_without_errors": 0,
+  "lint_variants": [
+    "debug",
+    "validation",
+    "release"
+  ],
+  "lint_exceptions": {
+    "ChromeOsAbiSupport": "Only arm64-v8a phones are supported."
+  },
   "physical_device_tested": false
 }
