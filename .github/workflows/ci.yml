@@ -65,6 +65,8 @@ jobs:
       - run: rustup toolchain install 1.99.1 --profile minimal && rustup target add aarch64-linux-android
       - run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0" "ndk;27.2.12479018"
+      - name: Verify and cache the Robolectric Android 14 test SDK
+        run: bash scripts/qa/prepare-robolectric.sh
       - name: Test, lint and package Android
         run: |
           export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
