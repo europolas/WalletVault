@@ -23,31 +23,40 @@ if [[ "$ANDROID_HOME" == /usr/local/lib/android/sdk ]]; then
   sudo rm -rf -- /usr/local/lib/android/sdk/ndk /usr/share/dotnet /usr/local/.ghcup
 fi
 df -h "$RUNNER_TEMP"
-image='system-images;android-34;google_apis;x86_64'
-"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "emulator" "platform-tools" "$image"
-export ANDROID_AVD_HOME="$RUNNER_TEMP/wv-avd"
-mkdir -m 700 "$ANDROID_AVD_HOME"
-echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name test_protection -k "$image"
-emulator -avd test_protection -port 5576 -accel on -cores 2 -memory 3072 \
-  -no-window -no-snapshot -no-boot-anim -no-audio -no-metrics -gpu swiftshader \
-  -camera-back none -camera-front none >"$RUNNER_TEMP/wv-avd.log" 2>&1 &
-pid=$!
-device() { timeout 90 adb -s emulator-5576 "$@"; }
-cleanup() {
-  if kill -0 "$pid" 2>/dev/null; then device emu kill || kill "$pid" || true; fi
-}
-trap cleanup EXIT
-trap 'tail -20 "$RUNNER_TEMP/wv-avd.log"' ERR
-device wait-for-device
-for attempt in {1..100}; do
-  if device shell getprop sys.boot_completed | tr -d '\r' | grep -qx 1; then break; fi
-  sleep 3
-done
-[[ "$(device shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
-device shell input keyevent 82
-device shell getprop ro.product.cpu.abilist
-device install -t "$apk/debug/app-debug.apk"
-device install -t "$apk/androidTest/debug/app-debug-androidTest.apk"
-device shell am instrument -w -r lt.walletvault.phone.test/lt.walletvault.phone.AddressProtectionInstrumentation | tee "$RUNNER_TEMP/address-result"
-grep -qF 'PASS Address Protection' "$RUNNER_TEMP/address-result"
-grep -qF 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/address-result"
+# Run the same signed APK and test companion on the baseline and target API.
+# Each subshell owns its device and shuts it down before the next test.
+test_android_api() (
+  local api="$1" port="$2"
+  local image="system-images;android-$api;google_apis;x86_64"
+  echo "Testing WalletVault on Android API $api"
+  "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "emulator" "platform-tools" "$image"
+  export ANDROID_AVD_HOME="$RUNNER_TEMP/wv-avd-$api"
+  mkdir -m 700 "$ANDROID_AVD_HOME"
+  echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name test_protection -k "$image"
+  emulator -avd test_protection -port "$port" -accel on -cores 2 -memory 3072 \
+    -no-window -no-snapshot -no-boot-anim -no-audio -no-metrics -gpu swiftshader \
+    -camera-back none -camera-front none >"$RUNNER_TEMP/wv-avd-$api.log" 2>&1 &
+  pid=$!
+  device() { timeout 90 adb -s "emulator-$port" "$@"; }
+  cleanup() {
+    if kill -0 "$pid" 2>/dev/null; then device emu kill || kill "$pid" || true; fi
+  }
+  trap cleanup EXIT
+  trap 'tail -20 "$RUNNER_TEMP/wv-avd-$api.log"' ERR
+  device wait-for-device
+  for attempt in {1..100}; do
+    if device shell getprop sys.boot_completed | tr -d '\r' | grep -qx 1; then break; fi
+    sleep 3
+  done
+  [[ "$(device shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
+  [[ "$(device shell getprop ro.build.version.sdk | tr -d '\r')" == "$api" ]]
+  device shell input keyevent 82
+  device shell getprop ro.product.cpu.abilist
+  device install -t "$apk/debug/app-debug.apk"
+  device install -t "$apk/androidTest/debug/app-debug-androidTest.apk"
+  device shell am instrument -w -r lt.walletvault.phone.test/lt.walletvault.phone.AddressProtectionInstrumentation | tee "$RUNNER_TEMP/address-result-$api"
+  grep -qF 'PASS Address Protection' "$RUNNER_TEMP/address-result-$api"
+  grep -qF 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/address-result-$api"
+)
+test_android_api 34 5576
+test_android_api 36 5578

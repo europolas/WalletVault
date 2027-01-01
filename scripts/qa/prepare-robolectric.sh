@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Resolve the test SDK before running Robolectric. A transport failure can
-# use the Central mirror. A digest mismatch or a failing test must stop CI.
+# Resolve the test SDK before running Robolectric. Only a pinned, complete
+# file can enter the Maven cache. Test failures are never retried here.
 set -euo pipefail
 version=14-robolectric-10818077-i7
 name=android-all-instrumented
@@ -11,15 +11,21 @@ temp=$(mktemp -d "$dest/.sdk-XXXXXXXX")
 trap 'rm -rf -- "$temp"' EXIT
 fetch() {
   local file="$name-$version.$1" expected="$2" base
-  for base in https://repo.maven.apache.org/maven2 https://maven-central.storage-download.googleapis.com/maven2; do
-    if curl --proto '=https' --fail --silent --show-error --retry 2 --retry-max-time 60 \
-        --connect-timeout 15 --max-time 180 "$base/$path/$file" --output "$temp/$file"; then
-      printf '%s  %s\n' "$expected" "$temp/$file" | sha256sum --strict -c -
-      mv "$temp/$file" "$dest/$file"
-      return 0
+  for base in https://maven-central.storage-download.googleapis.com/maven2 https://repo.maven.apache.org/maven2; do
+    echo "Downloading $file from $base"
+    if curl --proto '=https' --proto-redir '=https' --location --max-redirs 5 \
+        --fail --silent --show-error --retry 2 --retry-max-time 60 \
+        --connect-timeout 15 --max-time 180 --write-out 'HTTP %{response_code}, %{size_download} bytes\n' \
+        "$base/$path/$file" --output "$temp/$file"; then
+      if printf '%s  %s\n' "$expected" "$temp/$file" | sha256sum --strict -c -; then
+        mv "$temp/$file" "$dest/$file"
+        return 0
+      fi
+      echo "Discarding unverified response from $base" >&2
+      rm -f -- "$temp/$file"
     fi
   done
-  echo "Cannot download $file from Maven Central or its mirror" >&2
+  echo "No verified download of $file from Maven Central or its mirror" >&2
   return 1
 }
 fetch pom 66fd972dda30382c94afc84414cdb62bfdd7a43ddd558ccda0f04a92ab9aea1a
