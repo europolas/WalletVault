@@ -58,6 +58,9 @@ test_android_api() (
   test -s "$config"
   sed -i '/^disk[.]dataPartition[.]size[[:space:]]*=/d' "$config"
   echo 'disk.dataPartition.size=8192M' >>"$config"
+  # Exercise the soft keyboard on a touch-only phone even when the host has a keyboard.
+  sed -i '/^hw[.]keyboard[[:space:]]*=/d' "$config"
+  echo 'hw.keyboard=no' >>"$config"
   emulator -avd test_protection -port "$port" -accel on -cores 2 -memory "$memory" \
     -no-window -no-snapshot -no-boot-anim -no-audio -no-metrics -gpu swiftshader "${features[@]}" \
     -camera-back none -camera-front none >"$RUNNER_TEMP/wv-avd-$api.log" 2>&1 &
@@ -158,7 +161,22 @@ test_android_api() (
   fi
   install_apk "$apk/debug/app-debug.apk"
   install_apk "$apk/androidTest/debug/app-debug-androidTest.apk"
+  device shell input keyevent KEYCODE_WAKEUP
+  device shell wm dismiss-keyguard
   device shell settings put secure show_ime_with_hard_keyboard 1
+  # The user can unlock before the default input method is registered on first boot.
+  local ime
+  for attempt in {1..30}; do
+    ime=$(device shell settings get secure default_input_method | tr -d '\r')
+    if [[ "$ime" == */* ]] && device shell ime list -s | tr -d '\r' | grep -Fxq "$ime"; then
+      break
+    fi
+    if (( attempt == 30 )); then
+      echo "::error::No enabled default keyboard on API $api"
+      exit 1
+    fi
+    sleep 2
+  done
   device shell am instrument -w -r lt.walletvault.phone.test/lt.walletvault.phone.AddressProtectionInstrumentation | tee "$RUNNER_TEMP/address-result-$api"
   grep -qF 'PASS Address Protection' "$RUNNER_TEMP/address-result-$api"
   grep -qF 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/address-result-$api"

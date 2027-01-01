@@ -87,6 +87,36 @@ class Qa0343AndroidTest {
         controller.pause().stop().destroy()
     }
 
+    @Test fun queuedPinKeyboardIsCancelledOnVisibilityAndWhenLeavingTheForm() {
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions("android.permission.HIDE_OVERLAY_WINDOWS")
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        val activity = controller.get()
+        val root = field(activity, "root") as View
+        val show = MainActivity::class.java.getDeclaredMethod("showPin", String::class.java,
+            String::class.java, Boolean::class.javaPrimitiveType, Boolean::class.javaPrimitiveType,
+            Function1::class.java).apply { isAccessible = true }
+        val confirm: (String) -> Unit = { error("Unexpected submission") }
+        try {
+            show.invoke(activity, "Test", "", false, false, confirm)
+            val edit = field(activity, "input") as EditText
+            assertSame(edit, field(activity, "pendingKeyboard"))
+            for (visible in listOf(true, false)) {
+                ViewCompat.dispatchApplyWindowInsets(root, WindowInsetsCompat.Builder()
+                    .setVisible(WindowInsetsCompat.Type.ime(), visible).build())
+                assertNull(field(activity, "pendingKeyboard"))
+            }
+            show.invoke(activity, "Test", "", false, false, confirm)
+            assertNotSame(edit, field(activity, "pendingKeyboard"))
+            assertNotNull(field(activity, "pendingKeyboard"))
+            activity.onBackPressedDispatcher.onBackPressed()
+            shadowOf(Looper.getMainLooper()).idleFor(1, java.util.concurrent.TimeUnit.SECONDS)
+            assertNull(field(activity, "pendingKeyboard"))
+            assertNull(field(activity, "input"))
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
     @Test fun compactLayouts() {
         val out = File(requireNotNull(System.getProperty("walletvault.uiOutput")), "extra").apply { mkdirs() }
         for (font in listOf(1f, 1.5f, 2f)) {

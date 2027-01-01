@@ -35,7 +35,7 @@ android {
     namespace = "lt.walletvault.phone"
     compileSdk = 37
     defaultConfig { testInstrumentationRunner = "lt.walletvault.phone.AddressProtectionInstrumentation" }
-    defaultConfig { applicationId = "lt.walletvault.phone"; minSdk = 30; targetSdk = 37; versionCode = 61; versionName = "0.3.59-dev"; ndk { abiFilters += "arm64-v8a" } }
+    defaultConfig { applicationId = "lt.walletvault.phone"; minSdk = 30; targetSdk = 37; versionCode = 62; versionName = "0.3.60-dev"; ndk { abiFilters += "arm64-v8a" } }
     lint {
         abortOnError = true
         warningsAsErrors = true

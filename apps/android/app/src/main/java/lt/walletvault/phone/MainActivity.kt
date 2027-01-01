@@ -43,6 +43,7 @@ import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.doOnLayout
 import androidx.fragment.app.FragmentActivity
 import com.google.zxing.BarcodeFormat
 import com.journeyapps.barcodescanner.*
@@ -108,6 +109,7 @@ class MainActivity : FragmentActivity() {
     private var phrasePasswordDialog: android.app.AlertDialog? = null
     private var pendingPhraseFile: ByteArray? = null
     private var approvalDetails: android.app.AlertDialog? = null
+    private var pendingKeyboard: EditText? = null
     private var lastInsets = WindowInsetsCompat.Builder().build()
     private lateinit var content: FrameLayout
     private lateinit var body: LinearLayout
@@ -394,6 +396,7 @@ class MainActivity : FragmentActivity() {
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(this@MainActivity.background); filterTouchesWhenObscured = true }
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             lastInsets = insets
+            if (insets.isVisible(WindowInsetsCompat.Type.ime())) pendingKeyboard = null
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
             val bottom=if(readOnlyRecovery)bars.bottom else maxOf(bars.bottom,ime.bottom)
@@ -464,6 +467,7 @@ class MainActivity : FragmentActivity() {
         }
     }
     private fun newBody(center: Boolean = false) {
+        pendingKeyboard = null
         protectedPhraseWords?.removeAllViews()
         protectedPhraseWords=null
         homeVisible = false
@@ -650,6 +654,7 @@ class MainActivity : FragmentActivity() {
         wizardAction(getString(R.string.start_usb_setup)) { startUsbProcess() }
     }
     private fun clearFlow(preserveApproval: Boolean = false) {
+        pendingKeyboard = null
         if(usbApprovalActive && !preserveApproval)usbInterruptionMarker(false)
         usbApprovalActive=false
         flowExpiry.removeCallbacks(hideImportedPhrase)
@@ -799,6 +804,7 @@ class MainActivity : FragmentActivity() {
             if (pin.length !in 4..8 || pin.any { it !in '0'..'9' }) { first.error = "Enter a 4–8 digit PIN"; focusPin(first); return true }
             if (second != null && second.text.toString() != pin) { second.text.clear(); second.error = "PINs do not match"; focusPin(second); return true }
             proceed.isEnabled = false
+            pendingKeyboard = null
             first.text.clear(); second?.text?.clear(); first.isEnabled = false; second?.isEnabled = false
             WindowCompat.getInsetsController(window, first).hide(WindowInsetsCompat.Type.ime())
             pinSubmitted = true; done(pin); return true
@@ -873,15 +879,35 @@ class MainActivity : FragmentActivity() {
         transformationMethod = AlwaysMaskedPassword()
     }
     private fun focusPin(edit: EditText) {
-        edit.isFocusableInTouchMode = true; edit.requestFocus()
+        edit.isFocusableInTouchMode = true
+        pendingKeyboard = edit
+        edit.requestFocus()
+        // A newly attached editor may not have a window or an input connection yet.
+        edit.doOnLayout { requestKeyboard(edit) }
+    }
+    private fun requestKeyboard(edit: EditText) {
         edit.post {
-            if (edit.isAttachedToWindow && edit.hasFocus() && edit.isEnabled && !isDestroyed) {
-                WindowCompat.getInsetsController(window, edit).show(WindowInsetsCompat.Type.ime())
-                // Some keyboards ignore an insets-only request. Do not reopen after leaving this form.
-                if (!lastInsets.isVisible(WindowInsetsCompat.Type.ime())) {
+            if (pendingKeyboard !== edit || !edit.isAttachedToWindow || !edit.isEnabled ||
+                !edit.hasWindowFocus() || isFinishing || isDestroyed) return@post
+            if (!edit.hasFocus()) {
+                pendingKeyboard = null
+                return@post
+            }
+            if (lastInsets.isVisible(WindowInsetsCompat.Type.ime())) {
+                pendingKeyboard = null
+                return@post
+            }
+            WindowCompat.getInsetsController(window, edit).show(WindowInsetsCompat.Type.ime())
+            // One fallback for keyboards that ignore the first request during attachment.
+            // A visible IME, changing forms or clearing the flow cancels it, including after Back.
+            edit.postDelayed({
+                if (pendingKeyboard !== edit || !edit.hasWindowFocus()) return@postDelayed
+                pendingKeyboard = null
+                if (edit.isAttachedToWindow && edit.hasFocus() && edit.isEnabled &&
+                    !isFinishing && !isDestroyed && !lastInsets.isVisible(WindowInsetsCompat.Type.ime())) {
                     getSystemService(android.view.inputmethod.InputMethodManager::class.java).showSoftInput(edit, 0)
                 }
-            }
+            }, 500)
         }
     }
     private fun connectOptical(packet: String) = openRequestPacket(packet, null)
@@ -1780,7 +1806,13 @@ class MainActivity : FragmentActivity() {
     }
     override fun onResume() { super.onResume(); camera?.resume() }
     override fun onPostResume() { super.onPostResume(); authentication.wake() }
-    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) authentication.wake() else authentication.leftForeground() }
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            authentication.wake()
+            pendingKeyboard?.takeIf { it.isLaidOut }?.let(::requestKeyboard)
+        } else authentication.leftForeground()
+    }
     override fun onPause() {
         camera?.pause()
         authentication.leftForeground()

@@ -49,6 +49,16 @@ class AddressProtectionInstrumentation : Instrumentation() {
                 val b = labels(root).filterIsInstance<Button>().single { it.isShown && it.text.toString() == text }
                 check(b.isEnabled && b.performClick())
             }
+            fun awaitWindowFocus() {
+                val deadline = SystemClock.elapsedRealtime() + 15000L
+                var focused = false
+                do {
+                    checkScreen { focused = root.hasWindowFocus() && root.isLaidOut }
+                    if (!focused) SystemClock.sleep(100)
+                } while (!focused && SystemClock.elapsedRealtime() < deadline)
+                check(focused) { "Activity did not receive window focus" }
+            }
+            awaitWindowFocus()
             checkScreen {
                 val title = labels(root).single { it.text == "WalletVault" }
                 check(title.accessibilityLiveRegion == View.ACCESSIBILITY_LIVE_REGION_POLITE)
@@ -150,11 +160,13 @@ class AddressProtectionInstrumentation : Instrumentation() {
             click("Next addresses")
             click("Addresses match")
             click("Identity matches")
+            awaitWindowFocus()
             checkScreen { check(continued); showPayment.invoke(a,payment,false,pin) }
             checkScreen { check(has(change) && has("Proceed")) }
             // Wait for a real IME and the final scroll position, without entering a PIN.
             val deadline = SystemClock.elapsedRealtime() + 30000L
-            var ready = false
+            var stable = 0
+            var state = ""
             do {
                 checkScreen {
                     val insets = root.rootWindowInsets
@@ -166,12 +178,18 @@ class AddressProtectionInstrumentation : Instrumentation() {
                         return view.getGlobalVisibleRect(rect) && rect.height() == view.height &&
                             rect.bottom <= keyboardTop
                     }
-                    ready = insets.isVisible(WindowInsets.Type.ime()) && field.hasFocus() &&
-                        fullyVisible(field) && fullyVisible(button)
+                    val ime = insets.isVisible(WindowInsets.Type.ime())
+                    val pinVisible = fullyVisible(field)
+                    val actionVisible = fullyVisible(button)
+                    val focused = root.hasWindowFocus() && field.hasFocus()
+                    state = "window=${root.hasWindowFocus()} focus=${field.hasFocus()} ime=$ime " +
+                        "keyboardTop=$keyboardTop inputVisible=$pinVisible proceedVisible=$actionVisible"
+                    stable = if (ime && focused && pinVisible && actionVisible) stable + 1 else 0
                 }
-                if (!ready) SystemClock.sleep(150)
-            } while (!ready && SystemClock.elapsedRealtime() < deadline)
-            check(ready) { "PIN focus, keyboard or Proceed visibility failed" }
+                if (stable < 2) SystemClock.sleep(150)
+            } while (stable < 2 && SystemClock.elapsedRealtime() < deadline)
+            check(stable >= 2) { "PIN keyboard check failed: $state" }
+            result.putString("keyboard", state)
             click("Verify full address and details")
             checkScreen {
                 val dialog = MainActivity::class.java.getDeclaredField("approvalDetails")

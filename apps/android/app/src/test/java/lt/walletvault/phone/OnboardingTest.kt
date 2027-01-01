@@ -90,7 +90,9 @@ class OnboardingTest {
         val gap = (12 * activity.resources.displayMetrics.density).toInt()
         assertEquals(gap, inputs[1].top - inputs[0].bottom)
         assertEquals(gap, proceed.top - inputs[1].bottom)
-        shadowOf(android.os.Looper.getMainLooper()).idle()
+        // Emulate the first window focus arriving after the QR form has been laid out.
+        controller.windowFocusChanged(true)
+        shadowOf(android.os.Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(600))
         val keyboard = activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
         assertTrue("Inline PIN must request the keyboard", shadowOf(keyboard).isSoftInputVisible)
         assertTrue(inputs[0].hasFocus()); assertTrue(inputs[0].showSoftInputOnFocus)
