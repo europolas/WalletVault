@@ -3,7 +3,7 @@ import java.security.MessageDigest
 import java.security.cert.X509Certificate
 import java.io.File
 
-plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
+plugins { id("com.android.application") }
 
 val releaseSigner = mapOf(
     "store" to System.getenv("WV_ANDROID_RELEASE_KEYSTORE"),
@@ -30,9 +30,9 @@ val publisherSigningGate = tasks.register("validatePublisherSigning") {
 kotlin { jvmToolchain(17) }
 android {
     namespace = "lt.walletvault.phone"
-    compileSdk = 36
+    compileSdk = 37
     defaultConfig { testInstrumentationRunner = "lt.walletvault.phone.AddressProtectionInstrumentation" }
-    defaultConfig { applicationId = "lt.walletvault.phone"; minSdk = 30; targetSdk = 36; versionCode = 58; versionName = "0.3.56-dev"; ndk { abiFilters += "arm64-v8a" } }
+    defaultConfig { applicationId = "lt.walletvault.phone"; minSdk = 30; targetSdk = 37; versionCode = 59; versionName = "0.3.57-dev"; ndk { abiFilters += "arm64-v8a" } }
     lint {
         abortOnError = true
         warningsAsErrors = true

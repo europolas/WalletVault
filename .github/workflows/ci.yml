@@ -64,7 +64,7 @@ jobs:
           java-version: '17'
       - run: rustup toolchain install 1.99.1 --profile minimal && rustup target add aarch64-linux-android
       - run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0" "ndk;27.2.12479018"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.2.12479018"
       - name: Verify and cache the Robolectric Android 14 test SDK
         run: bash scripts/qa/prepare-robolectric.sh
       - name: Test, lint and package Android
@@ -115,8 +115,8 @@ jobs:
           if-no-files-found: error
           name: WalletVault-android-arm64-test
           path: apps/android/app/build/outputs/apk/debug/app-debug.apk
-      - name: Test settings, recovery, QR and Address Protection on Android 14 and 16 emulators
-        timeout-minutes: 24
+      - name: Test settings, recovery, QR and Address Protection on Android 14, 16 and 17 emulators
+        timeout-minutes: 35
         env:
           WV_EMULATOR_RUNNER: ${{ runner.environment }}
         run: bash scripts/qa/address-protection-emulator.sh

@@ -23,11 +23,11 @@ if [[ "$ANDROID_HOME" == /usr/local/lib/android/sdk ]]; then
   sudo rm -rf -- /usr/local/lib/android/sdk/ndk /usr/share/dotnet /usr/local/.ghcup
 fi
 df -h "$RUNNER_TEMP"
-# Run the same signed APK and test companion on the baseline and target API.
+# Run the same signed APK and test companion on Android 14, 16 and 17.
 # Each subshell owns its device and shuts it down before the next test.
 test_android_api() (
   local api="$1" port="$2"
-  local image="system-images;android-$api;google_apis;x86_64"
+  local image="system-images;android-${3:-$api};google_apis;x86_64"
   echo "Testing WalletVault on Android API $api"
   "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "emulator" "platform-tools" "$image"
   export ANDROID_AVD_HOME="$RUNNER_TEMP/wv-avd-$api"
@@ -60,3 +60,4 @@ test_android_api() (
 )
 test_android_api 34 5576
 test_android_api 36 5578
+test_android_api 37 5580 37.0

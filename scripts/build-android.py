@@ -26,7 +26,10 @@ env['CC_aarch64_linux_android']=str(compiler/'aarch64-linux-android30-clang')
 env['AR_aarch64_linux_android']=str(compiler/'llvm-ar')
 subprocess.run(['cargo','build','--locked','-p','wv-phone-bridge','--features','bindgen'],env=env,check=True)
 subprocess.run(['cargo','run','--locked','-p','wv-phone-bridge','--features','bindgen','--bin','wv-bindgen','--','generate','--library','target/debug/libwv_phone_bridge.so','--language','kotlin','--config','crates/wv-phone-bridge/bindgen-config.toml','--no-format','--out-dir','apps/android/app/src/main/java'],env=env,check=True)
-subprocess.run(['cargo','build','--locked','--release','--target','aarch64-linux-android','-p','wv-phone-bridge'],env=env,check=True)
+# Align the ARM64 bridge for devices with 16 KiB memory pages as well as 4 KiB.
+subprocess.run(['cargo', 'rustc', '--locked', '--release', '--target', 'aarch64-linux-android',
+                '-p', 'wv-phone-bridge', '--lib', '--', '-C', 'link-arg=-Wl,-z,max-page-size=16384',
+                '-C', 'link-arg=-Wl,-z,common-page-size=16384'], env=env, check=True)
 destination=root/'apps/android/app/src/main/jniLibs/arm64-v8a';destination.mkdir(parents=True,exist_ok=True)
 shutil.copy2(root/'target/aarch64-linux-android/release/libwv_phone_bridge.so',destination/'libwv_phone_bridge.so')
 assets=root/'apps/android/app/src/main/assets'
