@@ -109,6 +109,11 @@ jobs:
               done
             exit 1
           done
+      - name: Compile Android variants and tests with Kotlin warnings as errors
+        run: |
+          apps/android/gradlew -p apps/android --no-daemon --max-workers=1 --no-build-cache \
+            :app:compileDebugKotlin :app:compileValidationKotlin :app:compileReleaseKotlin \
+            :app:compileDebugUnitTestKotlin :app:compileDebugAndroidTestKotlin
       - name: Require clean Android Lint reports for debug, validation and release
         run: |
           apps/android/gradlew -p apps/android --no-daemon --max-workers=1 :app:lintValidation :app:lintRelease
@@ -118,8 +123,8 @@ jobs:
           if-no-files-found: error
           name: WalletVault-android-arm64-test
           path: apps/android/app/build/outputs/apk/debug/app-debug.apk
-      - name: Test settings, recovery, QR and Address Protection on Android 14, 16 and 17 emulators
-        timeout-minutes: 35
+      - name: Test PIN, system bars, accessibility, settings, recovery, QR and Address Protection on Android 11, 14, 15, 16 and 17
+        timeout-minutes: 55
         env:
           WV_EMULATOR_RUNNER: ${{ runner.environment }}
         run: bash scripts/qa/address-protection-emulator.sh

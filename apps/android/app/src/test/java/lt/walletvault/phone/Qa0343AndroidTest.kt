@@ -38,6 +38,55 @@ import java.io.File
 @Config(sdk = [34], qualifiers = "w407dp-h904dp-480dpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class Qa0343AndroidTest {
+    @Test fun backgroundStateIsAccessibleWithoutReadingTheFormAndClearsOnCompletionOrBack() {
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions("android.permission.HIDE_OVERLAY_WINDOWS")
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        val activity = controller.get()
+        val title = field(activity, "appTitle") as TextView
+        val work = MainActivity::class.java.getDeclaredMethod("backgroundWork", String::class.java, Function0::class.java)
+            .apply { isAccessible = true }
+        val executor = field(activity, "worker") as java.util.concurrent.ExecutorService
+        val task: () -> Unit = {}
+        try {
+            assertEquals(View.ACCESSIBILITY_LIVE_REGION_POLITE, title.accessibilityLiveRegion)
+            assertEquals(View.ACCESSIBILITY_LIVE_REGION_NONE, (field(activity, "content") as View).accessibilityLiveRegion)
+            assertNull(title.stateDescription)
+            work.invoke(activity, "Preparing response…", task)
+            assertEquals("Preparing response…", title.stateDescription)
+            assertEquals("WalletVault", title.text)
+            executor.submit {}.get(10, java.util.concurrent.TimeUnit.SECONDS)
+            shadowOf(Looper.getMainLooper()).idle()
+            assertNull(title.stateDescription)
+            work.invoke(activity, "", task)
+            assertNull(title.stateDescription)
+            work.invoke(activity, "Checking the paired PC…", task)
+            assertEquals("Checking the paired PC…", title.stateDescription)
+            activity.onBackPressedDispatcher.onBackPressed()
+            assertNull(title.stateDescription)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test fun barsAndKeyboardReserveOnlyTheLargestBottomInset() {
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions("android.permission.HIDE_OVERLAY_WINDOWS")
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        val activity = controller.get()
+        val root = field(activity, "root") as View
+        val gap = (20 * activity.resources.displayMetrics.density).toInt()
+        for (nav in listOf(24, 96)) {
+            for (ime in listOf(0, 620, 0)) {
+                ViewCompat.dispatchApplyWindowInsets(root, WindowInsetsCompat.Builder()
+                    .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, 72, 0, 0))
+                    .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, nav))
+                    .setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, ime)).build())
+                assertEquals(gap + 72, root.paddingTop)
+                assertEquals(maxOf(nav, ime), root.paddingBottom)
+            }
+        }
+        controller.pause().stop().destroy()
+    }
+
     @Test fun compactLayouts() {
         val out = File(requireNotNull(System.getProperty("walletvault.uiOutput")), "extra").apply { mkdirs() }
         for (font in listOf(1f, 1.5f, 2f)) {

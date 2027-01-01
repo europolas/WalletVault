@@ -7,7 +7,9 @@ import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.view.WindowManager
+import android.widget.EditText
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.ImageButton
@@ -48,6 +50,13 @@ class AddressProtectionInstrumentation : Instrumentation() {
                 check(b.isEnabled && b.performClick())
             }
             checkScreen {
+                val title = labels(root).single { it.text == "WalletVault" }
+                check(title.accessibilityLiveRegion == View.ACCESSIBILITY_LIVE_REGION_POLITE)
+                check(title.stateDescription == null)
+                val controller = checkNotNull(a.window.insetsController)
+                val lightBackgroundFlags = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+                    android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+                check(controller.systemBarsAppearance and lightBackgroundFlags == 0)
                 val settings = MainActivity::class.java.getDeclaredField("settingsButton")
                     .apply { isAccessible = true }.get(a) as ImageButton
                 check(settings.isShown && settings.drawable != null && settings.performClick())
@@ -143,6 +152,26 @@ class AddressProtectionInstrumentation : Instrumentation() {
             click("Identity matches")
             checkScreen { check(continued); showPayment.invoke(a,payment,false,pin) }
             checkScreen { check(has(change) && has("Proceed")) }
+            // Wait for a real IME and the final scroll position, without entering a PIN.
+            val deadline = SystemClock.elapsedRealtime() + 30000L
+            var ready = false
+            do {
+                checkScreen {
+                    val insets = root.rootWindowInsets
+                    val field = labels(root).filterIsInstance<EditText>().single()
+                    val button = labels(root).single { it.text == "Proceed" }
+                    val keyboardTop = root.height - insets.getInsets(WindowInsets.Type.ime()).bottom
+                    fun fullyVisible(view: View): Boolean {
+                        val rect = android.graphics.Rect()
+                        return view.getGlobalVisibleRect(rect) && rect.height() == view.height &&
+                            rect.bottom <= keyboardTop
+                    }
+                    ready = insets.isVisible(WindowInsets.Type.ime()) && field.hasFocus() &&
+                        fullyVisible(field) && fullyVisible(button)
+                }
+                if (!ready) SystemClock.sleep(150)
+            } while (!ready && SystemClock.elapsedRealtime() < deadline)
+            check(ready) { "PIN focus, keyboard or Proceed visibility failed" }
             click("Verify full address and details")
             checkScreen {
                 val dialog = MainActivity::class.java.getDeclaredField("approvalDetails")
@@ -152,7 +181,7 @@ class AddressProtectionInstrumentation : Instrumentation() {
             }
             checkScreen { showPayment.invoke(a,payment.put("change","0.00000000"),false,pin) }
             checkScreen { check(!has(change) && has("None")); a.finish() }
-            result.putString("result","PASS Address Protection / reserve pages, back, cancel, identity, BTC change, details, no change, malformed addresses refused, QR progress and Back, settings, USB, timer and recovery labels")
+            result.putString("result","PASS Address Protection / reserve pages, back, cancel, identity, BTC change, details, no change, malformed addresses refused, QR progress and Back, settings, USB, timer, recovery labels, system bars, accessibility and PIN keyboard")
             finish(Activity.RESULT_OK,result)
         } catch (error: Throwable) {
             result.putString("result","FAIL "+error.stackTraceToString().take(3500))

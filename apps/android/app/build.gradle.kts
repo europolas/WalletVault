@@ -27,12 +27,15 @@ val publisherSigningGate = tasks.register("validatePublisherSigning") {
         certificate.checkValidity()
     }
 }
-kotlin { jvmToolchain(17) }
+kotlin {
+    jvmToolchain(17)
+    compilerOptions { allWarningsAsErrors.set(true) }
+}
 android {
     namespace = "lt.walletvault.phone"
     compileSdk = 37
     defaultConfig { testInstrumentationRunner = "lt.walletvault.phone.AddressProtectionInstrumentation" }
-    defaultConfig { applicationId = "lt.walletvault.phone"; minSdk = 30; targetSdk = 37; versionCode = 60; versionName = "0.3.58-dev"; ndk { abiFilters += "arm64-v8a" } }
+    defaultConfig { applicationId = "lt.walletvault.phone"; minSdk = 30; targetSdk = 37; versionCode = 61; versionName = "0.3.59-dev"; ndk { abiFilters += "arm64-v8a" } }
     lint {
         abortOnError = true
         warningsAsErrors = true

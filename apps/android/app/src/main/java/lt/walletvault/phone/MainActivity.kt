@@ -31,6 +31,8 @@ import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.*
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
@@ -97,6 +99,7 @@ class MainActivity : FragmentActivity() {
     private var jobs = 0
     private lateinit var root: LinearLayout
     private lateinit var brand: LinearLayout
+    private lateinit var appTitle: TextView
     private lateinit var surfaceCard: LinearLayout
     private var backButton: Button? = null
     private var homeVisible = false
@@ -384,15 +387,14 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         if (android.os.Build.VERSION.SDK_INT >= 31) window.setHideOverlayWindows(true)
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        window.statusBarColor = background; window.navigationBarColor = background
-        WindowCompat.getInsetsController(window, window.decorView).apply { isAppearanceLightStatusBars = false; isAppearanceLightNavigationBars = false }
+        // The root paints both bars. Keep light icons on the dark surface in either system theme.
+        val barsStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+        enableEdgeToEdge(statusBarStyle = barsStyle, navigationBarStyle = barsStyle)
         root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(this@MainActivity.background); filterTouchesWhenObscured = true }
         ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
             lastInsets = insets
-            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
             val bottom=if(readOnlyRecovery)bars.bottom else maxOf(bars.bottom,ime.bottom)
             view.setPadding(dp(20) + bars.left, dp(20) + bars.top, dp(20) + bars.right, bottom)
@@ -400,10 +402,13 @@ class MainActivity : FragmentActivity() {
         }
         brand = LinearLayout(this).apply { gravity = android.view.Gravity.CENTER_VERTICAL }
         brand.addView(ImageView(this).apply { setImageResource(R.drawable.ic_walletvault); importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO }, LinearLayout.LayoutParams(dp(36), dp(40)))
-        brand.addView(label("WalletVault", 25f, ink, true).apply {
+        appTitle = label("WalletVault", 25f, ink, true).apply {
+            // Announce only the operation state, never changes in the PIN or recovery form.
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
             maxLines = 1
             setAutoSizeTextTypeUniformWithConfiguration(14, 25, 1, android.util.TypedValue.COMPLEX_UNIT_SP)
-        }, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(12) })
+        }
+        brand.addView(appTitle, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(12) })
         settingsButton = ImageButton(this).apply {
             contentDescription = "Settings"
             setImageResource(R.drawable.ic_settings)
@@ -469,6 +474,7 @@ class MainActivity : FragmentActivity() {
         surfaceCard.background = panel()
         surfaceCard.padPanel()
         notice = null
+        appTitle.stateDescription = null
         ViewCompat.dispatchApplyWindowInsets(root, lastInsets)
         if(::settingsButton.isInitialized)settingsButton.visibility=View.GONE
         restoreActionButtons()
@@ -619,10 +625,19 @@ class MainActivity : FragmentActivity() {
         val token = generation
         jobs++
         scan.isEnabled = false
-        if (message.isNotEmpty()) content.announceForAccessibility(message)
+        appTitle.stateDescription = message.ifEmpty { null }
         worker.execute {
             try { workerGeneration.set(token); if (token == generation) action() } catch (e: Exception) { if (token == generation) fail(e.message ?: "Operation failed.") }
-            finally { workerGeneration.remove(); runOnUiThread { if (!isDestroyed) { jobs = (jobs - 1).coerceAtLeast(0); scan.isEnabled = jobs == 0 && !authInProgress } } }
+            finally {
+                workerGeneration.remove()
+                runOnUiThread {
+                    if (!isDestroyed) {
+                        jobs = (jobs - 1).coerceAtLeast(0)
+                        if (jobs == 0) appTitle.stateDescription = null
+                        scan.isEnabled = jobs == 0 && !authInProgress
+                    }
+                }
+            }
         }
     }
     private fun usbInterruptionMarker(pending: Boolean) {
@@ -860,11 +875,12 @@ class MainActivity : FragmentActivity() {
     private fun focusPin(edit: EditText) {
         edit.isFocusableInTouchMode = true; edit.requestFocus()
         edit.post {
-            if (edit.isAttachedToWindow && edit.hasFocus() && !isDestroyed) {
-                // Request IME only after attachment. Some OEMs ignore insets-only requests.
-                val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
-                keyboard.showSoftInput(edit, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+            if (edit.isAttachedToWindow && edit.hasFocus() && edit.isEnabled && !isDestroyed) {
                 WindowCompat.getInsetsController(window, edit).show(WindowInsetsCompat.Type.ime())
+                // Some keyboards ignore an insets-only request. Do not reopen after leaving this form.
+                if (!lastInsets.isVisible(WindowInsetsCompat.Type.ime())) {
+                    getSystemService(android.view.inputmethod.InputMethodManager::class.java).showSoftInput(edit, 0)
+                }
             }
         }
     }

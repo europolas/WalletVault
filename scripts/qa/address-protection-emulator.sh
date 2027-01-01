@@ -32,7 +32,7 @@ if ! grep -Fxq 'Pkg.Revision=23.0' "$tools/source.properties"; then
 fi
 avdmanager="$tools/bin/avdmanager"
 test -x "$avdmanager"
-# Run the same signed APK and test companion on Android 14, 16 and 17.
+# Run the same signed APK and test companion on Android 11, 14, 15, 16 and 17.
 # Each subshell owns its device and shuts it down before the next test.
 test_android_api() (
   local api="$1" port="$2"
@@ -42,14 +42,12 @@ test_android_api() (
   "$tools/bin/sdkmanager" "emulator" "platform-tools" "$image"
   export ANDROID_AVD_HOME="$RUNNER_TEMP/wv-avd-$api"
   mkdir -m 700 "$ANDROID_AVD_HOME"
-  local profile=() features=() memory=3072
+  local features=() memory=3072
   if (( api == 37 )); then
-    # Use a phone profile instead of the SDK's default 320x640 device.
-    profile=(-d pixel_4)
     memory=4096
     features=(-feature GLDirectMem)
   fi
-  echo no | "$avdmanager" create avd --name test_protection -k "$image" "${profile[@]}"
+  echo no | "$avdmanager" create avd --name test_protection -k "$image" -d pixel_4
   grep -Fx "target=$target" "$ANDROID_AVD_HOME/test_protection.ini"
   # Keep a single AVD and SDK image at a time. Smaller hosted runners
   # cannot reserve three large userdata partitions alongside their OS images.
@@ -160,6 +158,7 @@ test_android_api() (
   fi
   install_apk "$apk/debug/app-debug.apk"
   install_apk "$apk/androidTest/debug/app-debug-androidTest.apk"
+  device shell settings put secure show_ime_with_hard_keyboard 1
   device shell am instrument -w -r lt.walletvault.phone.test/lt.walletvault.phone.AddressProtectionInstrumentation | tee "$RUNNER_TEMP/address-result-$api"
   grep -qF 'PASS Address Protection' "$RUNNER_TEMP/address-result-$api"
   grep -qF 'INSTRUMENTATION_CODE: -1' "$RUNNER_TEMP/address-result-$api"
@@ -173,6 +172,8 @@ test_android_api() (
   "$tools/bin/sdkmanager" --uninstall "$image"
   df -h "$RUNNER_TEMP"
 )
+test_android_api 30 5572
 test_android_api 34 5576
+test_android_api 35 5574
 test_android_api 36 5578
 test_android_api 37 5580 37.0
