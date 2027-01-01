@@ -35,6 +35,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
+import androidx.core.graphics.withClip
+import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -173,7 +176,7 @@ class MainActivity : FragmentActivity() {
         }
     }
     private fun deviceSecure() = (getSystemService(KEYGUARD_SERVICE) as KeyguardManager).isDeviceSecure
-    private fun resetScanAction() { primaryAction = { beginScan() }; scan.setText(R.string.scan_qr); scan.contentDescription = "Scan the computer QR code"; scan.visibility = View.VISIBLE; if (::openRequest.isInitialized) { openRequest.text="Start USB setup";openRequest.setOnClickListener{if(jobs==0 && !authInProgress)startUsbProcess()};openRequest.visibility = View.VISIBLE } }
+    private fun resetScanAction() { primaryAction = { beginScan() }; scan.setText(R.string.scan_qr); scan.contentDescription = getString(R.string.scan_qr_description); scan.visibility = View.VISIBLE; if (::openRequest.isInitialized) { openRequest.setText(R.string.start_usb_setup);openRequest.setOnClickListener{if(jobs==0 && !authInProgress)startUsbProcess()};openRequest.visibility = View.VISIBLE } }
     private fun requireSecureDevice(packet: String): Boolean {
         if (deviceSecure()) return true
         showMessage("Screen lock required", "Set up an Android screen PIN, pattern or password before continuing. Your WalletVault PIN is separate. Pairing will resume when you return from Settings.")
@@ -214,7 +217,7 @@ class MainActivity : FragmentActivity() {
             showUsbFolderSetup("Selected: ${UsbFolderSetup.selectedLabel(uri)}. Select WalletVault inside your phone's Internal storage → Download.")
         } else try {
             contentResolver.takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
-            getSharedPreferences("usb-exchange",MODE_PRIVATE).edit().putString("tree",uri.toString()).apply()
+            getSharedPreferences("usb-exchange",MODE_PRIVATE).edit { putString("tree", uri.toString()) }
             startUsbProcess()
         } catch (_: SecurityException) {
             showUsbFolderSetup("Android did not grant folder access. Open WalletVault and tap Use this folder, then Allow.")
@@ -244,8 +247,8 @@ class MainActivity : FragmentActivity() {
             // A listed persisted grant can be stale or point to a deleted folder.
             // Forget only the exchange location, never the encrypted phone store.
             val preferences = getSharedPreferences("usb-exchange", MODE_PRIVATE)
-            val previous = preferences.getString("tree", null)?.let(android.net.Uri::parse)
-            preferences.edit().remove("tree").apply()
+            val previous = preferences.getString("tree", null)?.toUri()
+            preferences.edit { remove("tree") }
             if (previous != null && UsbFolderSetup.accepts(previous)) runCatching {
                 contentResolver.releasePersistableUriPermission(previous, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
             }
@@ -260,7 +263,7 @@ class MainActivity : FragmentActivity() {
     }
     private fun startUsbProcess(): Unit {
         clearFlow(); usbFlow = true
-        val saved=getSharedPreferences("usb-exchange",MODE_PRIVATE).getString("tree",null)?.let { android.net.Uri.parse(it) }
+        val saved=getSharedPreferences("usb-exchange",MODE_PRIVATE).getString("tree",null)?.toUri()
         if(saved==null || !UsbFolderSetup.accepts(saved) || contentResolver.persistedUriPermissions.none{it.uri==saved && it.isReadPermission && it.isWritePermission}) {
             prepareUsbFolder()
             return
@@ -421,10 +424,10 @@ class MainActivity : FragmentActivity() {
         scan = primaryButton(getString(R.string.scan_qr)).apply {
             id = View.generateViewId()
             setOnClickListener { if (jobs == 0) primaryAction() }
-            contentDescription = "Scan the computer QR code"
+            contentDescription = getString(R.string.scan_qr_description)
         }
         surfaceCard.addView(scan, formItemParams())
-        openRequest = outlinedButton("Start USB setup").apply { setOnClickListener { if (jobs == 0 && !authInProgress) startUsbProcess() } }
+        openRequest = outlinedButton(getString(R.string.start_usb_setup)).apply { setOnClickListener { if (jobs == 0 && !authInProgress) startUsbProcess() } }
         surfaceCard.addView(openRequest, formItemParams())
         setContentView(root)
         if (approvalFile.baseFile.exists()) showRetainedApproval()
@@ -539,10 +542,10 @@ class MainActivity : FragmentActivity() {
             val keys=KeyStore.getInstance("AndroidKeyStore").apply {load(null)}
             if(keys.containsAlias(alias))keys.deleteEntry(alias)
             check(!keys.containsAlias(alias)){"The Android device key was not removed. No completion receipt was sent."}
-        },{preferences.edit().clear().commit()})
+        }, { ResetStorage.clearSettings(preferences::edit) })
         cacheDir.listFiles()?.forEach {it.deleteRecursively()};input?.text?.clear();repeated?.text?.clear();frames.clear();seenFrames.clear()
     }
-    private fun releaseResetFolder(){val saved=resetTreeUri;resetTreeUri=null;if(saved!=null)runCatching {val uri=android.net.Uri.parse(saved);val grant=contentResolver.persistedUriPermissions.firstOrNull {it.uri==uri};if(grant!=null)contentResolver.releasePersistableUriPermission(uri,(if(grant.isReadPermission)Intent.FLAG_GRANT_READ_URI_PERMISSION else 0) or (if(grant.isWritePermission)Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0))}}
+    private fun releaseResetFolder(){val saved=resetTreeUri;resetTreeUri=null;if(saved!=null)runCatching {val uri=saved.toUri();val grant=contentResolver.persistedUriPermissions.firstOrNull {it.uri==uri};if(grant!=null)contentResolver.releasePersistableUriPermission(uri,(if(grant.isReadPermission)Intent.FLAG_GRANT_READ_URI_PERMISSION else 0) or (if(grant.isWritePermission)Intent.FLAG_GRANT_WRITE_URI_PERMISSION else 0))}}
 
     private fun showBack(action: () -> Unit = { onBackPressedDispatcher.onBackPressed() }) {
         scan.visibility = View.GONE
@@ -623,13 +626,13 @@ class MainActivity : FragmentActivity() {
         }
     }
     private fun usbInterruptionMarker(pending: Boolean) {
-        getSharedPreferences("usb-exchange",MODE_PRIVATE).edit().putBoolean("approval_pending",pending).apply()
+        getSharedPreferences("usb-exchange",MODE_PRIVATE).edit { putBoolean("approval_pending", pending) }
     }
     private fun showUsbInterrupted() {
         clearFlow()
         usbInterruptionMarker(false)
         showMessage("Approval interrupted", "Tap Start USB setup, then press Retry approval in Windows. If Windows has closed or expired the request, start it again there.")
-        wizardAction("Start USB setup") { startUsbProcess() }
+        wizardAction(getString(R.string.start_usb_setup)) { startUsbProcess() }
     }
     private fun clearFlow(preserveApproval: Boolean = false) {
         if(usbApprovalActive && !preserveApproval)usbInterruptionMarker(false)
@@ -679,10 +682,7 @@ class MainActivity : FragmentActivity() {
                 roundedPreview.addRoundRect(0f, 0f, w.toFloat(), h.toFloat(), radius, radius, Path.Direction.CW)
             }
             override fun dispatchDraw(canvas: Canvas) {
-                val save = canvas.save()
-                canvas.clipPath(roundedPreview)
-                super.dispatchDraw(canvas)
-                canvas.restoreToCount(save)
+                canvas.withClip(roundedPreview) { super.dispatchDraw(canvas) }
                 // Follow the decoder crop, including any letterboxing from the camera.
                 val crop = barcodeView.framingRect
                 if (crop != null) frame.set(crop) else {
@@ -1304,7 +1304,7 @@ class MainActivity : FragmentActivity() {
                 val left = approvalDeadline - SystemClock.elapsedRealtime()
                 if (left <= 0) { expireFlow.run(); return }
                 val seconds = (left + 999) / 1000
-                remaining.text = "Phone time remaining: %d:%02d".format(java.util.Locale.ROOT, seconds / 60, seconds % 60)
+                remaining.text = getString(R.string.phone_time_remaining).format(java.util.Locale.ROOT, seconds / 60, seconds % 60)
                 approvalCountdown.postDelayed(this, minOf(1000, left))
             }
         }
@@ -1331,7 +1331,7 @@ class MainActivity : FragmentActivity() {
             var recorded: CheckBox? = null
             if (phrase.isNotEmpty() && phrase != "null") {
                 showRecoveryPhrase(phrase, false)
-                recorded = CheckBox(this).apply { text = "I recorded the recovery phrase separately"; setTextColor(ink); isSaveEnabled = false }
+                recorded = CheckBox(this).apply { setText(R.string.recovery_phrase_recorded); setTextColor(ink); isSaveEnabled = false }
                 body.addView(recorded)
             }
             val save = primaryButton("Save encrypted response file").apply { isEnabled = recorded == null; alpha = if (isEnabled) 1f else .45f; setOnClickListener { if (pendingResponse != null) { pickerOpen = true; saveResponse.launch("WalletVault-${java.util.UUID.randomUUID()}.wvresponse") } } }
@@ -1453,7 +1453,7 @@ class MainActivity : FragmentActivity() {
             flowExpiry.removeCallbacks(usbPoll)
             if(reply.optBoolean("reset_continue")){startUsbProcess();return}
             if(reply.optBoolean("erase_phone")){resetTreeUri?.let { saved -> worker.execute {
-                runCatching { SafExchangeFolder(contentResolver, android.net.Uri.parse(saved)).pruneExpiredTransports("") }
+                runCatching { SafExchangeFolder(contentResolver, saved.toUri()).pruneExpiredTransports("") }
                 runOnUiThread { releaseResetFolder() }
             } };showMessage("Phone reset complete","WalletVault PIN, factors and trust were removed. Windows must confirm its own cleanup. Existing backups and exports were not revoked.");wizardAction("Start fresh") {clearFlow();showIdle()};return}
             if (compare) {
@@ -1660,11 +1660,27 @@ class MainActivity : FragmentActivity() {
         require(hasPhoneStore()) { "Pair this phone first." }
         unlockStore { store -> showPin("Phone-factor backup", "This public QR only opens a local action. Enter your WalletVault PIN. The backup stays in the file you choose on this phone; it is not sent to the PC.") { pin -> backgroundWork("Preparing factor backup…") {
             val result = JSONObject(exportFactorBackup(store, pin)); val backup = result.getString("backup"); val recovery = result.getString("recovery_key")
-            ui { deviceStorage.close(); showMessage("Record recovery key R", "$recovery\n\nKeep R separate from the backup. You still need the original PIN and PC password. Check the box to choose a backup file."); val acknowledge = CheckBox(this).apply { text = "I recorded recovery key R separately"; setTextColor(ink); filterTouchesWhenObscured = true }
-                backupAcknowledgment = acknowledge; body.addView(acknowledge)
-                acknowledge.setOnCheckedChangeListener { _, checked -> if (checked) { acknowledge.isEnabled = false; pendingBackup = backup; saveGeneration = generation; saveBackup.launch("WalletVault-FactorBackup.wvfactor") } }
-            }
+            ui { showFactorBackup(backup, recovery) }
         } } }
+    }
+    private fun showFactorBackup(backup: String, recovery: String) {
+        deviceStorage.close()
+        showMessage("Record recovery key R", "$recovery\n\nKeep R separate from the backup. You still need the original PIN and PC password. Check the box to choose a backup file.")
+        val acknowledge = CheckBox(this).apply {
+            setText(R.string.recovery_key_recorded)
+            setTextColor(ink)
+            filterTouchesWhenObscured = true
+        }
+        backupAcknowledgment = acknowledge
+        body.addView(acknowledge)
+        acknowledge.setOnCheckedChangeListener { _, checked ->
+            if (checked) {
+                acknowledge.isEnabled = false
+                pendingBackup = backup
+                saveGeneration = generation
+                saveBackup.launch("WalletVault-FactorBackup.wvfactor")
+            }
+        }
     }
     private fun ensureStore(done: () -> Unit) {
         if (hasPhoneStore()) { done(); return }

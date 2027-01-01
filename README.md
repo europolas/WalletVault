@@ -145,10 +145,14 @@ Use Linux x86-64 with Git, Python 3, a native C/C++ toolchain, rustup, JDK 17 an
 rustup toolchain install 1.99.1 --profile minimal
 rustup target add aarch64-linux-android
 "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-  "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "platform-tools"
+  "platforms;android-36" "build-tools;35.0.0" "ndk;27.2.12479018" "platform-tools"
 export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/27.2.12479018"
 python3 scripts/build-android.py
+apps/android/gradlew -p apps/android --no-daemon --max-workers=1 :app:lintValidation :app:lintRelease
+python3 scripts/qa/check-android-lint.py
 ```
+
+CI requires clean Android Lint reports for debug, validation and release. The single exception, `ChromeOsAbiSupport`, reflects the ARM64-only phone target. A matching x86_64 native bridge is not shipped.
 
 [The Android script](scripts/build-android.py) builds the Rust bridge, generates UniFFI bindings, runs fixture tests, Gradle unit tests and lint, and checks the APK. To install the debug build on a **disposable ARM64 test phone** with USB debugging enabled, run the following command.
 

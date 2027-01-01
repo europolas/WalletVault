@@ -9,6 +9,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.CheckBox
+import android.widget.ImageButton
+import android.os.SystemClock
 import android.widget.TextView
 import org.json.JSONArray
 import org.json.JSONObject
@@ -43,6 +46,48 @@ class AddressProtectionInstrumentation : Instrumentation() {
             fun click(text: String) = checkScreen {
                 val b = labels(root).filterIsInstance<Button>().single { it.isShown && it.text.toString() == text }
                 check(b.isEnabled && b.performClick())
+            }
+            checkScreen {
+                val settings = MainActivity::class.java.getDeclaredField("settingsButton")
+                    .apply { isAccessible = true }.get(a) as ImageButton
+                check(settings.isShown && settings.drawable != null && settings.performClick())
+            }
+            checkScreen { check(has("v${BuildConfig.VERSION_NAME} · Released ${BuildConfig.RELEASE_DATE}")) }
+            click("Back")
+            checkScreen {
+                check(has("Start USB setup") && has("Scan QR code"))
+                val approval = MainActivity::class.java.getDeclaredMethod("showOpticalApproval",
+                    String::class.java, Long::class.javaPrimitiveType).apply { isAccessible = true }
+                approval.invoke(a, "A".repeat(12), SystemClock.elapsedRealtime() + 65000L)
+                check(has("AAAA AAAA AAAA"))
+                check(labels(root).any { it.isShown && Regex("Phone time remaining: [0-9]+:[0-5][0-9]").matches(it.text) })
+            }
+            click("Dismiss")
+            checkScreen {
+                val response = MainActivity::class.java.getDeclaredMethod("showResponse",
+                    JSONObject::class.java, Boolean::class.javaPrimitiveType).apply { isAccessible = true }
+                val synthetic = JSONObject().put("response_file", "SYNTHETIC")
+                    .put("comparison_code", "TEST").put("recovery_phrase", "SYNTHETIC EXAMPLE")
+                response.invoke(a, synthetic, true)
+                val recorded = labels(root).filterIsInstance<CheckBox>().single()
+                val save = labels(root).single { it.text.toString() == "Save encrypted response file" }
+                check(recorded.isShown && recorded.text.toString() == "I recorded the recovery phrase separately")
+                check(!recorded.isChecked && !save.isEnabled)
+                recorded.performClick()
+                check(save.isEnabled)
+                recorded.performClick()
+                check(!save.isEnabled)
+                a.onBackPressedDispatcher.onBackPressed()
+            }
+            checkScreen {
+                check(has("Start USB setup"))
+                val backup = MainActivity::class.java.getDeclaredMethod("showFactorBackup",
+                    String::class.java, String::class.java).apply { isAccessible = true }
+                backup.invoke(a, "SYNTHETIC", "EXAMPLE")
+                val recorded = labels(root).filterIsInstance<CheckBox>().single()
+                check(recorded.isShown && recorded.text.toString() == "I recorded recovery key R separately")
+                check(!recorded.isChecked && recorded.filterTouchesWhenObscured)
+                a.onBackPressedDispatcher.onBackPressed()
             }
             val scanner = MainActivity::class.java.getDeclaredMethod("scannerView").apply { isAccessible = true }
             val progress = MainActivity::class.java.getDeclaredMethod("showScanProgress",
@@ -107,7 +152,7 @@ class AddressProtectionInstrumentation : Instrumentation() {
             }
             checkScreen { showPayment.invoke(a,payment.put("change","0.00000000"),false,pin) }
             checkScreen { check(!has(change) && has("None")); a.finish() }
-            result.putString("result","PASS Address Protection / reserve pages, back, cancel, identity, BTC change, details, no change, malformed addresses refused, QR progress and Back")
+            result.putString("result","PASS Address Protection / reserve pages, back, cancel, identity, BTC change, details, no change, malformed addresses refused, QR progress and Back, settings, USB, timer and recovery labels")
             finish(Activity.RESULT_OK,result)
         } catch (error: Throwable) {
             result.putString("result","FAIL "+error.stackTraceToString().take(3500))

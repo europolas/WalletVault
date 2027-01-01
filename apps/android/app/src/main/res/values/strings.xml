@@ -1,6 +1,12 @@
 <resources>
+    <string name="app_name">WalletVault Phone</string>
     <string name="scan_qr">Scan QR code</string>
     <string name="configure_screen_lock">Set up screen lock</string>
     <string name="app_release_info">v%1$s · Released %2$s</string>
     <string name="scan_progress">Scanned %1$d of %2$d</string>
+    <string name="scan_qr_description">Scan the computer QR code</string>
+    <string name="start_usb_setup">Start USB setup</string>
+    <string name="phone_time_remaining">Phone time remaining: %1$d:%2$02d</string>
+    <string name="recovery_phrase_recorded">I recorded the recovery phrase separately</string>
+    <string name="recovery_key_recorded">I recorded recovery key R separately</string>
 </resources>

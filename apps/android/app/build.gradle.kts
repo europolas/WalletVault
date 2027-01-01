@@ -27,16 +27,22 @@ val publisherSigningGate = tasks.register("validatePublisherSigning") {
         certificate.checkValidity()
     }
 }
+kotlin { jvmToolchain(17) }
 android {
     namespace = "lt.walletvault.phone"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig { testInstrumentationRunner = "lt.walletvault.phone.AddressProtectionInstrumentation" }
-    defaultConfig { applicationId = "lt.walletvault.phone"; minSdk = 30; targetSdk = 35; versionCode = 57; versionName = "0.3.55-dev"; resValue("string", "app_version", "0.3.55-dev"); ndk { abiFilters += "arm64-v8a" } }
+    defaultConfig { applicationId = "lt.walletvault.phone"; minSdk = 30; targetSdk = 36; versionCode = 58; versionName = "0.3.56-dev"; ndk { abiFilters += "arm64-v8a" } }
+    lint {
+        abortOnError = true
+        warningsAsErrors = true
+        // Phone builds ship only the ARM64 native bridge. ChromeOS x86_64 is outside the supported targets.
+        disable += "ChromeOsAbiSupport"
+    }
     buildFeatures { buildConfig = true }
     // Fixed release metadata, not the date on which the user opens the app.
-    defaultConfig { buildConfigField("String", "RELEASE_DATE", "\"2026-12-28\"") }
+    defaultConfig { buildConfigField("String", "RELEASE_DATE", "\"2027-01-01\"") }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
-    kotlinOptions { jvmTarget = "17" }
     testOptions { unitTests.isIncludeAndroidResources = true }
     packaging { jniLibs.useLegacyPackaging = true }
     signingConfigs {
@@ -64,8 +70,6 @@ android {
             initWith(getByName("debug"))
             applicationIdSuffix = ".validation"
             versionNameSuffix = "-validation"
-            resValue("string", "app_version", "0.3.44-dev-validation")
-            resValue("string", "app_name", "WalletVault Validation")
             matchingFallbacks += listOf("debug")
             signingConfig = signingConfigs.getByName("debug")
             isDebuggable = false
@@ -78,8 +82,8 @@ tasks.matching { it.name in setOf("assembleRelease", "bundleRelease", "packageRe
 dependencies {
     testImplementation("junit:junit:4.13.2")
     testRuntimeOnly("net.java.dev.jna:jna:5.19.1@jar") // Host JNI for real native-core tests, never packaged in the APK.
-    testImplementation("org.robolectric:robolectric:4.17")
-    implementation("androidx.fragment:fragment-ktx:1.8.5")
+    testImplementation("org.robolectric:robolectric:4.18.1")
+    implementation("androidx.fragment:fragment-ktx:1.9.2")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     implementation("net.java.dev.jna:jna:5.19.1@aar")
 }
