@@ -33,6 +33,12 @@ test_android_api() (
   export ANDROID_AVD_HOME="$RUNNER_TEMP/wv-avd-$api"
   mkdir -m 700 "$ANDROID_AVD_HOME"
   echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name test_protection -k "$image"
+  # SDK tools on hosted images can default to a tiny /data partition.
+  # Size this disposable AVD before the first boot, when userdata is created.
+  local config="$ANDROID_AVD_HOME/test_protection.avd/config.ini"
+  test -s "$config"
+  sed -i '/^disk[.]dataPartition[.]size[[:space:]]*=/d' "$config"
+  echo 'disk.dataPartition.size=16384M' >>"$config"
   emulator -avd test_protection -port "$port" -accel on -cores 2 -memory 3072 \
     -no-window -no-snapshot -no-boot-anim -no-audio -no-metrics -gpu swiftshader \
     -camera-back none -camera-front none >"$RUNNER_TEMP/wv-avd-$api.log" 2>&1 &
@@ -52,6 +58,18 @@ test_android_api() (
   [[ "$(device shell getprop ro.build.version.sdk | tr -d '\r')" == "$api" ]]
   device shell input keyevent 82
   device shell getprop ro.product.cpu.abilist
+  # Android can report boot completion before the user volume is ready.
+  local available
+  for attempt in {1..30}; do
+    available=$(device shell df -k /data | awk 'END {print $4}')
+    if [[ "$available" =~ ^[0-9]+$ ]] && (( available >= 1048576 )); then break; fi
+    sleep 2
+  done
+  device shell df -k /data
+  [[ "$available" =~ ^[0-9]+$ ]] && (( available >= 1048576 )) || {
+    echo "::error::Android API $api has less than 1 GiB available on /data"
+    exit 1
+  }
   device install -t "$apk/debug/app-debug.apk"
   device install -t "$apk/androidTest/debug/app-debug-androidTest.apk"
   device shell am instrument -w -r lt.walletvault.phone.test/lt.walletvault.phone.AddressProtectionInstrumentation | tee "$RUNNER_TEMP/address-result-$api"
